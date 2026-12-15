@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CPTimario/glassbowl/blob/main/vectors/schema/merkle.schema.json",
+  "title": "glassbowl-draw/v1 Merkle root vectors",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "algorithm",
+    "description",
+    "treeHashing",
+    "pools"
+  ],
+  "properties": {
+    "algorithm": {
+      "const": "glassbowl-draw/v1"
+    },
+    "description": {
+      "type": "string"
+    },
+    "treeHashing": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "leaves",
+          "root"
+        ],
+        "properties": {
+          "leaves": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/hex"
+            }
+          },
+          "root": {
+            "$ref": "#/$defs/hash"
+          }
+        }
+      }
+    },
+    "pools": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "entries",
+          "root"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/entry"
+            }
+          },
+          "leaves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/hex"
+            }
+          },
+          "root": {
+            "$ref": "#/$defs/hash"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{2})*$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "private"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "private": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

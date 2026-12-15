@@ -12,7 +12,7 @@ from typing import Any
 from glassbowl_draw import ALGORITHM
 from glassbowl_draw.canonical import CanonicalJSONError, canonical_json
 from glassbowl_draw.merkle import entry_leaf, merkle_root
-from glassbowl_draw.raffle import Entry, ReplayError, parse_event, replay
+from glassbowl_draw.raffle import Entry, ReplayError, parse_event, replay_json
 from glassbowl_draw.sampling import RandomStream, first_positions, uniform
 from glassbowl_draw.seed import derive_seed
 
@@ -170,7 +170,7 @@ def _reveal(round_: int, batch: int, label: str) -> dict[str, Any]:
 
 def _run(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     entries = [Entry(e["id"], e["private"]) for e in RAFFLE_ENTRIES]
-    return [b.to_json() for b in replay("spring-fair-2027", entries, map(parse_event, events))]
+    return [b.to_json() for b in replay_json("spring-fair-2027", entries, events)]
 
 
 def _winner(events: list[dict[str, Any]], slot: int) -> str:
@@ -285,7 +285,49 @@ def _scenarios() -> list[tuple[str, list[dict[str, Any]]]]:
     won = [_commit(1, 1, 2, 100), _reveal(1, 1, "e")]
     won.append({"type": "disqualify", "round": 1, "entryId": _winner(won, 0), "reason": "x"})
     errors.append(("error: a winner can't be disqualified, only redrawn", won))
+    unknown = [{"type": "disqualify", "round": 1, "entryId": "E-9999", "reason": "x"}]
+    errors.append(("error: disqualifying an entry that isn't in the list", unknown))
+    not_won = [_commit(1, 1, 2, 100), _reveal(1, 1, "e")]
+    loser = next(e["id"] for e in RAFFLE_ENTRIES if e["id"] not in _run(not_won)[-1]["winners"])
+    not_won.append({"type": "redraw", "round": 1, "batch": 1, "entryId": loser, "reason": "x"})
+    errors.append(("error: only a current winner can be redrawn", not_won))
+    replaced = [_commit(1, 1, 2, 100, alternates=2), _reveal(1, 1, "e")]
+    first = _winner(replaced, 0)
+    replaced.append(_redraw(replaced, 0, "no-show"))
+    replaced.append({**replaced[-1], "entryId": first, "reason": "again"})
+    errors.append(("error: a replaced winner can't be redrawn again", replaced))
     return scenarios + errors
+
+
+def _invalid_events() -> list[dict[str, Any]]:
+    """Malformed events every implementation must reject with INVALID_EVENT, before any rule."""
+    commit = {"type": "commit", "round": 1, "batch": 1, "batchSize": 2, "beaconRound": 9}
+    reveal = {"type": "reveal", "round": 1, "batch": 1, "beaconRandomness": "ab" * 32}
+    cases = [
+        ("unknown type", {"type": "shuffle", "round": 1}),
+        ("missing field", {k: v for k, v in commit.items() if k != "beaconRound"}),
+        ("unknown field", {**commit, "batchsize": 2}),
+        ("boolean for an integer", {**commit, "round": True}),
+        ("non-integer number", {**commit, "batch": 1.5}),
+        ("number as a string", {**commit, "batchSize": "2"}),
+        ("round 0", {**commit, "round": 0}),
+        ("batchSize 0", {**commit, "batchSize": 0}),
+        ("negative alternates", {**commit, "alternates": -1}),
+        ("integer above 2^53 - 1", {**commit, "beaconRound": 2**53}),
+        ("unknown priorWinners", {**commit, "priorWinners": "exclude"}),
+        ("uppercase hex", {**reveal, "beaconRandomness": "AB" * 32}),
+        ("randomness not 32 bytes", {**reveal, "beaconRandomness": "ab" * 31}),
+        ("entryId not a string", {"type": "disqualify", "round": 1, "entryId": 7, "reason": "x"}),
+        ("reason not a string", {"type": "void", "round": 1, "batch": 1, "reason": None}),
+    ]
+    for name, event in cases:
+        try:
+            parse_event(event)
+        except ReplayError as error:
+            assert error.code == "INVALID_EVENT", name
+        else:  # pragma: no cover - guards the generator itself
+            raise AssertionError(f"{name} was accepted")
+    return [{"name": name, "event": event} for name, event in cases]
 
 
 def raffle_vectors() -> dict[str, Any]:
@@ -304,11 +346,13 @@ def raffle_vectors() -> dict[str, Any]:
         "description": (
             "Replays of whole raffles from their event logs. Every case uses raffleId and entries "
             "below. Each case lists the events and either every batch (in commit order, voided "
-            "ones included) or the error: the 0-based index of the rejected event and its code."
+            "ones included) or the error: the 0-based index of the rejected event and its code. "
+            "invalidEvents are malformed events that must be rejected with INVALID_EVENT."
         ),
         "raffleId": "spring-fair-2027",
         "entries": RAFFLE_ENTRIES,
         "cases": cases,
+        "invalidEvents": _invalid_events(),
     }
 
 

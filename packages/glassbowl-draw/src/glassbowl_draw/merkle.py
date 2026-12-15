@@ -8,7 +8,7 @@ data never appears in a commitment but still can't be changed without changing t
 import hashlib
 from collections.abc import Mapping, Sequence
 
-from glassbowl_draw.canonical import canonical_json
+from glassbowl_draw.canonical import CanonicalJSONError, canonical_json
 
 LEAF_PREFIX = b"\x00"
 NODE_PREFIX = b"\x01"
@@ -19,7 +19,14 @@ class EmptyPoolError(ValueError):
 
 
 def entry_leaf(public_id: str, private_columns: Mapping[str, str]) -> bytes:
-    """Leaf bytes for one entry: ``{"id": publicId, "private": sha256hex(canonical(private))}``."""
+    """Leaf bytes for one entry: ``{"id": publicId, "private": sha256hex(canonical(private))}``.
+
+    The public ID and every private column name and value must be strings.
+    """
+    if not isinstance(public_id, str) or not all(
+        isinstance(key, str) and isinstance(value, str) for key, value in private_columns.items()
+    ):
+        raise CanonicalJSONError("entry IDs and private columns must be strings")
     private_hash = hashlib.sha256(canonical_json(private_columns)).hexdigest()
     return canonical_json({"id": public_id, "private": private_hash})
 

@@ -20,12 +20,17 @@ for nothing. Every commitment, voided or not, is chained through ``prevCommitmen
 """
 
 import hashlib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from glassbowl_draw.canonical import CanonicalValue, canonical_json
+from glassbowl_draw.canonical import (
+    MAX_SAFE_INTEGER,
+    CanonicalJSONError,
+    CanonicalValue,
+    canonical_json,
+)
 from glassbowl_draw.merkle import entry_leaf, merkle_root
 from glassbowl_draw.sampling import first_positions
 from glassbowl_draw.seed import HASH_SIZE, derive_seed
@@ -117,38 +122,113 @@ class Void:
 type Event = Commit | Reveal | Redraw | Disqualify | Void
 
 
-def parse_event(data: Mapping[str, Any]) -> Event:
-    """Build an event from its JSON form (camelCase keys, a ``type`` field)."""
+_FIELDS: dict[str, tuple[set[str], set[str]]] = {
+    # event type: (required keys, optional keys), besides "type"
+    "commit": ({"round", "batch", "batchSize", "beaconRound"}, {"alternates", "priorWinners"}),
+    "reveal": ({"round", "batch", "beaconRandomness"}, set()),
+    "redraw": ({"round", "batch", "entryId", "reason"}, set()),
+    "disqualify": ({"round", "entryId", "reason"}, set()),
+    "void": ({"round", "batch", "reason"}, set()),
+}
+_HEX_32 = frozenset("0123456789abcdef")
+
+
+def _invalid(message: str) -> ReplayError:
+    return ReplayError(ErrorCode.INVALID_EVENT, message)
+
+
+def _int(data: Mapping[str, Any], key: str) -> int:
+    value = data[key]
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise _invalid(f"{key} must be an integer, got {value!r}")
+    return value
+
+
+def _str(data: Mapping[str, Any], key: str) -> str:
+    value = data[key]
+    if not isinstance(value, str):
+        raise _invalid(f"{key} must be a string, got {value!r}")
     try:
-        match data["type"]:
-            case "commit":
-                batch_size = int(data["batchSize"])
-                return Commit(
-                    round=int(data["round"]),
-                    batch=int(data["batch"]),
-                    batch_size=batch_size,
-                    alternates=int(data.get("alternates", batch_size)),
-                    prior_winners=PriorWinners(data.get("priorWinners", PriorWinners.EXCLUDE)),
-                    beacon_round=int(data["beaconRound"]),
-                )
-            case "reveal":
-                return Reveal(
-                    int(data["round"]), int(data["batch"]), bytes.fromhex(data["beaconRandomness"])
-                )
-            case "redraw":
-                return Redraw(
-                    int(data["round"]), int(data["batch"]), data["entryId"], data["reason"]
-                )
-            case "disqualify":
-                return Disqualify(int(data["round"]), data["entryId"], data["reason"])
-            case "void":
-                return Void(int(data["round"]), int(data["batch"]), data["reason"])
-            case other:
-                raise ReplayError(ErrorCode.INVALID_EVENT, f"unknown event type {other!r}")
-    except (KeyError, ValueError, TypeError) as error:
-        if isinstance(error, ReplayError):
-            raise
-        raise ReplayError(ErrorCode.INVALID_EVENT, f"malformed event {dict(data)!r}") from error
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise _invalid(f"{key} contains an unpaired surrogate") from None
+    return value
+
+
+def _hash(data: Mapping[str, Any], key: str) -> bytes:
+    value = _str(data, key)
+    if len(value) != 2 * HASH_SIZE or not set(value) <= _HEX_32:
+        raise _invalid(f"{key} must be {2 * HASH_SIZE} lowercase hex characters")
+    return bytes.fromhex(value)
+
+
+def parse_event(data: object) -> Event:
+    """Build an event from its JSON form, strictly.
+
+    Keys are camelCase with a ``type`` field. Unknown keys, missing keys, values of the wrong JSON
+    type (``true`` or ``1.5`` for an integer, ``"2"`` for a number) and hashes that aren't 64
+    lowercase hex characters are all ``INVALID_EVENT``. A commit's ``alternates`` defaults to its
+    ``batchSize`` and its ``priorWinners`` to ``EXCLUDE``. Anything that isn't a JSON object is
+    ``INVALID_EVENT`` too.
+    """
+    if not isinstance(data, Mapping):
+        raise _invalid(f"an event must be a JSON object, got {type(data).__name__}")
+    kind = data.get("type")
+    if kind not in _FIELDS:
+        raise _invalid(f"unknown event type {kind!r}")
+    required, optional = _FIELDS[kind]
+    keys = set(data) - {"type"}
+    if missing := required - keys:
+        raise _invalid(f"{kind} is missing {sorted(missing)}")
+    if unknown := keys - required - optional:
+        raise _invalid(f"{kind} has unknown keys {sorted(unknown)}")
+
+    event: Event
+    match kind:
+        case "commit":
+            batch_size = _int(data, "batchSize")
+            prior = data.get("priorWinners", PriorWinners.EXCLUDE.value)
+            if prior not in {p.value for p in PriorWinners}:
+                raise _invalid(f"priorWinners must be EXCLUDE or INCLUDE, got {prior!r}")
+            event = Commit(
+                round=_int(data, "round"),
+                batch=_int(data, "batch"),
+                batch_size=batch_size,
+                alternates=_int(data, "alternates") if "alternates" in data else batch_size,
+                prior_winners=PriorWinners(prior),
+                beacon_round=_int(data, "beaconRound"),
+            )
+        case "reveal":
+            randomness = _hash(data, "beaconRandomness")
+            event = Reveal(_int(data, "round"), _int(data, "batch"), randomness)
+        case "redraw":
+            entry_id, reason = _str(data, "entryId"), _str(data, "reason")
+            event = Redraw(_int(data, "round"), _int(data, "batch"), entry_id, reason)
+        case "disqualify":
+            event = Disqualify(_int(data, "round"), _str(data, "entryId"), _str(data, "reason"))
+        case _:
+            event = Void(_int(data, "round"), _int(data, "batch"), _str(data, "reason"))
+    validate_event(event)
+    return event
+
+
+def validate_event(event: Event) -> None:
+    """Check an event's own values, independent of history. Raises ``INVALID_EVENT``.
+
+    Rounds, batches and beacon rounds are ≥ 1, ``batchSize`` ≥ 1, ``alternates`` ≥ 0, and every
+    integer is at most ``2**53 - 1`` (the canonical JSON limit). Beacon randomness is 32 bytes.
+    """
+    minimums = {"round": 1, "batch": 1, "batch_size": 1, "alternates": 0, "beacon_round": 1}
+    for name, minimum in minimums.items():
+        value = getattr(event, name, None)
+        if value is None:
+            continue
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise _invalid(f"{name} must be an integer")
+        if not minimum <= value <= MAX_SAFE_INTEGER:
+            raise _invalid(f"{name} must be between {minimum} and 2**53 - 1, got {value}")
+    if isinstance(event, Reveal) and len(event.beacon_randomness) != HASH_SIZE:
+        raise _invalid(f"beacon randomness must be {HASH_SIZE} bytes")
 
 
 # --- outputs ------------------------------------------------------------------------------
@@ -213,10 +293,25 @@ def commitment_hash(commitment: Mapping[str, CanonicalValue]) -> bytes:
 
 def replay(raffle_id: str, entries: Sequence[Entry], events: Iterable[Event]) -> list[Batch]:
     """Replay ``events`` over the frozen ``entries`` and return every batch, in commit order."""
+    return _replay(raffle_id, entries, events, lambda event: event)
+
+
+def replay_json(raffle_id: str, entries: Sequence[Entry], events: Iterable[object]) -> list[Batch]:
+    """Replay an event log in its JSON form.
+
+    Each event is parsed just before it is applied, so a malformed event stops replay at its own
+    index, exactly like an event that breaks a rule.
+    """
+    return _replay(raffle_id, entries, events, parse_event)
+
+
+def _replay[T](
+    raffle_id: str, entries: Sequence[Entry], events: Iterable[T], parse: Callable[[T], Event]
+) -> list[Batch]:
     raffle = _Raffle(raffle_id, entries)
     for index, event in enumerate(events):
         try:
-            raffle.apply(event)
+            raffle.apply(parse(event))
         except ReplayError as error:
             raise ReplayError(error.code, str(error), index) from None
     return raffle.batches
@@ -227,6 +322,12 @@ class _Raffle:
         ids = [entry.id for entry in entries]
         if len(set(ids)) != len(ids):
             raise ValueError("entry IDs must be unique")
+        if not isinstance(raffle_id, str):
+            raise ValueError("the raffle ID must be a string")
+        try:
+            canonical_json(raffle_id)
+        except CanonicalJSONError as error:
+            raise ValueError(f"the raffle ID isn't valid canonical JSON: {error}") from None
         self.raffle_id = raffle_id
         self.entries = list(entries)
         self.leaves = {entry.id: entry_leaf(entry.id, entry.private) for entry in entries}
@@ -234,6 +335,7 @@ class _Raffle:
         self.disqualified: dict[int, set[str]] = {}
 
     def apply(self, event: Event) -> None:
+        validate_event(event)  # an event's own values first, then the rules against history
         match event:
             case Commit():
                 self._commit(event)
@@ -285,9 +387,6 @@ class _Raffle:
             raise ReplayError(
                 ErrorCode.OUT_OF_SEQUENCE, "the previous batch must be revealed or voided first"
             )
-        if event.batch_size < 1 or event.alternates < 0:
-            raise ReplayError(ErrorCode.INVALID_EVENT, "batchSize must be ≥ 1, alternates ≥ 0")
-
         current = self._current_round()
         in_current = sum(1 for b in self._counting() if b.round == current)
         allowed = {(current, in_current + 1), (current + 1, 1)} if current else {(1, 1)}
@@ -345,8 +444,6 @@ class _Raffle:
         batch = self._latest(event.round, event.batch)
         if batch.status is not BatchStatus.COMMITTED:
             raise ReplayError(ErrorCode.OUT_OF_SEQUENCE, "the batch is not awaiting its beacon")
-        if len(event.beacon_randomness) != HASH_SIZE:
-            raise ReplayError(ErrorCode.INVALID_EVENT, "beacon randomness must be 32 bytes")
         alternates = batch.commitment["alternates"]
         assert isinstance(alternates, int)
         length = min(len(batch.pool), batch.batch_size + alternates)

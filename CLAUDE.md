@@ -8,7 +8,8 @@ A hosted tool for organisers to run multi-round raffle draws at their events: ge
 - **Code layout:**
   - `packages/glassbowl-draw/`: the draw engine in Python (`glassbowl_draw`). Pure functions; the drand client is the only I/O.
   - `packages/glassbowl-draw-ts/`: TypeScript port for the browser verifier (not started).
-  - `vectors/`: shared JSON test vectors. Both implementations must pass them byte for byte.
+  - `spec/glassbowl-draw-v1.md`: the algorithm spec for third-party verifiers. Keep it in step with the code; it's a contract, not a design note.
+  - `vectors/`: shared JSON test vectors, each with a JSON Schema in `vectors/schema/`. Both implementations must pass them byte for byte. Regenerate with `just vectors`.
   - `server/`: FastAPI app (not started). `web/`: React app (not started).
 - Design notes live outside the repo. Don't add planning docs here; put decisions that matter to code in the issue or in code comments.
 

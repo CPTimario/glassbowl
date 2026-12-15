@@ -10,6 +10,8 @@ Glassbowl is a hosted tool for event organisers. You load your entry list, set u
 2. **Reveal.** A few seconds later drand publishes that round's randomness, signed by its network. Nobody, including Glassbowl, knows it in advance.
 3. **Derive.** The winners follow deterministically from the commitment and the beacon (algorithm `glassbowl-draw/v1`). Anyone can re-run the draw in the browser or with the command-line verifier and get the same winners, in the same order.
 
+The full algorithm, precise enough to write your own verifier, is in [`spec/glassbowl-draw-v1.md`](spec/glassbowl-draw-v1.md).
+
 Redraws for no-shows take the next position in the committed sequence. Voiding a batch needs a new commitment, and nothing is ever overwritten: the full history is in a public, hash-chained audit log.
 
 ## Status
@@ -28,7 +30,8 @@ Early development. Nothing is deployed yet.
 |---|---|
 | `packages/glassbowl-draw/` | The draw engine in Python (`glassbowl_draw`). |
 | `packages/glassbowl-draw-ts/` | The TypeScript port for the browser verifier (later). |
-| `vectors/` | Shared test vectors both implementations must pass. |
+| `spec/` | The `glassbowl-draw/v1` specification, for anyone writing their own verifier. |
+| `vectors/` | Shared test vectors both implementations must pass, with their JSON schemas. |
 | `server/` | FastAPI app and migrations (later). |
 | `web/` | React app (later). |
 

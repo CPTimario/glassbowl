@@ -26,8 +26,10 @@ def canonical_json(value: CanonicalValue) -> bytes:
 
 def _check(value: object, path: str) -> None:
     match value:
-        case bool() | str():
+        case bool():
             return
+        case str():
+            _check_string(value, path)
         case int():
             if abs(value) > MAX_SAFE_INTEGER:
                 raise CanonicalJSONError(f"{path}: integer {value} is outside ±(2**53 - 1)")
@@ -35,9 +37,19 @@ def _check(value: object, path: str) -> None:
             for key, item in value.items():
                 if not isinstance(key, str):
                     raise CanonicalJSONError(f"{path}: object key {key!r} is not a string")
+                _check_string(key, f"{path} key")
                 _check(item, f"{path}.{key}")
         case list() | tuple():
             for index, item in enumerate(value):
                 _check(item, f"{path}[{index}]")
         case _:
             raise CanonicalJSONError(f"{path}: {type(value).__name__} is not allowed")
+
+
+def _check_string(value: str, path: str) -> None:
+    """Strings must be valid Unicode: an unpaired surrogate (possible in JavaScript) has no UTF-8
+    encoding, so it's rejected rather than replaced."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise CanonicalJSONError(f"{path}: string contains an unpaired surrogate") from error

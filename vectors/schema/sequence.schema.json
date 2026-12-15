@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CPTimario/glassbowl/blob/main/vectors/schema/sequence.schema.json",
+  "title": "glassbowl-draw/v1 seed, stream and sampling vectors",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "algorithm",
+    "description",
+    "uniform",
+    "draws"
+  ],
+  "properties": {
+    "algorithm": {
+      "const": "glassbowl-draw/v1"
+    },
+    "description": {
+      "type": "string"
+    },
+    "uniform": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "n",
+          "u64s",
+          "result"
+        ],
+        "properties": {
+          "n": {
+            "$ref": "#/$defs/decimal"
+          },
+          "u64s": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/decimal"
+            }
+          },
+          "result": {
+            "$ref": "#/$defs/decimal"
+          }
+        }
+      }
+    },
+    "draws": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "beaconRandomness",
+          "commitmentHash",
+          "seed",
+          "blocks",
+          "u64s",
+          "orders"
+        ],
+        "properties": {
+          "beaconRandomness": {
+            "$ref": "#/$defs/hash"
+          },
+          "commitmentHash": {
+            "$ref": "#/$defs/hash"
+          },
+          "seed": {
+            "$ref": "#/$defs/hash"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/hash"
+            }
+          },
+          "u64s": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/decimal"
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "poolSize",
+                "positions"
+              ],
+              "properties": {
+                "poolSize": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "positions": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$"
+    }
+  }
+}
