@@ -1,0 +1,288 @@
+"""Live updates: the public version, index and per-batch results, and the console's stream.
+
+Public views need no account: the projector and audience phones poll the version, and when it
+moves they fetch the index for that version and any result URLs they haven't seen. Indexes and
+results are fixed once they exist (see ``live/publication.py``), so they're cached for good.
+They hold entry IDs only, never labels: labels are private columns.
+"""
+
+import asyncio
+import json
+import time
+import uuid
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Mapping
+from dataclasses import dataclass
+from typing import Any, cast
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from glassbowl_server.audit.chain import AuditRecord
+from glassbowl_server.draws.log import replay_draws, replay_entries
+from glassbowl_server.errors import NotFoundError
+from glassbowl_server.live.broker import Broker
+from glassbowl_server.live.publication import (
+    DRAW_PREFIX,
+    ROUND_CONFIGURED,
+    Commitment,
+    LogRecord,
+    Publication,
+    RoundRule,
+    publish,
+)
+from glassbowl_server.models import Event
+from glassbowl_server.repositories.audit import AuditRepository
+from glassbowl_server.repositories.draws import RoundRepository
+from glassbowl_server.repositories.entries import EntryRepository
+
+PUBLIC_PREFIX = "/public/events"
+
+
+def index_url(event_id: uuid.UUID, version: int) -> str:
+    return f"{PUBLIC_PREFIX}/{event_id}/versions/{version}"
+
+
+def result_url(event_id: uuid.UUID, seq: int) -> str:
+    return f"{PUBLIC_PREFIX}/{event_id}/results/{seq}"
+
+
+class SingleFlight[T]:
+    """At most one computation per key at a time: callers that arrive while one runs share its
+    result. When the version moves, every phone asks for the same new result at once."""
+
+    def __init__(self) -> None:
+        self._running: dict[Hashable, asyncio.Future[T]] = {}
+
+    async def run(self, key: Hashable, compute: Callable[[], Awaitable[T]]) -> T:
+        running = self._running.get(key)
+        if running is not None:
+            try:
+                return await asyncio.shield(running)
+            except asyncio.CancelledError:
+                if running.cancelled():  # its caller went away, not ours: compute it ourselves
+                    return await self.run(key, compute)
+                raise
+        future: asyncio.Future[T] = asyncio.get_running_loop().create_future()
+        future.add_done_callback(lambda f: f.cancelled() or f.exception())  # no "never retrieved"
+        self._running[key] = future
+        try:
+            value = await compute()
+        except asyncio.CancelledError:
+            future.cancel()
+            raise
+        except Exception as error:
+            future.set_exception(error)
+            raise
+        else:
+            future.set_result(value)
+            return value
+        finally:
+            del self._running[key]
+
+
+class VersionCache:
+    """Each event's public version, held for ``ttl`` seconds: polling clients cost at most one
+    query per event per ``ttl``, and none at all once they stop."""
+
+    def __init__(self, ttl: float) -> None:
+        self.ttl = ttl
+        self._versions: dict[uuid.UUID, tuple[float, int]] = {}
+        self.flights: SingleFlight[int] = SingleFlight()
+
+    def get(self, event_id: uuid.UUID) -> int | None:
+        held = self._versions.get(event_id)
+        if held is None or held[0] <= time.monotonic():
+            return None
+        return held[1]
+
+    def put(self, event_id: uuid.UUID, version: int) -> None:
+        if self.ttl > 0:
+            self._versions[event_id] = (time.monotonic() + self.ttl, version)
+
+
+class ResultCache:
+    """Rendered public results. They never change, so the only limit is memory."""
+
+    def __init__(self, size: int = 256) -> None:
+        self.size = size
+        self._results: OrderedDict[tuple[uuid.UUID, int], bytes] = OrderedDict()
+        self.flights: SingleFlight[bytes] = SingleFlight()
+
+    def get(self, key: tuple[uuid.UUID, int]) -> bytes | None:
+        if key in self._results:
+            self._results.move_to_end(key)
+        return self._results.get(key)
+
+    def put(self, key: tuple[uuid.UUID, int], body: bytes) -> None:
+        self._results[key] = body
+        if len(self._results) > self.size:
+            self._results.popitem(last=False)
+
+
+@dataclass(frozen=True)
+class _PublicLog:
+    publication: Publication
+    records: dict[int, AuditRecord]
+
+
+def stable_json(value: Any) -> bytes:
+    """The same bytes for the same value, on any server version: sorted keys, no spaces, UTF-8.
+    Not the canonical JSON of hashed data, which has no ``null``."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def _payload(record: AuditRecord) -> dict[str, Any]:
+    return cast(dict[str, Any], record.payload)
+
+
+def _status(commitment: Commitment, records: Mapping[int, AuditRecord], upto: int) -> str:
+    kinds = {_payload(records[s])["event"]["type"] for s in commitment.records if s <= upto}
+    if "void" in kinds:
+        return "VOIDED"
+    return "REVEALED" if "reveal" in kinds else "COMMITTED"
+
+
+class LiveService:
+    def __init__(self, session: AsyncSession, versions: VersionCache, results: ResultCache) -> None:
+        self.session = session
+        self.versions = versions
+        self.results = results
+
+    async def version(self, event_id: uuid.UUID) -> int:
+        cached = self.versions.get(event_id)
+        if cached is not None:
+            return cached
+        return await self.versions.flights.run(event_id, lambda: self._read_version(event_id))
+
+    async def _read_version(self, event_id: uuid.UUID) -> int:
+        version = (await self._log(event_id)).publication.version
+        self.versions.put(event_id, version)
+        return version
+
+    async def index(self, event_id: uuid.UUID, version: int) -> bytes:
+        """The public state as of ``version``: round settings and each batch's latest result."""
+        log = await self._log(event_id)
+        publication = log.publication
+        if not 0 <= version <= publication.version:
+            raise NotFoundError(f"there's no version {version} yet")
+        rounds: dict[int, dict[str, Any]] = {}
+        for seq, number in publication.rounds.items():
+            if publication.is_public(seq, version):
+                rounds[number] = _payload(log.records[seq])
+        batches = []
+        for commitment in publication.commitments:
+            latest = publication.latest_public(commitment, version)
+            if latest is None:
+                continue
+            batches.append(
+                {
+                    "round": commitment.round,
+                    "batch": commitment.batch,
+                    "status": _status(commitment, log.records, latest),
+                    "result": result_url(event_id, latest),
+                }
+            )
+        body = {
+            "event": str(event_id),
+            "version": version,
+            "rounds": [rounds[n] for n in sorted(rounds)],
+            "batches": batches,
+        }
+        return stable_json(body)
+
+    async def result(self, event_id: uuid.UUID, seq: int) -> bytes:
+        """The batch a draw record is about, as it stood once that record was logged."""
+        cached = self.results.get((event_id, seq))
+        if cached is not None:
+            return cached
+        return await self.results.flights.run(
+            (event_id, seq), lambda: self._render_result(event_id, seq)
+        )
+
+    async def _render_result(self, event_id: uuid.UUID, seq: int) -> bytes:
+        log = await self._log(event_id)
+        commitment = log.publication.about.get(seq)
+        if commitment is None or not log.publication.is_public(seq):
+            raise NotFoundError(f"there's no public result {seq}")
+        events = [
+            _payload(r)["event"]
+            for s, r in log.records.items()
+            if s <= seq and r.type.startswith(DRAW_PREFIX)
+        ]
+        entries = replay_entries(await EntryRepository(self.session, event_id).for_replay())
+        # Up to 20,000 entries and a Merkle tree per commitment: not on the event loop.
+        batches = await asyncio.to_thread(replay_draws, event_id, entries, events)
+        batch = batches[commitment.index]
+        reveal = next(
+            (
+                _payload(log.records[s])
+                for s in commitment.records
+                if s <= seq and log.records[s].type == "draw.reveal"
+            ),
+            None,
+        )
+        beacon = None
+        if reveal is not None:
+            beacon = {
+                **reveal["beacon"],
+                "randomness": reveal["event"]["beaconRandomness"],
+            }
+        body = stable_json(
+            {
+                "event": str(event_id),
+                "seq": seq,
+                "round": batch.round,
+                "batch": batch.batch,
+                "status": str(batch.status),
+                "commitment": dict(batch.commitment),
+                "commitmentHash": batch.commitment_hash.hex(),
+                "beacon": beacon,
+                "winners": batch.winners,
+                "replacements": [
+                    {"entryId": r.entry_id, "replacedBy": r.replaced_by, "reason": r.reason}
+                    for r in batch.replacements
+                ],
+                "voidReason": batch.void_reason,
+            }
+        )
+        self.results.put((event_id, seq), body)
+        return body
+
+    async def _log(self, event_id: uuid.UUID) -> _PublicLog:
+        if await self.session.get(Event, event_id) is None:
+            raise NotFoundError("there's no such event")
+        audit = AuditRepository(self.session, event_id)
+        records = await audit.records(types=(ROUND_CONFIGURED,), prefixes=(DRAW_PREFIX,))
+        rounds = await RoundRepository(self.session, event_id).all()
+        rules = {r.number: RoundRule(r.winners, r.live_view) for r in rounds}
+        publication = publish((LogRecord(r.seq, r.type, r.payload) for r in records), rules)
+        return _PublicLog(publication, {r.seq: r for r in records})
+
+
+async def stream_records(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    broker: Broker,
+    event_id: uuid.UUID,
+    after: int | None,
+) -> AsyncIterator[AuditRecord]:
+    """The event's audit records after seq ``after`` (from now, if ``None``), in order, as they
+    are committed. Ends if the LISTEN connection drops; the client resumes from its last seq.
+
+    Each read uses a short session of its own, so an idle stream holds no database connection
+    from the pool (the LISTEN connection is the broker's)."""
+    async with broker.subscribe(event_id) as queue:  # before reading, so nothing slips past
+        if after is None:
+            async with sessionmaker() as session:
+                head = await AuditRepository(session, event_id).head()
+            after = head.seq if head else 0
+        while True:
+            async with sessionmaker() as session:
+                records = await AuditRepository(session, event_id).records(after=after)
+            for record in records:
+                yield record
+                after = record.seq
+            if await queue.get() is None:
+                return
+            while not queue.empty():  # several notifications, one read
+                if queue.get_nowait() is None:
+                    return

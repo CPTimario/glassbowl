@@ -64,7 +64,7 @@ def replay_entries(rows: Sequence[ReplayRow]) -> list[Entry]:
 
 async def draw_events(audit: AuditRepository) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
-    for record in await audit.records():
+    for record in await audit.records(prefixes=(DRAW_PREFIX,)):
         if record.type.startswith(DRAW_PREFIX):
             event = record.payload["event"]
             assert isinstance(event, Mapping)

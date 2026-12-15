@@ -8,6 +8,7 @@ import asyncio
 import os
 import re
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -123,7 +124,12 @@ def make_app(
     """Apps for the test database. The resolver doesn't run on its own: tests call it."""
 
     def make() -> FastAPI:
-        settings = Settings(database_url=database_url, secure_cookies=False, resolver_enabled=False)
+        settings = Settings(
+            database_url=database_url,
+            secure_cookies=False,
+            resolver_enabled=False,
+            version_cache_ttl=timedelta(0),  # tests see every change at once
+        )
         return create_app(settings, email_sender=outbox, clock=clock, beacon_source=beacons)
 
     return make

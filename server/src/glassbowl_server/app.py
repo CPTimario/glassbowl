@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from glassbowl_server import health
-from glassbowl_server.api import auth, entries, events, rounds
+from glassbowl_server.api import auth, entries, events, live, rounds
 from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
@@ -19,6 +19,8 @@ from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.email import EmailSender, LogEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
+from glassbowl_server.live.broker import Broker, connect_args
+from glassbowl_server.services.live import ResultCache, VersionCache
 
 MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
 """The largest upload plus room for the multipart framing and form fields."""
@@ -36,22 +38,28 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_engine(str(settings.database_url))
+        app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.resolver = Resolver(
             app.state.sessionmaker, beacon_source or DrandBeaconSource(), clock, settings
         )
+        listen_url = settings.listen_database_url or settings.database_url
+        app.state.broker = Broker(connect_args(str(listen_url)))
         task = asyncio.create_task(app.state.resolver.run()) if settings.resolver_enabled else None
         yield
         if task is not None:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        await app.state.broker.close()
         await engine.dispose()
 
     app = FastAPI(title="Glassbowl", lifespan=lifespan)
     app.state.settings = settings
     app.state.email_sender = email_sender or _default_email_sender(settings)
     app.state.clock = clock
+    app.state.versions = VersionCache(settings.version_cache_ttl.total_seconds())
+    app.state.results = ResultCache()
     install_error_handlers(app)
     app.middleware("http")(require_client_header)
     # Added last, so it runs first: before the CSRF check, routing and any form parsing.
@@ -61,6 +69,7 @@ def create_app(
     app.include_router(events.router)
     app.include_router(entries.router)
     app.include_router(rounds.router)
+    app.include_router(live.router)
     return app
 
 

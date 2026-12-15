@@ -1,0 +1,237 @@
+"""Live updates: the console's stream and the public version, index and results."""
+
+import asyncio
+import json
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from drawing import add_round, at, audit_records, draw, frozen_event, resolve, revealed, wait_for
+from fakes import FakeBeacons, FakeClock, SignIn
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from glassbowl_server.services.live import VersionCache, stream_records
+
+pytestmark = pytest.mark.db
+
+
+def _head(database_url: str, event_id: str) -> int:
+    return len(asyncio.run(audit_records(database_url, event_id)))
+
+
+def _public(client: TestClient, event_id: str) -> dict[str, Any]:
+    """The current public index, following the version endpoint as a phone would."""
+    version = client.get(f"/public/events/{event_id}/version").json()
+    index: dict[str, Any] = client.get(version["index"]).json()
+    return index
+
+
+def test_the_stream_delivers_records_in_order_as_they_are_committed(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    head = _head(database_url, event_id)
+    app: Any = ada.app
+    assert ada.portal is not None
+    received: list[tuple[int, str]] = []
+
+    async def listen(count: int, after: int) -> None:
+        state = app.state
+        records = stream_records(state.sessionmaker, state.broker, uuid.UUID(event_id), after)
+        async for record in records:
+            received.append((record.seq, record.type))
+            if len(received) == count:
+                return
+
+    live = ada.portal.start_task_soon(listen, 4, head)
+    wait_for(lambda: app.state.broker.listening)
+    add_round(ada, event_id)
+    batch = draw(ada, event_id)
+    clock.now = at(batch["beacon_round"])
+    beacons.publish(batch["beacon_round"], bytes(32))
+    assert resolve(ada) == 1  # logged by the resolver, not a request
+    ada.patch(f"/events/{event_id}", json={"name": "Spring fair (final)"})
+    live.result(timeout=10)
+
+    assert [seq for seq, _ in received] == list(range(head + 1, head + 5))
+    assert [kind for _, kind in received] == [
+        "round.configured",
+        "draw.commit",
+        "draw.reveal",
+        "event.renamed",
+    ]
+    wait_for(lambda: not app.state.broker.listening)  # no console, no LISTEN connection
+
+    # A reconnecting console resumes after the last record it saw.
+    received.clear()
+    ada.portal.call(listen, 2, head + 2)
+    assert [seq for seq, _ in received] == [head + 3, head + 4]
+
+
+def _messages(response: Any, count: int) -> list[dict[str, str]]:
+    """The first ``count`` SSE messages of a streamed response (pings have no id)."""
+    messages: list[dict[str, str]] = []
+    message: dict[str, str] = {}
+    for line in response.iter_lines():
+        if line:
+            field, _, value = line.partition(":")
+            message[field] = value.strip()
+            continue
+        if "id" in message:
+            messages.append(message)
+        message = {}
+        if len(messages) == count:
+            break
+    return messages
+
+
+def test_the_stream_endpoint_sends_each_record_with_its_seq_as_the_id(
+    sign_in: SignIn, client: TestClient, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    head = _head(database_url, event_id)
+    engine: Any = ada.app.state.engine  # type: ignore[attr-defined]
+    url = f"/events/{event_id}/stream"
+    with ada.stream("GET", f"{url}?after={head - 2}") as response:
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        messages = _messages(response, 2)
+        # Waiting for the next record, the stream holds no pooled connection.
+        assert engine.sync_engine.pool.checkedout() == 0
+    assert [int(m["id"]) for m in messages] == [head - 1, head]
+    assert messages[-1]["event"] == "round.configured"
+    assert json.loads(messages[-1]["data"])["seq"] == head
+
+    # A reconnecting browser's Last-Event-ID wins over the URL's ?after.
+    with ada.stream("GET", f"{url}?after=0", headers={"Last-Event-ID": str(head - 1)}) as response:
+        assert [int(m["id"]) for m in _messages(response, 1)] == [head]
+
+    assert client.get(url).status_code == 401
+    bob = sign_in("bob@example.com")
+    assert bob.get(f"/events/{event_id}/stream").status_code == 404
+
+
+def test_the_version_answers_304_until_it_moves(
+    sign_in: SignIn, client: TestClient, clock: FakeClock, beacons: FakeBeacons
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    url = f"/public/events/{event_id}/version"
+    first = client.get(url)  # no account needed
+    assert first.status_code == 200
+    assert first.headers["cache-control"] == "no-cache"
+    etag = first.headers["etag"]
+    unchanged = client.get(url, headers={"If-None-Match": etag})
+    assert (unchanged.status_code, unchanged.content) == (304, b"")
+    assert unchanged.headers["etag"] == etag
+
+    revealed(ada, clock, beacons, event_id)
+    moved = client.get(url, headers={"If-None-Match": etag})
+    assert moved.status_code == 200
+    assert moved.json()["version"] > first.json()["version"]
+    assert client.get(f"/public/events/{uuid.uuid4()}/version").status_code == 404
+
+
+def test_published_results_and_indexes_return_identical_bytes_forever(
+    sign_in: SignIn,
+    client: TestClient,
+    make_app: Callable[[], FastAPI],
+    clock: FakeClock,
+    beacons: FakeBeacons,
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=4, batch_size=2)
+    batch = revealed(ada, clock, beacons, event_id)
+    index = _public(client, event_id)
+    (listed,) = index["batches"]
+    assert listed["status"] == "REVEALED"
+    version_url = client.get(f"/public/events/{event_id}/version").json()["index"]
+    result = client.get(listed["result"])
+    assert result.headers["cache-control"] == "public, max-age=31536000, immutable"
+    body = result.json()
+    assert body["winners"] == [w["id"] for w in batch["winners"]]
+    assert body["commitmentHash"] == batch["commitment_hash"]
+    assert body["beacon"]["round"] == batch["beacon_round"]
+    assert len(body["beacon"]["randomness"]) == 64
+    assert "label" not in result.text and "Ana Santos" not in result.text  # IDs only
+
+    # Later changes get new URLs; the old ones keep their bytes, even from a fresh server.
+    redraw_url = f"/events/{event_id}/rounds/1/batches/1/redraws"
+    ada.post(redraw_url, json={"entry_id": body["winners"][0], "reason": "no-show"})
+    revealed(ada, clock, beacons, event_id)
+    later = _public(client, event_id)
+    assert later["batches"][0]["result"] != listed["result"]
+    assert len(later["batches"]) == 2
+    with TestClient(make_app()) as fresh:
+        assert fresh.get(listed["result"]).content == result.content
+        assert fresh.get(version_url).content == client.get(version_url).content
+    replaced = client.get(later["batches"][0]["result"]).json()
+    assert replaced["replacements"][0]["entryId"] == body["winners"][0]
+
+    missing = client.get(f"/public/events/{event_id}/results/999")
+    assert missing.status_code == 404 and missing.headers["cache-control"] == "no-store"
+    future = client.get(f"/public/events/{event_id}/versions/999")
+    assert future.status_code == 404 and future.headers["cache-control"] == "no-store"
+
+
+def test_a_live_off_round_shows_nothing_until_it_ends_but_logs_everything(
+    sign_in: SignIn,
+    client: TestClient,
+    clock: FakeClock,
+    beacons: FakeBeacons,
+    database_url: str,
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=1, live_view=False)
+    first = revealed(ada, clock, beacons, event_id)
+    log = asyncio.run(audit_records(database_url, event_id))
+    assert [t for t, _ in log].count("draw.reveal") == 1  # logged...
+    reveal_seq = len(log)
+
+    held = _public(client, event_id)  # ...but only the commitment is public
+    assert [b["status"] for b in held["batches"]] == ["COMMITTED"]
+    commitment = client.get(held["batches"][0]["result"]).json()
+    assert (commitment["winners"], commitment["beacon"]) == ([], None)
+    assert commitment["commitmentHash"] == first["commitment_hash"]
+    hidden = client.get(f"/public/events/{event_id}/results/{reveal_seq}")
+    assert hidden.status_code == 404 and hidden.headers["cache-control"] == "no-store"
+
+    # The next batch's commitment is public at once and shows nothing of batch 1's result.
+    second = draw(ada, event_id)
+    held_index_url = client.get(f"/public/events/{event_id}/version").json()["index"]
+    held_index = client.get(held_index_url)
+    listed = held_index.json()["batches"]
+    assert [b["status"] for b in listed] == ["COMMITTED", "COMMITTED"]
+    next_commitment = client.get(listed[1]["result"])
+    assert next_commitment.json()["winners"] == []
+    assert "replacements" in next_commitment.json() and first["winners"][0]["id"] not in (
+        next_commitment.text
+    )
+
+    clock.now = at(second["beacon_round"])  # the round's last winner: it ends
+    beacons.publish(second["beacon_round"], bytes(32))
+    assert resolve(ada) == 1
+    ended = _public(client, event_id)
+    assert [b["status"] for b in ended["batches"]] == ["REVEALED", "REVEALED"]
+    shown = client.get(f"/public/events/{event_id}/results/{reveal_seq}").json()
+    assert shown["winners"] == [w["id"] for w in first["winners"]]
+    assert client.get(held_index_url).content == held_index.content  # old versions don't change
+
+
+def test_the_version_is_held_in_memory_between_reads() -> None:
+    cache = VersionCache(ttl=60)
+    event_id = uuid.uuid4()
+    assert cache.get(event_id) is None
+    cache.put(event_id, 7)
+    assert cache.get(event_id) == 7
+    off = VersionCache(ttl=0)
+    off.put(event_id, 7)
+    assert off.get(event_id) is None
