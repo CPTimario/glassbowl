@@ -1,0 +1,366 @@
+{
+  "algorithm": "glassbowl-draw/v1",
+  "description": "Seed derivation, the HMAC-SHA256 stream, uniform(n) by rejection, and the first positions of a partial Fisher-Yates shuffle. u64 values and n are decimal strings (they exceed 2^53). Positions are 0-based leaf indices; each order lists the first min(poolSize, 12) positions.",
+  "uniform": [
+    {
+      "n": "3",
+      "u64s": [
+        "18446744073709551615",
+        "18446744073709551614"
+      ],
+      "result": "2"
+    },
+    {
+      "n": "7",
+      "u64s": [
+        "18446744073709551615",
+        "18446744073709551614",
+        "18446744073709551613"
+      ],
+      "result": "6"
+    },
+    {
+      "n": "7",
+      "u64s": [
+        "18446744073709551612"
+      ],
+      "result": "5"
+    },
+    {
+      "n": "1",
+      "u64s": [
+        "18446744073709551615"
+      ],
+      "result": "0"
+    },
+    {
+      "n": "9223372036854775809",
+      "u64s": [
+        "9223372036854775809",
+        "18446744073709551615",
+        "9223372036854775808"
+      ],
+      "result": "9223372036854775808"
+    }
+  ],
+  "draws": [
+    {
+      "beaconRandomness": "cdcd7666e837d684d12a5c7875eafb4e8faceadc3f5009944e332001de3fcb21",
+      "commitmentHash": "6956890c127404ef097babc481114461ed6d0fe7721ff7266532e29c513caafd",
+      "seed": "925814602c31eb2adab022d96c0633b6a598faee1f8c4cd23fffc5d11af26679",
+      "blocks": [
+        "db4d905eb0a407a0d40bf88ffd10bc88e2b5415de8e0b7286d3d55ef04eba750",
+        "c45dbec9501446b4b62c9b4bbbb0c8afc56fc46bc2a0d4dab9bdcd98fedd4b53",
+        "e1599afd9d22f449bf808713968e16d9bbe8c4f60821ed6b861ab3ae7ff99aa3"
+      ],
+      "u64s": [
+        "15802445403877803936",
+        "15279579458094283912",
+        "16336035094951147304",
+        "7871542208781592400",
+        "14149675376109176500",
+        "13127037763451930799",
+        "14226805714992551130",
+        "13384079724609620819"
+      ],
+      "orders": [
+        {
+          "poolSize": 1,
+          "positions": [
+            0
+          ]
+        },
+        {
+          "poolSize": 2,
+          "positions": [
+            0,
+            1
+          ]
+        },
+        {
+          "poolSize": 3,
+          "positions": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "poolSize": 7,
+          "positions": [
+            6,
+            5,
+            0,
+            3,
+            1,
+            2,
+            4
+          ]
+        },
+        {
+          "poolSize": 12,
+          "positions": [
+            0,
+            9,
+            6,
+            11,
+            8,
+            10,
+            2,
+            3,
+            1,
+            7,
+            4,
+            5
+          ]
+        },
+        {
+          "poolSize": 100,
+          "positions": [
+            36,
+            20,
+            24,
+            41,
+            56,
+            84,
+            14,
+            48,
+            57,
+            82,
+            3,
+            23
+          ]
+        },
+        {
+          "poolSize": 1000,
+          "positions": [
+            936,
+            623,
+            526,
+            310,
+            380,
+            919,
+            232,
+            948,
+            369,
+            151,
+            401,
+            549
+          ]
+        }
+      ]
+    },
+    {
+      "beaconRandomness": "8dcb34f87e9de941491817645e4035f9ea120c9b33891d14be8417d62a9940b1",
+      "commitmentHash": "8e2371be01bdad7f29d8558a280b1f444bdda77d9fb6e3e4e5f1030c76ece6e7",
+      "seed": "aa9e737bd2332b6e47535d6d0ef1e289a5ebdabc0a832c8c806cb23594a3c00b",
+      "blocks": [
+        "ed67e6d9e7078180c0265ef8f1b0cda94488a12220f7c0cdf3acf9e050512b70",
+        "c8d78d2bebbbd766e5b6413d539ab6404151c1ffe1bacf6efd52fe3f1775dd54",
+        "eda902919bdb2e23d66ed6a4d4dd19ee54e80656af1b9628ed81b933a205d2dc"
+      ],
+      "u64s": [
+        "17106895533148438912",
+        "13845858527696965033",
+        "4938374159365816525",
+        "17558683789026208624",
+        "14472191147356444518",
+        "16552489212098295360",
+        "4706756390326816622",
+        "18253931786616036692"
+      ],
+      "orders": [
+        {
+          "poolSize": 1,
+          "positions": [
+            0
+          ]
+        },
+        {
+          "poolSize": 2,
+          "positions": [
+            0,
+            1
+          ]
+        },
+        {
+          "poolSize": 3,
+          "positions": [
+            1,
+            2,
+            0
+          ]
+        },
+        {
+          "poolSize": 7,
+          "positions": [
+            6,
+            2,
+            1,
+            3,
+            4,
+            5,
+            0
+          ]
+        },
+        {
+          "poolSize": 12,
+          "positions": [
+            4,
+            1,
+            7,
+            10,
+            3,
+            2,
+            8,
+            9,
+            11,
+            5,
+            0,
+            6
+          ]
+        },
+        {
+          "poolSize": 100,
+          "positions": [
+            12,
+            23,
+            85,
+            11,
+            10,
+            4,
+            72,
+            99,
+            3,
+            41,
+            60,
+            97
+          ]
+        },
+        {
+          "poolSize": 1000,
+          "positions": [
+            912,
+            941,
+            229,
+            776,
+            406,
+            30,
+            544,
+            693,
+            715,
+            373,
+            780,
+            462
+          ]
+        }
+      ]
+    },
+    {
+      "beaconRandomness": "3d26eca59becfb8ffbd2e605252ea8ba8055567641a707ed27e576416850a003",
+      "commitmentHash": "bc36cb3b696d116d916668ce7236f1c774a37e500eb2e8b0e414aaf5f12116d5",
+      "seed": "67add5373c321e95444264b3cfaf4cfa44b30acba2d8e6258909d7422ff24940",
+      "blocks": [
+        "0ed7eeef682ee0b65295656ed7cbb536afad6ce6efdeebcd135ad6f2a7633c4e",
+        "16822b6cafedae40982bf1556f95b5e2f7bfa922cf3c39c76bc9fe018c96d8b1",
+        "5a152190a33593333c7811c75e219bbacedd42947ebfd3d673005bcc093077ce"
+      ],
+      "u64s": [
+        "1069586148536279222",
+        "5950774009381238070",
+        "12658893866730974157",
+        "1394663372303318094",
+        "1621906561614851648",
+        "10965123067010201058",
+        "17852173414890748359",
+        "7767018314984249521"
+      ],
+      "orders": [
+        {
+          "poolSize": 1,
+          "positions": [
+            0
+          ]
+        },
+        {
+          "poolSize": 2,
+          "positions": [
+            0,
+            1
+          ]
+        },
+        {
+          "poolSize": 3,
+          "positions": [
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "poolSize": 7,
+          "positions": [
+            2,
+            1,
+            4,
+            5,
+            6,
+            3,
+            0
+          ]
+        },
+        {
+          "poolSize": 12,
+          "positions": [
+            2,
+            1,
+            9,
+            6,
+            4,
+            0,
+            5,
+            8,
+            11,
+            3,
+            10,
+            7
+          ]
+        },
+        {
+          "poolSize": 100,
+          "positions": [
+            22,
+            34,
+            3,
+            52,
+            36,
+            13,
+            7,
+            53,
+            47,
+            86,
+            58,
+            89
+          ]
+        },
+        {
+          "poolSize": 1000,
+          "positions": [
+            222,
+            430,
+            163,
+            488,
+            420,
+            813,
+            719,
+            17,
+            411,
+            518,
+            958,
+            50
+          ]
+        }
+      ]
+    }
+  ]
+}
