@@ -1,26 +1,34 @@
 """Rounds, batch draws and the resolver, end to end against Postgres with a fake drand."""
 
 import asyncio
-import csv
-import io
-import json
 import time
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from drawing import (
+    CASE,
+    VECTORS,
+    add_round,
+    at,
+    audit_records,
+    draw,
+    frozen_event,
+    resolve,
+    revealed,
+    statuses,
+    wait_for,
+)
 from fakes import FakeBeacons, FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from glassbowl_draw.drand import round_at, round_time
+from glassbowl_draw.drand import round_at
 from glassbowl_draw.raffle import Entry, Reveal, replay_json
 from glassbowl_server.csrf import CLIENT_HEADER
-from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.draws.log import event_json
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.models import PendingBatch
@@ -29,64 +37,6 @@ from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import PendingBatchRepository
 
 pytestmark = pytest.mark.db
-
-VECTORS = json.loads((Path(__file__).parents[2] / "vectors" / "raffle.json").read_text())
-CASE = next(c for c in VECTORS["cases"] if c["name"].startswith("two rounds, round 2 excludes"))
-
-
-def _vector_csv() -> bytes:
-    out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(["id", "name"])
-    for entry in VECTORS["entries"]:
-        writer.writerow([entry["id"], entry["private"]["name"]])
-    return out.getvalue().encode()
-
-
-def _frozen_event(client: TestClient) -> str:
-    event_id: str = client.post("/events", json={"name": "Spring fair"}).json()["id"]
-    response = client.post(
-        f"/events/{event_id}/entries/import",
-        files={"file": ("list.csv", _vector_csv())},
-        data={"id_column": "id", "label_column": "name"},
-    )
-    assert response.status_code == 200, response.text
-    assert client.post(f"/events/{event_id}/entries/freeze").status_code == 200
-    return event_id
-
-
-def _round(client: TestClient, event_id: str, **settings: Any) -> dict[str, Any]:
-    body = {"prize": "Hamper", "winners": 2, "batch_size": 2} | settings
-    response = client.post(f"/events/{event_id}/rounds", json=body)
-    assert response.status_code == 201, response.text
-    round_: dict[str, Any] = response.json()
-    return round_
-
-
-def _draw(client: TestClient, event_id: str, number: int = 1) -> dict[str, Any]:
-    response = client.post(f"/events/{event_id}/rounds/{number}/batches")
-    assert response.status_code == 201, response.text
-    batch: dict[str, Any] = response.json()
-    return batch
-
-
-def _resolve(client: TestClient) -> int:
-    """One resolver pass, run on the app's own event loop."""
-    assert client.portal is not None
-    resolver: Resolver = client.app.state.resolver  # type: ignore[attr-defined]
-    return client.portal.call(resolver.resolve_due)
-
-
-def _at(beacon_round: int) -> datetime:
-    return datetime.fromtimestamp(round_time(beacon_round), UTC)
-
-
-async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, Any]]]:
-    engine = create_engine(url)
-    async with create_sessionmaker(engine)() as session:
-        records = await AuditRepository(session, uuid.UUID(event_id)).records()
-    await engine.dispose()
-    return [(r.type, dict(r.payload)) for r in records]
 
 
 def test_configure_freeze_commit_resolve_matches_the_vectors(
@@ -102,25 +52,25 @@ def test_configure_freeze_commit_resolve_matches_the_vectors(
     # The event's UUID is the raffle ID, so the event takes the vectors' one.
     vector_id = uuid.UUID(VECTORS["raffleId"])
     monkeypatch.setattr(event_repository, "uuid", SimpleNamespace(uuid4=lambda: vector_id))
-    event_id = _frozen_event(ada)
+    event_id = frozen_event(ada)
     monkeypatch.undo()
     assert event_id == str(vector_id)
-    _round(ada, event_id, winners=4, batch_size=2)
-    _round(ada, event_id, winners=3, batch_size=3, prior_winners="EXCLUDE")
+    add_round(ada, event_id, winners=4, batch_size=2)
+    add_round(ada, event_id, winners=3, batch_size=3, prior_winners="EXCLUDE")
     commits = [e for e in CASE["events"] if e["type"] == "commit"]
     reveals = [e for e in CASE["events"] if e["type"] == "reveal"]
 
     for commit, reveal in zip(commits, reveals, strict=True):
         # Time the draw so the server picks the vector's beacon round, 10 s ahead.
-        clock.now = _at(commit["beaconRound"]) - timedelta(seconds=10)
+        clock.now = at(commit["beaconRound"]) - timedelta(seconds=10)
         beacons.latest = commit["beaconRound"] - 4
-        batch = _draw(ada, event_id, commit["round"])
+        batch = draw(ada, event_id, commit["round"])
         assert batch["beacon_round"] == commit["beaconRound"]
         assert batch["status"] == "COMMITTED" and batch["winners"] == []
-        assert _resolve(ada) == 0  # not due yet
-        clock.now = _at(commit["beaconRound"])
+        assert resolve(ada) == 0  # not due yet
+        clock.now = at(commit["beaconRound"])
         beacons.publish(commit["beaconRound"], bytes.fromhex(reveal["beaconRandomness"]))
-        assert _resolve(ada) == 1
+        assert resolve(ada) == 1
 
     states = [ada.get(f"/events/{event_id}/rounds/{n}").json() for n in (1, 2)]
     served = [b for state in states for b in state["batches"]]
@@ -133,7 +83,7 @@ def test_configure_freeze_commit_resolve_matches_the_vectors(
     assert states[0]["drawn"] == 4 and states[1]["drawn"] == 3
 
     # The log alone reproduces them with the reference engine.
-    audit = asyncio.run(_audit(database_url, event_id))
+    audit = asyncio.run(audit_records(database_url, event_id))
     logged = [p["event"] for t, p in audit if t.startswith("draw.")]
     entries = [Entry(e["id"], e["private"]) for e in VECTORS["entries"]]
     assert [b.to_json() for b in replay_json(event_id, entries, logged)] == expected
@@ -149,12 +99,12 @@ def test_a_restart_during_a_pending_batch_resolves_it_exactly_once(
     database_url: str,
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    batch = _draw(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    batch = draw(ada, event_id)
     ada.__exit__(None, None, None)  # the server goes away with the batch pending
 
-    clock.now = _at(batch["beacon_round"]) + timedelta(seconds=30)
+    clock.now = at(batch["beacon_round"]) + timedelta(seconds=30)
     beacons.publish(batch["beacon_round"], bytes(range(32)))
     with (
         TestClient(make_app(), headers={CLIENT_HEADER: "t"}) as first,
@@ -168,9 +118,9 @@ def test_a_restart_during_a_pending_batch_resolves_it_exactly_once(
             return list(await asyncio.gather(resolver_a.resolve_due(), resolver_b.resolve_due()))
 
         assert sorted(first.portal.call(both)) == [0, 1]  # type: ignore[union-attr]
-        assert _resolve(first) == 0  # and nothing is left to resolve
+        assert resolve(first) == 0  # and nothing is left to resolve
 
-    audit = asyncio.run(_audit(database_url, event_id))
+    audit = asyncio.run(audit_records(database_url, event_id))
     assert [t for t, _ in audit].count("draw.reveal") == 1
 
 
@@ -182,10 +132,10 @@ def test_a_crash_between_fetching_and_logging_leaves_the_batch_to_be_resolved_ag
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    batch = _draw(ada, event_id)
-    clock.now = _at(batch["beacon_round"])
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    batch = draw(ada, event_id)
+    clock.now = at(batch["beacon_round"])
     beacons.publish(batch["beacon_round"], bytes(range(32)))
 
     original = AuditRepository.append
@@ -199,30 +149,31 @@ def test_a_crash_between_fetching_and_logging_leaves_the_batch_to_be_resolved_ag
         return await original(self, *args)
 
     monkeypatch.setattr(AuditRepository, "append", failing_once)
-    assert _resolve(ada) == 0
-    assert _resolve(ada) == 1
+    assert resolve(ada) == 0
+    assert resolve(ada) == 1
     state = ada.get(f"/events/{event_id}/rounds/1").json()
     assert state["batches"][0]["status"] == "REVEALED"
-    assert [t for t, _ in asyncio.run(_audit(database_url, event_id))].count("draw.reveal") == 1
+    types = [t for t, _ in asyncio.run(audit_records(database_url, event_id))]
+    assert types.count("draw.reveal") == 1
 
 
 def test_a_batch_is_voided_when_drand_stays_unavailable_and_can_be_recommitted(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    first = _draw(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    first = draw(ada, event_id)
 
-    clock.now = _at(first["beacon_round"]) + timedelta(seconds=119)
-    assert _resolve(ada) == 0  # still within the two minutes
-    clock.now = _at(first["beacon_round"]) + timedelta(minutes=2)
-    assert _resolve(ada) == 1
+    clock.now = at(first["beacon_round"]) + timedelta(seconds=119)
+    assert resolve(ada) == 0  # still within the two minutes
+    clock.now = at(first["beacon_round"]) + timedelta(minutes=2)
+    assert resolve(ada) == 1
 
     state = ada.get(f"/events/{event_id}/rounds/1").json()
     assert state["batches"][0]["status"] == "VOIDED"
     assert state["batches"][0]["void_reason"] == "BeaconUnavailable"
-    second = _draw(ada, event_id)  # a new commitment for the same batch
+    second = draw(ada, event_id)  # a new commitment for the same batch
     assert (second["batch"], second["beacon_round"] > first["beacon_round"]) == (1, True)
     assert second["commitment_hash"] != first["commitment_hash"]
 
@@ -231,15 +182,15 @@ def test_batches_follow_the_round_settings_until_the_round_is_complete(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=5, batch_size=2, alternates=1)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=5, batch_size=2, alternates=1)
     sizes = []
     for _ in range(3):
-        batch = _draw(ada, event_id)
+        batch = draw(ada, event_id)
         sizes.append((batch["batch"], batch["batch_size"], batch["commitment"]["alternates"]))
-        clock.now = _at(batch["beacon_round"])
+        clock.now = at(batch["beacon_round"])
         beacons.publish(batch["beacon_round"], bytes([batch["batch"]]) * 32)
-        assert _resolve(ada) == 1
+        assert resolve(ada) == 1
     assert sizes == [(1, 2, 1), (2, 2, 1), (3, 1, 1)]  # the last batch takes what's left
     response = ada.post(f"/events/{event_id}/rounds/1/batches")
     assert response.status_code == 409 and "winners" in response.json()["error"]["message"]
@@ -255,12 +206,12 @@ def test_drawing_needs_a_frozen_list_and_one_batch_at_a_time(sign_in: SignIn) ->
     ada = sign_in("ada@example.com")
     event_id = ada.post("/events", json={"name": "Fair"}).json()["id"]
     ada.post(f"/events/{event_id}/entries/paste", json={"text": "Ada\nBob\nCy"})
-    _round(ada, event_id)
+    add_round(ada, event_id)
     unfrozen = ada.post(f"/events/{event_id}/rounds/1/batches")
     assert unfrozen.status_code == 409 and "freeze" in unfrozen.json()["error"]["message"]
 
     ada.post(f"/events/{event_id}/entries/freeze")
-    _draw(ada, event_id)
+    draw(ada, event_id)
     pending = ada.post(f"/events/{event_id}/rounds/1/batches")
     assert pending.status_code == 409 and "waiting" in pending.json()["error"]["message"]
     assert ada.post(f"/events/{event_id}/rounds/9/batches").status_code == 404
@@ -270,8 +221,8 @@ def test_a_commitment_never_names_a_round_drand_has_published(
     clock: FakeClock, beacons: FakeBeacons, sign_in: SignIn
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
     # The server's clock is behind drand's: the round 10 s ahead by its clock is already out.
     beacons.latest = round_at((clock.now + timedelta(seconds=10)).timestamp())
     response = ada.post(f"/events/{event_id}/rounds/1/batches")
@@ -289,31 +240,31 @@ def test_a_batch_whose_beacons_are_all_forged_is_voided_with_its_own_reason(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    batch = _draw(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    batch = draw(ada, event_id)
     beacons.forged.add(batch["beacon_round"])
-    clock.now = _at(batch["beacon_round"])
-    assert _resolve(ada) == 0  # retried: a relay may still serve the genuine beacon
+    clock.now = at(batch["beacon_round"])
+    assert resolve(ada) == 0  # retried: a relay may still serve the genuine beacon
     clock.now += timedelta(minutes=2)
-    assert _resolve(ada) == 1
+    assert resolve(ada) == 1
     voided = ada.get(f"/events/{event_id}/rounds/1").json()["batches"][0]
     assert (voided["status"], voided["void_reason"]) == ("VOIDED", "BeaconSignatureInvalid")
 
 
 def test_rounds_are_drawn_in_order(sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=2, batch_size=1)
-    _round(ada, event_id, winners=1, batch_size=1)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=1)
+    add_round(ada, event_id, winners=1, batch_size=1)
     skipped = ada.post(f"/events/{event_id}/rounds/2/batches")
     assert skipped.status_code == 409 and "finish round 1" in skipped.json()["error"]["message"]
     for _ in range(2):
-        batch = _draw(ada, event_id)
-        clock.now = _at(batch["beacon_round"])
+        batch = draw(ada, event_id)
+        clock.now = at(batch["beacon_round"])
         beacons.publish(batch["beacon_round"], bytes([batch["batch"]]) * 32)
-        assert _resolve(ada) == 1
-    assert _draw(ada, event_id, 2)["round"] == 2
+        assert resolve(ada) == 1
+    assert draw(ada, event_id, 2)["round"] == 2
 
 
 def test_the_resolver_queries_only_while_batches_are_pending(
@@ -321,10 +272,10 @@ def test_the_resolver_queries_only_while_batches_are_pending(
 ) -> None:
     """Neon's free compute sleeps only after 5 idle minutes, so an idle resolver mustn't poll."""
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=2, batch_size=1)
-    first = _draw(ada, event_id)  # left by a previous run of the server
-    clock.now = _at(first["beacon_round"])
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=1)
+    first = draw(ada, event_id)  # left by a previous run of the server
+    clock.now = at(first["beacon_round"])
     beacons.publish(first["beacon_round"], bytes(32))
 
     queries = 0
@@ -350,17 +301,17 @@ def test_the_resolver_queries_only_while_batches_are_pending(
     task = ada.portal.start_task_soon(resolver.run)
     try:
         # At startup it resolves what was left pending, then goes quiet.
-        _wait_for(lambda: _statuses(ada, event_id) == ["REVEALED"])
+        wait_for(lambda: statuses(ada, event_id) == ["REVEALED"])
         settled = queries
         time.sleep(0.5)
         assert queries == settled
 
-        second = _draw(ada, event_id)  # the commit wakes it
-        _wait_for(lambda: queries > settled)
-        clock.now = _at(second["beacon_round"])
+        second = draw(ada, event_id)  # the commit wakes it
+        wait_for(lambda: queries > settled)
+        clock.now = at(second["beacon_round"])
         beacons.publish(second["beacon_round"], bytes(32))
         ada.portal.call(resolver.notify)
-        _wait_for(lambda: _statuses(ada, event_id) == ["REVEALED", "REVEALED"])
+        wait_for(lambda: statuses(ada, event_id) == ["REVEALED", "REVEALED"])
         settled = queries
         time.sleep(0.5)
         assert queries == settled
@@ -368,21 +319,10 @@ def test_the_resolver_queries_only_while_batches_are_pending(
         task.cancel()
 
 
-def _statuses(client: TestClient, event_id: str) -> list[str]:
-    return [b["status"] for b in client.get(f"/events/{event_id}/rounds/1").json()["batches"]]
-
-
-def _wait_for(condition: Callable[[], bool], timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, "timed out"
-        time.sleep(0.02)
-
-
 def test_round_settings_are_fixed_once_the_round_starts(sign_in: SignIn) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
     body = {"prize": "Bike", "winners": 3, "batch_size": 1}
     updated = ada.put(f"/events/{event_id}/rounds/1", json=body).json()
     assert (updated["prize"], updated["alternates"], updated["prior_winners"]) == (
@@ -390,7 +330,7 @@ def test_round_settings_are_fixed_once_the_round_starts(sign_in: SignIn) -> None
         1,
         "EXCLUDE",
     )
-    _draw(ada, event_id)
+    draw(ada, event_id)
     assert ada.put(f"/events/{event_id}/rounds/1", json=body).status_code == 409
     bad = ada.post(f"/events/{event_id}/rounds", json={"prize": "x", "winners": 1, "batch_size": 2})
     assert bad.status_code == 422
@@ -398,8 +338,8 @@ def test_round_settings_are_fixed_once_the_round_starts(sign_in: SignIn) -> None
 
 def test_operators_draw_but_only_the_owner_configures_rounds(sign_in: SignIn) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
     body = {"prize": "x", "winners": 1, "batch_size": 1}
@@ -414,19 +354,6 @@ def test_operators_draw_but_only_the_owner_configures_rounds(sign_in: SignIn) ->
 # --- redraws and voids ----------------------------------------------------------------------
 
 
-def _revealed(
-    client: TestClient, clock: FakeClock, beacons: FakeBeacons, event_id: str, number: int = 1
-) -> dict[str, Any]:
-    """Draw the round's next batch and resolve it."""
-    batch = _draw(client, event_id, number)
-    clock.now = _at(batch["beacon_round"])
-    beacons.publish(batch["beacon_round"], bytes([batch["beacon_round"] % 256]) * 32)
-    assert _resolve(client) == 1
-    state = client.get(f"/events/{event_id}/rounds/{number}").json()
-    revealed: dict[str, Any] = state["batches"][-1]
-    return revealed
-
-
 def _ids(people: list[dict[str, Any]]) -> list[str]:
     return [p["id"] for p in people]
 
@@ -435,11 +362,11 @@ def test_a_redraw_takes_the_next_alternate_and_the_redrawn_entry_leaves_the_roun
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=4, batch_size=2)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=4, batch_size=2)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
-    first = _revealed(ada, clock, beacons, event_id)
+    first = revealed(ada, clock, beacons, event_id)
     no_show = first["winners"][1]["id"]
 
     url = f"/events/{event_id}/rounds/1/batches/1/redraws"
@@ -450,7 +377,7 @@ def test_a_redraw_takes_the_next_alternate_and_the_redrawn_entry_leaves_the_roun
     batch = response.json()["batches"][0]
 
     # The replacement is the sequence's next position after the winners, as committed.
-    audit = asyncio.run(_audit(database_url, event_id))
+    audit = asyncio.run(audit_records(database_url, event_id))
     logged = [p["event"] for t, p in audit if t.startswith("draw.")]
     entries = [Entry(e["id"], e["private"]) for e in VECTORS["entries"]]
     sequence = replay_json(event_id, entries, logged[:2])[0].sequence
@@ -459,10 +386,11 @@ def test_a_redraw_takes_the_next_alternate_and_the_redrawn_entry_leaves_the_roun
     (replacement,) = batch["replacements"]
     assert (replacement["entry"]["id"], replacement["replaced_by"]["id"]) == (no_show, sequence[2])
     assert replacement["reason"] == "no-show"
-    assert [t for t, _ in asyncio.run(_audit(database_url, event_id))].count("draw.redraw") == 1
+    types = [t for t, _ in asyncio.run(audit_records(database_url, event_id))]
+    assert types.count("draw.redraw") == 1
 
     # The no-show stays out of the round: the next batch's pool lacks the three entries used.
-    second = _draw(ada, event_id)
+    second = draw(ada, event_id)
     assert second["commitment"]["poolSize"] == len(VECTORS["entries"]) - 3
 
 
@@ -470,9 +398,9 @@ def test_redraws_stop_when_the_alternates_run_out_and_only_a_void_moves_on(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=2, batch_size=2, alternates=1)
-    batch = _revealed(ada, clock, beacons, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2, alternates=1)
+    batch = revealed(ada, clock, beacons, event_id)
     url = f"/events/{event_id}/rounds/1/batches/1/redraws"
     first = ada.post(url, json={"entry_id": batch["winners"][0]["id"], "reason": "ineligible"})
     assert first.status_code == 200
@@ -482,7 +410,7 @@ def test_redraws_stop_when_the_alternates_run_out_and_only_a_void_moves_on(
 
     void = ada.post(f"/events/{event_id}/rounds/1/batches/1/void", json={"reason": "no-shows"})
     assert void.status_code == 200
-    again = _revealed(ada, clock, beacons, event_id)
+    again = revealed(ada, clock, beacons, event_id)
     assert (again["batch"], again["status"]) == (1, "REVEALED")
 
 
@@ -490,10 +418,10 @@ def test_committing_the_next_batch_closes_redraws_on_the_previous_one(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=4, batch_size=2)
-    first = _revealed(ada, clock, beacons, event_id)
-    pending = _draw(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=4, batch_size=2)
+    first = revealed(ada, clock, beacons, event_id)
+    pending = draw(ada, event_id)
 
     url = f"/events/{event_id}/rounds/1/batches/{{}}/redraws"
     closed = ada.post(url.format(1), json={"entry_id": first["winners"][0]["id"], "reason": "x"})
@@ -502,9 +430,9 @@ def test_committing_the_next_batch_closes_redraws_on_the_previous_one(
     assert early.status_code == 409 and early.json()["error"]["code"] == "batch_not_revealed"
     assert pending["batch"] == 2
 
-    clock.now = _at(pending["beacon_round"])
+    clock.now = at(pending["beacon_round"])
     beacons.publish(pending["beacon_round"], bytes(32))
-    assert _resolve(ada) == 1
+    assert resolve(ada) == 1
     second = ada.get(f"/events/{event_id}/rounds/1").json()["batches"][1]
     loser = next(e["id"] for e in VECTORS["entries"] if e["id"] not in _ids(second["winners"]))
     not_a_winner = ada.post(url.format(2), json={"entry_id": loser, "reason": "x"})
@@ -516,11 +444,11 @@ def test_only_the_owner_voids_and_the_voided_result_stays_in_the_log(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=2, batch_size=2)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
-    batch = _revealed(ada, clock, beacons, event_id)
+    batch = revealed(ada, clock, beacons, event_id)
 
     url = f"/events/{event_id}/rounds/1/batches/1/void"
     assert cy.post(url, json={"reason": "wrong list"}).status_code == 403
@@ -533,11 +461,11 @@ def test_only_the_owner_voids_and_the_voided_result_stays_in_the_log(
     again = ada.post(url, json={"reason": "again"})
     assert again.status_code == 409 and again.json()["error"]["code"] == "already_voided"
 
-    redo = _draw(ada, event_id)  # a new commitment to a later beacon round
+    redo = draw(ada, event_id)  # a new commitment to a later beacon round
     assert redo["batch"] == 1 and redo["beacon_round"] > batch["beacon_round"]
     state = ada.get(f"/events/{event_id}/rounds/1").json()
     assert [b["status"] for b in state["batches"]] == ["VOIDED", "COMMITTED"]
-    types = [t for t, _ in asyncio.run(_audit(database_url, event_id))]
+    types = [t for t, _ in asyncio.run(audit_records(database_url, event_id))]
     assert types.count("draw.void") == 1
 
 
@@ -545,28 +473,28 @@ def test_voiding_a_pending_batch_stops_the_resolver_revealing_it(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    batch = _draw(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    batch = draw(ada, event_id)
     void = ada.post(f"/events/{event_id}/rounds/1/batches/1/void", json={"reason": "wrong prize"})
     assert void.status_code == 200
-    clock.now = _at(batch["beacon_round"])
+    clock.now = at(batch["beacon_round"])
     beacons.publish(batch["beacon_round"], bytes(32))
-    assert _resolve(ada) == 0
+    assert resolve(ada) == 0
     assert beacons.fetches == []
-    assert _statuses(ada, event_id) == ["VOIDED"]
-    assert _draw(ada, event_id)["batch"] == 1  # and the round can be drawn again
+    assert statuses(ada, event_id) == ["VOIDED"]
+    assert draw(ada, event_id)["batch"] == 1  # and the round can be drawn again
 
 
 def test_a_round_void_voids_its_batches_newest_first_while_it_is_the_latest_round(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=4, batch_size=2)
-    _round(ada, event_id, winners=1, batch_size=1)
-    _revealed(ada, clock, beacons, event_id)
-    _revealed(ada, clock, beacons, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=4, batch_size=2)
+    add_round(ada, event_id, winners=1, batch_size=1)
+    revealed(ada, clock, beacons, event_id)
+    revealed(ada, clock, beacons, event_id)
     earlier = ada.post(f"/events/{event_id}/rounds/1/batches/1/void", json={"reason": "x"})
     assert earlier.status_code == 409 and earlier.json()["error"]["code"] == "round_closed"
     assert ada.post(f"/events/{event_id}/rounds/2/void", json={"reason": "x"}).status_code == 409
@@ -574,17 +502,18 @@ def test_a_round_void_voids_its_batches_newest_first_while_it_is_the_latest_roun
     state = ada.post(f"/events/{event_id}/rounds/1/void", json={"reason": "wrong list"}).json()
     assert [b["status"] for b in state["batches"]] == ["VOIDED", "VOIDED"]
     assert state["drawn"] == 0
-    voids = [p["event"] for t, p in asyncio.run(_audit(database_url, event_id)) if t == "draw.void"]
+    log = asyncio.run(audit_records(database_url, event_id))
+    voids = [p["event"] for t, p in log if t == "draw.void"]
     assert [v["batch"] for v in voids] == [2, 1]
-    redo = _draw(ada, event_id)  # round 1 starts again with a new commitment
+    redo = draw(ada, event_id)  # round 1 starts again with a new commitment
     assert redo["batch"] == 1
 
     # Once round 2 has started, round 1 can't be voided.
-    clock.now = _at(redo["beacon_round"])
+    clock.now = at(redo["beacon_round"])
     beacons.publish(redo["beacon_round"], bytes(32))
-    assert _resolve(ada) == 1
-    _revealed(ada, clock, beacons, event_id)
-    _revealed(ada, clock, beacons, event_id, 2)
+    assert resolve(ada) == 1
+    revealed(ada, clock, beacons, event_id)
+    revealed(ada, clock, beacons, event_id, 2)
     closed = ada.post(f"/events/{event_id}/rounds/1/void", json={"reason": "x"})
     assert closed.status_code == 409 and closed.json()["error"]["code"] == "round_closed"
 
@@ -594,9 +523,9 @@ def test_a_resolver_holding_a_voided_batch_logs_nothing(
 ) -> None:
     """A resolver that read the pending row before a void (and a recommit) can't reveal it."""
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    _draw(ada, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    draw(ada, event_id)
     resolver: Resolver = ada.app.state.resolver  # type: ignore[attr-defined]
 
     async def snapshot() -> PendingBatch | None:
@@ -607,14 +536,14 @@ def test_a_resolver_holding_a_voided_batch_logs_nothing(
     stale = ada.portal.call(snapshot)
     assert stale is not None
     ada.post(f"/events/{event_id}/rounds/1/batches/1/void", json={"reason": "wrong prize"})
-    _draw(ada, event_id)  # the same round and batch, committed to a later beacon round
+    draw(ada, event_id)  # the same round and batch, committed to a later beacon round
     reveal = Reveal(1, 1, bytes(32))
 
     async def finish_stale() -> bool:
         return await resolver._finish(stale, reveal, {"event": event_json(reveal)})
 
     assert ada.portal.call(finish_stale) is False
-    types = [t for t, _ in asyncio.run(_audit(database_url, event_id))]
+    types = [t for t, _ in asyncio.run(audit_records(database_url, event_id))]
     assert types.count("draw.reveal") == 0
 
 
@@ -622,25 +551,25 @@ def test_a_pending_batch_cannot_be_voided_once_its_beacon_is_out(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    batch = _draw(ada, event_id)
-    clock.now = _at(batch["beacon_round"])  # anyone can now work out the winners
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    batch = draw(ada, event_id)
+    clock.now = at(batch["beacon_round"])  # anyone can now work out the winners
     for url in (f"/events/{event_id}/rounds/1/batches/1/void", f"/events/{event_id}/rounds/1/void"):
         response = ada.post(url, json={"reason": "bad luck"})
         assert response.status_code == 409 and response.json()["error"]["code"] == "beacon_due"
     beacons.publish(batch["beacon_round"], bytes(32))
-    assert _resolve(ada) == 1  # revealed first; voiding it afterwards is allowed
+    assert resolve(ada) == 1  # revealed first; voiding it afterwards is allowed
     url = f"/events/{event_id}/rounds/1/batches/1/void"
     assert ada.post(url, json={"reason": "bad luck"}).status_code == 200
 
 
 def test_redraw_edge_cases(sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id, winners=2, batch_size=2, alternates=3)
-    _round(ada, event_id, winners=1, batch_size=1)
-    batch = _revealed(ada, clock, beacons, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2, alternates=3)
+    add_round(ada, event_id, winners=1, batch_size=1)
+    batch = revealed(ada, clock, beacons, event_id)
     url = f"/events/{event_id}/rounds/1/batches/1/redraws"
     no_show = batch["winners"][0]["id"]
 
@@ -653,7 +582,7 @@ def test_redraw_edge_cases(sign_in: SignIn, clock: FakeClock, beacons: FakeBeaco
     assert len(state["batches"][0]["replacements"]) == 2
 
     # Committing round 2 closes round 1's last batch.
-    _draw(ada, event_id, 2)
+    draw(ada, event_id, 2)
     winner = state["batches"][0]["winners"][1]["id"]
     closed = ada.post(url, json={"entry_id": winner, "reason": "x"})
     assert closed.status_code == 409 and closed.json()["error"]["code"] == "round_closed"
@@ -663,9 +592,9 @@ def test_a_voided_batch_cannot_be_redrawn(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _frozen_event(ada)
-    _round(ada, event_id)
-    batch = _revealed(ada, clock, beacons, event_id)
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    batch = revealed(ada, clock, beacons, event_id)
     ada.post(f"/events/{event_id}/rounds/1/batches/1/void", json={"reason": "wrong list"})
     response = ada.post(
         f"/events/{event_id}/rounds/1/batches/1/redraws",

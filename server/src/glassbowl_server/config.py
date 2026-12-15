@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     migration_database_url: PostgresDsn | None = None
     """URL for migrations, as the schema owner; defaults to ``database_url``."""
 
+    listen_database_url: PostgresDsn | None = None
+    """URL for the live stream's ``LISTEN`` connection; defaults to ``database_url``. ``LISTEN``
+    needs a session-level connection, so with Neon this is the direct endpoint, not the pooler."""
+
     app_url: str = "http://localhost:5173"
     """Where the web app runs: sign-in links point at ``{app_url}/sign-in?token=...``."""
 
@@ -32,6 +36,9 @@ class Settings(BaseSettings):
     resolver_interval: timedelta = timedelta(seconds=1)
     """How often the resolver retries while a due batch is waiting for its beacon. With nothing
     pending it doesn't poll at all (see ``draws/resolver.py``)."""
+
+    version_cache_ttl: timedelta = timedelta(seconds=1)
+    """How long each event's public version is held in memory between database reads."""
 
     resolver_enabled: bool = True
     """Run the in-process task that resolves due batches. Tests turn it off and call it."""

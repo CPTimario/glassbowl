@@ -135,7 +135,9 @@ async def _handle_domain_error(_: Request, error: Exception) -> JSONResponse:
     if error.details is not None:
         content["details"] = error.details
     body = {"error": content}
-    return JSONResponse(body, status_code=status_code_for(error))
+    # Never cached: public views are cached for good once they exist, but not before.
+    headers = {"Cache-Control": "no-store"}
+    return JSONResponse(body, status_code=status_code_for(error), headers=headers)
 
 
 def install_error_handlers(app: FastAPI) -> None:
