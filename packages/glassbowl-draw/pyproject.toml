@@ -5,6 +5,7 @@ description = "The glassbowl-draw/v1 algorithm: verifiable raffle draws against 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "py-arkworks-bls12381>=0.5",
     "rfc8785>=0.1.4",
 ]
 
