@@ -4,26 +4,43 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
 from glassbowl_draw.drand import DrandError, round_at, round_time
-from glassbowl_draw.raffle import Batch, BatchStatus, Commit, PriorWinners, ReplayError
+from glassbowl_draw.raffle import (
+    Batch,
+    BatchStatus,
+    Commit,
+    ErrorCode,
+    Event,
+    PriorWinners,
+    Redraw,
+    ReplayError,
+    Void,
+)
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
 from glassbowl_server.draws.log import draw_events, event_json, replay_draws, replay_entries
 from glassbowl_server.errors import (
+    AlreadyVoidedError,
+    AlternatesExhaustedError,
+    BatchNotRevealedError,
+    BeaconDueError,
     BeaconRoundAlreadyPastError,
     BeaconUnavailableError,
     ConflictError,
     DrawRuleError,
+    InvalidInputError,
     NotFoundError,
+    RoundClosedError,
 )
 from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
-from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.entries import EntryRepository, ReplayRow
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 
@@ -60,12 +77,41 @@ class RoundState:
     """Display label for each entry ID that appears in ``batches``."""
 
 
+@dataclass(frozen=True)
+class _Draws:
+    """An event's draws as they stand, read under its lock."""
+
+    round: Round
+    entries: list[ReplayRow]
+    logged: list[dict[str, Any]]
+    batches: list[Batch]
+
+    def batch(self, number: int, batch: int) -> Batch:
+        """The batch that counts for (round, batch), else its latest voided commitment."""
+        matches = [b for b in self.batches if (b.round, b.batch) == (number, batch)]
+        if not matches:
+            raise NotFoundError(f"round {number} has no batch {batch}")
+        counting = [b for b in matches if b.counts]
+        return (counting or matches)[-1]
+
+    def counting(self) -> list[Batch]:
+        return [b for b in self.batches if b.counts]
+
+
 def _due_at(beacon_round: int) -> datetime:
     return datetime.fromtimestamp(round_time(beacon_round), UTC)
 
 
 def _drawn(batches: list[Batch], number: int) -> int:
     return sum(len(b.winners) for b in batches if b.round == number and b.counts)
+
+
+def _state(draws: _Draws) -> RoundState:
+    number = draws.round.number
+    mine = [b for b in draws.batches if b.round == number]
+    shown = {i for b in mine for i in [*b.sequence, *b.winners]}
+    labels = {r.public_id: r.label or r.public_id for r in draws.entries if r.public_id in shown}
+    return RoundState(draws.round, mine, _drawn(draws.batches, number), labels)
 
 
 @dataclass(frozen=True)
@@ -152,15 +198,103 @@ class DrawService:
 
     async def round_state(self, event_id: uuid.UUID, number: int) -> RoundState:
         await self.events.authorize(event_id, Action.VIEW)
+        return _state(await self._draws(event_id, number))
+
+    async def _draws(self, event_id: uuid.UUID, number: int) -> _Draws:
         round_ = await self._round(event_id, number)
         entry_rows = await EntryRepository(self.session, event_id).for_replay()
-        batches = replay_draws(
-            event_id, replay_entries(entry_rows), await draw_events(self.events.audit(event_id))
+        logged = await draw_events(self.events.audit(event_id))
+        batches = replay_draws(event_id, replay_entries(entry_rows), logged)
+        return _Draws(round_, entry_rows, logged, batches)
+
+    # --- redraws and voids -----------------------------------------------------------------
+
+    async def redraw(
+        self, event_id: uuid.UUID, number: int, batch_number: int, entry_id: str, reason: str
+    ) -> RoundState:
+        """Replace one winner with the batch's next unused alternate. Nobody picks it: it's the
+        next position of the sequence committed before the beacon."""
+        await self.events.authorize(event_id, Action.REDRAW)
+        await EntryRepository(self.session, event_id).lock_event()
+        draws = await self._draws(event_id, number)
+        batch = draws.batch(number, batch_number)
+        if batch is not draws.batches[-1]:
+            raise RoundClosedError(
+                f"round {number} batch {batch_number} is closed: a later batch has been committed"
+            )
+        if batch.status is not BatchStatus.REVEALED:
+            raise BatchNotRevealedError("only a revealed batch's winners can be redrawn")
+        if entry_id not in batch.winners:
+            raise InvalidInputError(f"{entry_id} isn't a winner of this batch")
+        return await self._append(
+            event_id, draws, "draw.redraw", [Redraw(number, batch_number, entry_id, reason)]
         )
-        mine = [b for b in batches if b.round == number]
-        shown = {i for b in mine for i in [*b.sequence, *b.winners]}
-        labels = {r.public_id: r.label or r.public_id for r in entry_rows if r.public_id in shown}
-        return RoundState(round_, mine, _drawn(batches, number), labels)
+
+    async def void_batch(
+        self, event_id: uuid.UUID, number: int, batch_number: int, reason: str
+    ) -> RoundState:
+        """Void the latest batch. Its result stays in the log; the next draw commits afresh."""
+        await self.events.authorize(event_id, Action.VOID)
+        await EntryRepository(self.session, event_id).lock_event()
+        draws = await self._draws(event_id, number)
+        batch = draws.batch(number, batch_number)
+        if not batch.counts:
+            raise AlreadyVoidedError(f"round {number} batch {batch_number} is already voided")
+        if batch is not draws.counting()[-1]:
+            raise RoundClosedError(
+                "only the latest batch can be voided; to undo earlier batches of the current"
+                " round, void the round"
+            )
+        self._require_no_due_beacon(batch)
+        void = Void(number, batch_number, reason)
+        return await self._append(event_id, draws, "draw.void", [void])
+
+    async def void_round(self, event_id: uuid.UUID, number: int, reason: str) -> RoundState:
+        """Void every batch of the latest round, newest first."""
+        await self.events.authorize(event_id, Action.VOID)
+        await EntryRepository(self.session, event_id).lock_event()
+        draws = await self._draws(event_id, number)
+        counting = draws.counting()
+        mine = [b for b in counting if b.round == number]
+        if not mine:
+            raise ConflictError(f"round {number} has no batches to void")
+        if counting[-1].round != number:
+            raise RoundClosedError(f"round {number} is closed: a later round has started")
+        self._require_no_due_beacon(mine[-1])
+        voids: list[Event] = [Void(number, b.batch, reason) for b in reversed(mine)]
+        return await self._append(event_id, draws, "draw.void", voids)
+
+    def _require_no_due_beacon(self, batch: Batch) -> None:
+        """A pending batch can be voided only before its beacon is out. After that anyone can
+        work out its winners, so its result must reach the log first."""
+        beacon_round = batch.commitment["beaconRound"]
+        assert isinstance(beacon_round, int)
+        if batch.status is BatchStatus.COMMITTED and self.clock() >= _due_at(beacon_round):
+            raise BeaconDueError(
+                f"drand round {beacon_round} is out; wait for the batch to be revealed, then void"
+                " it if needed"
+            )
+
+    async def _append(
+        self, event_id: uuid.UUID, draws: _Draws, kind: str, events: list[Event]
+    ) -> RoundState:
+        """Check ``events`` against the engine's rules, log them and return the new state. A
+        pending batch that's voided leaves ``pending_batches``, so the resolver skips it."""
+        new = [event_json(e) for e in events]
+        try:
+            batches = replay_draws(event_id, replay_entries(draws.entries), [*draws.logged, *new])
+        except ReplayError as error:
+            if error.code is ErrorCode.ALTERNATES_EXHAUSTED:
+                raise AlternatesExhaustedError(
+                    "this batch has no alternates left; void it to draw again"
+                ) from None
+            raise DrawRuleError(str(error), {"rule": str(error.code)}) from None
+        if draws.batches[-1].status is BatchStatus.COMMITTED and not batches[-1].counts:
+            await self.pending.remove(event_id)
+        for payload in new:
+            await self._log(kind, event_id, {"event": payload})
+        await self.session.commit()
+        return _state(_Draws(draws.round, draws.entries, [*draws.logged, *new], batches))
 
     async def draw_batch(self, event_id: uuid.UUID, number: int) -> Batch:
         """Commit the round's next batch to a drand round ``beacon_lead`` ahead. The resolver
