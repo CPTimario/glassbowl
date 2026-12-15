@@ -31,6 +31,10 @@ typecheck:
 test *args:
     uv run pytest {{ args }}
 
+# Regenerate vectors/ from the Python implementation (changing published vectors changes v1)
+vectors:
+    uv run python packages/glassbowl-draw/scripts/generate_vectors.py
+
 # Run the tests without the slow statistical ones
 test-fast *args:
     uv run pytest -m "not slow" {{ args }}
