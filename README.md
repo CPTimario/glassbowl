@@ -48,6 +48,6 @@ just fix        # apply lint fixes and formatting
 just test-fast  # tests without the slow statistical ones
 ```
 
-The server's database tests need Postgres: `just db-up` starts it in Docker and `just test-server` runs them. Without it, `just check` skips them.
+The server's database tests need Postgres: copy `.env.example` to `.env` once, then `just db-up` starts it in Docker. With a `.env`, `just check` runs those tests too, so start the database first; without one (as for the draw engine alone) they're skipped.
 
 Run `just` to list every recipe. CI runs `just check` on every pull request and on pushes to `main`.

@@ -15,7 +15,10 @@ target_metadata = Base.metadata
 def _database_url() -> str:
     # A URL set on the config (tests do this) wins over the environment.
     url = context.config.get_main_option("sqlalchemy.url")
-    return url or str(Settings().database_url)
+    if url:
+        return url
+    settings = Settings()
+    return str(settings.migration_database_url or settings.database_url)
 
 
 def _run(connection: Connection) -> None:

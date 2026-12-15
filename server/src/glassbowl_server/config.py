@@ -9,10 +9,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GLASSBOWL_", env_file=".env", extra="ignore")
 
-    database_url: PostgresDsn = PostgresDsn(
-        "postgresql+asyncpg://glassbowl:glassbowl@localhost:5432/glassbowl"
-    )
-    """Async SQLAlchemy URL. The default matches the Docker Compose database."""
+    database_url: PostgresDsn
+    """Async SQLAlchemy URL the app connects with (required). Its login is a member of the
+    ``glassbowl_app`` role, which can't change the audit log. Locally it comes from ``.env``."""
+
+    migration_database_url: PostgresDsn | None = None
+    """URL for migrations, as the schema owner; defaults to ``database_url``."""
 
     app_url: str = "http://localhost:5173"
     """Where the web app runs: sign-in links point at ``{app_url}/sign-in?token=...``."""

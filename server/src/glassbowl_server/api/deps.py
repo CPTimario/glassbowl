@@ -54,10 +54,17 @@ async def get_current_account(auth: AuthServiceDep, session_token: SessionCookie
 CurrentAccount = Annotated[Account, Depends(get_current_account)]
 
 
+ClockDep = Annotated[Clock, Depends(get_clock)]
+
+
 def get_event_service(
-    session: SessionDep, account: CurrentAccount, email: EmailDep, settings: SettingsDep
+    session: SessionDep,
+    account: CurrentAccount,
+    email: EmailDep,
+    settings: SettingsDep,
+    clock: ClockDep,
 ) -> EventService:
-    return EventService(session, account, email, settings.app_url)
+    return EventService(session, account, email, settings.app_url, clock)
 
 
 EventServiceDep = Annotated[EventService, Depends(get_event_service)]

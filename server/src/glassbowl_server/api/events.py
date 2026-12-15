@@ -73,3 +73,16 @@ async def invite_operator(
     event_id: uuid.UUID, body: InviteIn, events: EventServiceDep
 ) -> MemberOut:
     return MemberOut.of(await events.invite_operator(event_id, body.email))
+
+
+class AuditHeadOut(BaseModel):
+    seq: int
+    hash: str
+    """Lowercase hex SHA-256; 64 zeros before the first record."""
+
+
+@router.get("/events/{event_id}/audit/head")
+async def audit_head(event_id: uuid.UUID, events: EventServiceDep) -> AuditHeadOut:
+    """The latest audit record's hash, for the audit page and the presenter window to show."""
+    head = await events.audit_head(event_id)
+    return AuditHeadOut(seq=head.seq, hash=head.hash.hex())

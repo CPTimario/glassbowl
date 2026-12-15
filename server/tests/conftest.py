@@ -6,6 +6,7 @@ are skipped, unless GLASSBOWL_REQUIRE_DB is set, as in CI, where a skip is a fai
 
 import asyncio
 import os
+import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from alembic.config import Config
 from fakes import FakeClock, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 
 from glassbowl_server.app import create_app
 from glassbowl_server.config import Settings
@@ -44,28 +45,60 @@ def alembic_config() -> Config:
     return Config(SERVER_DIR / "alembic.ini")
 
 
+def _app_test_login() -> str:
+    """The restricted login the tests connect as, named in GLASSBOWL_TEST_APP_LOGIN."""
+    name = os.environ.get("GLASSBOWL_TEST_APP_LOGIN", "")
+    if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", name):
+        raise pytest.UsageError("set GLASSBOWL_TEST_APP_LOGIN to a lowercase Postgres role name")
+    return name
+
+
 @pytest.fixture(scope="session")
 def migrated_database_url() -> str:
+    """The test database, migrated, as its owner (a superuser in Compose and CI)."""
     assert TEST_DATABASE_URL
     config = Config(SERVER_DIR / "alembic.ini")
     config.set_main_option("sqlalchemy.url", TEST_DATABASE_URL)
     command.upgrade(config, "head")
+    asyncio.run(_ensure_app_login(TEST_DATABASE_URL, _app_test_login()))
     return TEST_DATABASE_URL
 
 
-async def _truncate(url: str) -> None:
-    engine = create_engine(url)
+async def _ensure_app_login(owner_url: str, login: str) -> None:
+    """A login in the ``glassbowl_app`` role, as production's app login is."""
+    engine = create_engine(owner_url)
+    async with engine.begin() as connection:
+        exists = await connection.scalar(
+            text("SELECT 1 FROM pg_roles WHERE rolname = :name"), {"name": login}
+        )
+        if not exists:  # the name was checked against a strict pattern above
+            await connection.execute(text(f"CREATE ROLE {login} LOGIN IN ROLE glassbowl_app"))
+    await engine.dispose()
+
+
+async def _truncate(owner_url: str) -> None:
+    engine = create_engine(owner_url)
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     async with engine.begin() as connection:
+        # Replica mode skips ordinary triggers, including the audit log's guard. Superuser only.
+        await connection.execute(text("SET LOCAL session_replication_role = replica"))
         await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
     await engine.dispose()
 
 
 @pytest.fixture
-def database_url(migrated_database_url: str) -> str:
-    """A migrated, empty test database."""
+def owner_database_url(migrated_database_url: str) -> str:
+    """A migrated, empty test database, connecting as its owner (privileged)."""
     asyncio.run(_truncate(migrated_database_url))
     return migrated_database_url
+
+
+@pytest.fixture
+def database_url(owner_database_url: str) -> str:
+    """The same empty database, connecting as the app does: a member of ``glassbowl_app``."""
+    # The test databases trust connections (Compose and CI), so the login has no password.
+    url = make_url(owner_database_url).set(username=_app_test_login(), password=None)
+    return url.render_as_string(hide_password=False)
 
 
 @pytest.fixture

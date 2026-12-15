@@ -4,10 +4,13 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from glassbowl_server.audit.chain import GENESIS_HASH, Head
+from glassbowl_server.clock import Clock
 from glassbowl_server.email import EmailMessage, EmailSender
 from glassbowl_server.errors import ConflictError, NotFoundError
 from glassbowl_server.models import Account, Role
 from glassbowl_server.repositories.accounts import AccountRepository
+from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.events import EventRepository, EventView, Member
 from glassbowl_server.services.auth import normalise_email
 from glassbowl_server.services.permissions import Action, require
@@ -17,9 +20,15 @@ class EventService:
     """Everything here acts as ``account``; other tenants' events are simply not found."""
 
     def __init__(
-        self, session: AsyncSession, account: Account, email: EmailSender, app_url: str
+        self,
+        session: AsyncSession,
+        account: Account,
+        email: EmailSender,
+        app_url: str,
+        clock: Clock,
     ) -> None:
         self.session = session
+        self.clock = clock
         self.account = account
         self.email = email
         self.app_url = app_url
@@ -35,8 +44,14 @@ class EventService:
         require(view.role, action)
         return view
 
+    def audit(self, event_id: uuid.UUID) -> AuditRepository:
+        """The event's audit chain. Call only after ``authorize``."""
+        return AuditRepository(self.session, event_id)
+
     async def create(self, name: str) -> EventView:
         view = await self.events.create(name)
+        payload = {"name": name, "owner": str(self.account.id)}
+        await self.audit(view.event.id).append("event.created", payload, self.clock())
         await self.session.commit()
         return view
 
@@ -49,6 +64,7 @@ class EventService:
     async def rename(self, event_id: uuid.UUID, name: str) -> EventView:
         await self.authorize(event_id, Action.EDIT_EVENT)
         await self.events.rename(event_id, name)
+        await self.audit(event_id).append("event.renamed", {"name": name}, self.clock())
         await self.session.commit()
         return await self.authorize(event_id, Action.VIEW)
 
@@ -62,6 +78,13 @@ class EventService:
         invitee = await self.accounts.get_or_create(email)
         if not await self.events.add_member(event_id, invitee.id, Role.OPERATOR):
             raise ConflictError(f"{email} is already on this event")
+        # Account IDs, not emails: the audit log is permanent and becomes public.
+        payload = {
+            "account": str(invitee.id),
+            "role": Role.OPERATOR.value,
+            "by": str(self.account.id),
+        }
+        await self.audit(event_id).append("member.added", payload, self.clock())
         await self.session.commit()
         body = (
             f"{self.account.email} added you as an operator of {view.event.name!r} on Glassbowl."
@@ -69,3 +92,8 @@ class EventService:
         )
         await self.email.send(EmailMessage(email, "You're an operator on Glassbowl", body))
         return Member(invitee.id, email, Role.OPERATOR)
+
+    async def audit_head(self, event_id: uuid.UUID) -> Head:
+        await self.authorize(event_id, Action.VIEW)
+        last = await self.audit(event_id).head()
+        return Head(last.seq, last.hash) if last else Head(0, GENESIS_HASH)

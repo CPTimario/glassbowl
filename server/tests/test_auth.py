@@ -37,7 +37,7 @@ def test_sign_in_by_link_opens_a_cookie_session(client: TestClient, outbox: Outb
 def test_session_cookie_is_secure_by_default(
     database_url: str, outbox: Outbox, clock: FakeClock
 ) -> None:
-    assert Settings(_env_file=None).secure_cookies
+    assert Settings.model_fields["secure_cookies"].default is True  # whatever .env says locally
     settings = Settings(database_url=database_url, secure_cookies=True)
     app = create_app(settings, email_sender=outbox, clock=clock)
     with TestClient(app, headers={CLIENT_HEADER: "tests"}) as client:
@@ -48,7 +48,9 @@ def test_session_cookie_is_secure_by_default(
 
 def test_the_app_refuses_to_start_without_an_email_provider() -> None:
     with pytest.raises(RuntimeError, match="email provider"):
-        create_app(Settings(_env_file=None))
+        create_app(
+            Settings(database_url="postgresql+asyncpg://nobody@127.0.0.1:1/none", log_emails=False)
+        )
 
 
 def test_unsafe_requests_need_the_client_header(sign_in: SignIn) -> None:
