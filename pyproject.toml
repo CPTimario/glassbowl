@@ -7,10 +7,12 @@ dependencies = ["glassbowl-draw"]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26",
     "mypy>=2.4",
     "py-ecc>=8.0",
     "pytest>=9.2",
     "ruff>=0.17",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.uv]

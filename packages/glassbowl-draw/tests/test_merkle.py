@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from glassbowl_draw.canonical import CanonicalJSONError
 from glassbowl_draw.merkle import EmptyPoolError, entry_leaf, leaf_hash, merkle_root, node_hash
 
 VECTORS = Path(__file__).resolve().parents[3] / "vectors"
@@ -102,3 +103,13 @@ def test_leaf_and_node_hashes_are_domain_separated() -> None:
 def test_empty_pool_is_an_error() -> None:
     with pytest.raises(EmptyPoolError):
         merkle_root([])
+
+
+@pytest.mark.parametrize(
+    ("public_id", "private"),
+    [(1, {}), ("E-1", {"age": 30}), ("E-1", {1: "x"})],
+    ids=["int id", "int value", "int key"],
+)
+def test_entry_leaf_requires_strings(public_id: Any, private: Any) -> None:
+    with pytest.raises(CanonicalJSONError, match="strings"):
+        entry_leaf(public_id, private)

@@ -62,3 +62,9 @@ def test_reject_vectors(case: dict[str, Any]) -> None:
 def test_error_names_the_path() -> None:
     with pytest.raises(CanonicalJSONError, match=r"\$\.a\[1\]"):
         canonical_json({"a": ["ok", 2.5]})  # type: ignore[list-item]
+
+
+@pytest.mark.parametrize("value", [{"s": "\ud800"}, {"\udc00": "x"}], ids=["value", "key"])
+def test_rejects_unpaired_surrogates(value: Any) -> None:
+    with pytest.raises(CanonicalJSONError, match="surrogate"):
+        canonical_json(value)

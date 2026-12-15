@@ -23,6 +23,7 @@ from glassbowl_draw.raffle import (
     Void,
     parse_event,
     replay,
+    replay_json,
 )
 from glassbowl_draw.sampling import first_positions
 from glassbowl_draw.seed import derive_seed
@@ -71,14 +72,14 @@ def error_code(events: list[Event]) -> ErrorCode:
 def test_raffle_vectors(case: dict[str, Any]) -> None:
     data = load_vectors()
     entries = [Entry(e["id"], e["private"]) for e in data["entries"]]
-    events = [parse_event(e) for e in case["events"]]
+    events = case["events"]
     if "error" in case:
         with pytest.raises(ReplayError) as caught:
-            replay(data["raffleId"], entries, events)
+            replay_json(data["raffleId"], entries, events)
         assert caught.value.event_index == case["error"]["eventIndex"]
         assert caught.value.code == case["error"]["code"]
     else:
-        batches = replay(data["raffleId"], entries, events)
+        batches = replay_json(data["raffleId"], entries, events)
         assert [b.to_json() for b in batches] == case["batches"]
 
 
@@ -292,3 +293,116 @@ def test_parse_event_rejects_malformed_events(data: dict[str, Any]) -> None:
     with pytest.raises(ReplayError) as caught:
         parse_event(data)
     assert caught.value.code is ErrorCode.INVALID_EVENT
+
+
+# --- strict validation --------------------------------------------------------------------
+
+VALID_COMMIT = {"type": "commit", "round": 1, "batch": 1, "batchSize": 2, "beaconRound": 9}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"round": True},
+        {"batch": 1.0},
+        {"batchSize": "2"},
+        {"beaconRound": -5},
+        {"round": 0},
+        {"alternates": -1},
+        {"batchSize": 2**53},
+        {"beaconRound": 2**53},
+        {"priorWinners": "exclude"},
+        {"surprise": 1},
+    ],
+    ids=str,
+)
+def test_parse_event_is_strict_about_commit_fields(change: dict[str, Any]) -> None:
+    with pytest.raises(ReplayError) as caught:
+        parse_event({**VALID_COMMIT, **change})
+    assert caught.value.code is ErrorCode.INVALID_EVENT
+
+
+@pytest.mark.parametrize(
+    "randomness",
+    ["AB" * 32, "ab" * 31, "ab " * 32, "zz" * 32, 7],
+    ids=["upper", "short", "spaces", "nonhex", "int"],
+)
+def test_parse_event_requires_lowercase_hex_randomness(randomness: object) -> None:
+    with pytest.raises(ReplayError) as caught:
+        parse_event({"type": "reveal", "round": 1, "batch": 1, "beaconRandomness": randomness})
+    assert caught.value.code is ErrorCode.INVALID_EVENT
+
+
+def test_parse_event_requires_string_ids_and_reasons() -> None:
+    for event in (
+        {"type": "disqualify", "round": 1, "entryId": 3, "reason": "x"},
+        {"type": "void", "round": 1, "batch": 1, "reason": None},
+    ):
+        with pytest.raises(ReplayError) as caught:
+            parse_event(event)
+        assert caught.value.code is ErrorCode.INVALID_EVENT
+
+
+def test_invalid_values_are_reported_before_sequencing_rules() -> None:
+    # The batch below is both out of sequence and invalid (batchSize 0): validity comes first.
+    events: list[Event] = [commit(1, 1, 1, 100), commit(1, 2, 0, 110)]
+    assert error_code(events) is ErrorCode.INVALID_EVENT
+
+
+def test_directly_built_events_are_validated_too() -> None:
+    assert error_code([commit(1, 1, 1, 2**53)]) is ErrorCode.INVALID_EVENT
+    assert error_code([Disqualify(0, "E-01", "x")]) is ErrorCode.INVALID_EVENT
+
+
+def test_disqualifying_for_a_later_round_is_allowed() -> None:
+    events: list[Event] = [
+        Disqualify(2, "E-01", "leaves early"),
+        commit(1, 1, 1, 100),
+        Reveal(1, 1, beacon("a")),
+        commit(2, 1, 1, 110, prior=INCLUDE),
+    ]
+    first, second = run(events)
+    assert "E-01" in first.pool
+    assert "E-01" not in second.pool
+
+
+def test_vector_invalid_events_are_rejected() -> None:
+    for case in load_vectors()["invalidEvents"]:
+        with pytest.raises(ReplayError) as caught:
+            parse_event(case["event"])
+        assert caught.value.code is ErrorCode.INVALID_EVENT, case["name"]
+
+
+@pytest.mark.parametrize("data", [None, [1], "commit", 7])
+def test_parse_event_rejects_non_objects(data: object) -> None:
+    with pytest.raises(ReplayError) as caught:
+        parse_event(data)
+    assert caught.value.code == ErrorCode.INVALID_EVENT
+
+
+def test_parse_event_rejects_unpaired_surrogates_in_strings() -> None:
+    event = {"type": "void", "round": 1, "batch": 1, "reason": chr(0xD800)}
+    with pytest.raises(ReplayError) as caught:
+        parse_event(event)
+    assert caught.value.code == ErrorCode.INVALID_EVENT
+
+
+def test_replay_json_reports_a_malformed_event_at_its_index() -> None:
+    commit = {"type": "commit", "round": 1, "batch": 1, "batchSize": 2, "beaconRound": 9}
+    reveal = {"type": "reveal", "round": 1, "batch": 1, "beaconRandomness": "AB" * 32}
+    with pytest.raises(ReplayError) as caught:
+        replay_json("r", ENTRIES, [commit, reveal])
+    assert (caught.value.code, caught.value.event_index) == (ErrorCode.INVALID_EVENT, 1)
+
+
+def test_replay_json_stops_at_the_first_bad_event_in_log_order() -> None:
+    early = {"type": "commit", "round": 1, "batch": 2, "batchSize": 2, "beaconRound": 9}
+    with pytest.raises(ReplayError) as caught:
+        replay_json("r", ENTRIES, [early, None])
+    assert (caught.value.code, caught.value.event_index) == (ErrorCode.OUT_OF_SEQUENCE, 0)
+
+
+@pytest.mark.parametrize("raffle_id", [7, chr(0xDC00)])
+def test_raffle_id_must_be_a_valid_string(raffle_id: Any) -> None:
+    with pytest.raises(ValueError, match="raffle ID"):
+        replay(raffle_id, ENTRIES, [])

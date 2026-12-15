@@ -1,6 +1,6 @@
 {
   "algorithm": "glassbowl-draw/v1",
-  "description": "Replays of whole raffles from their event logs. Every case uses raffleId and entries below. Each case lists the events and either every batch (in commit order, voided ones included) or the error: the 0-based index of the rejected event and its code.",
+  "description": "Replays of whole raffles from their event logs. Every case uses raffleId and entries below. Each case lists the events and either every batch (in commit order, voided ones included) or the error: the 0-based index of the rejected event and its code. invalidEvents are malformed events that must be rejected with INVALID_EVENT.",
   "raffleId": "spring-fair-2027",
   "entries": [
     {
@@ -1377,6 +1377,234 @@
       "error": {
         "eventIndex": 2,
         "code": "ALREADY_WON"
+      }
+    },
+    {
+      "name": "error: disqualifying an entry that isn't in the list",
+      "events": [
+        {
+          "type": "disqualify",
+          "round": 1,
+          "entryId": "E-9999",
+          "reason": "x"
+        }
+      ],
+      "error": {
+        "eventIndex": 0,
+        "code": "UNKNOWN_ENTRY"
+      }
+    },
+    {
+      "name": "error: only a current winner can be redrawn",
+      "events": [
+        {
+          "type": "commit",
+          "round": 1,
+          "batch": 1,
+          "batchSize": 2,
+          "beaconRound": 100
+        },
+        {
+          "type": "reveal",
+          "round": 1,
+          "batch": 1,
+          "beaconRandomness": "912681e9bf0e2c44d2676bc280b228bc3109592f47b6f4f7d92c7f1cef00ea99"
+        },
+        {
+          "type": "redraw",
+          "round": 1,
+          "batch": 1,
+          "entryId": "E-0001",
+          "reason": "x"
+        }
+      ],
+      "error": {
+        "eventIndex": 2,
+        "code": "NOT_A_WINNER"
+      }
+    },
+    {
+      "name": "error: a replaced winner can't be redrawn again",
+      "events": [
+        {
+          "type": "commit",
+          "round": 1,
+          "batch": 1,
+          "batchSize": 2,
+          "alternates": 2,
+          "beaconRound": 100
+        },
+        {
+          "type": "reveal",
+          "round": 1,
+          "batch": 1,
+          "beaconRandomness": "912681e9bf0e2c44d2676bc280b228bc3109592f47b6f4f7d92c7f1cef00ea99"
+        },
+        {
+          "type": "redraw",
+          "round": 1,
+          "batch": 1,
+          "entryId": "E-0009",
+          "reason": "no-show"
+        },
+        {
+          "type": "redraw",
+          "round": 1,
+          "batch": 1,
+          "entryId": "E-0009",
+          "reason": "again"
+        }
+      ],
+      "error": {
+        "eventIndex": 3,
+        "code": "NOT_A_WINNER"
+      }
+    }
+  ],
+  "invalidEvents": [
+    {
+      "name": "unknown type",
+      "event": {
+        "type": "shuffle",
+        "round": 1
+      }
+    },
+    {
+      "name": "missing field",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 2
+      }
+    },
+    {
+      "name": "unknown field",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9,
+        "batchsize": 2
+      }
+    },
+    {
+      "name": "boolean for an integer",
+      "event": {
+        "type": "commit",
+        "round": true,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9
+      }
+    },
+    {
+      "name": "non-integer number",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1.5,
+        "batchSize": 2,
+        "beaconRound": 9
+      }
+    },
+    {
+      "name": "number as a string",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": "2",
+        "beaconRound": 9
+      }
+    },
+    {
+      "name": "round 0",
+      "event": {
+        "type": "commit",
+        "round": 0,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9
+      }
+    },
+    {
+      "name": "batchSize 0",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 0,
+        "beaconRound": 9
+      }
+    },
+    {
+      "name": "negative alternates",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9,
+        "alternates": -1
+      }
+    },
+    {
+      "name": "integer above 2^53 - 1",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9007199254740992
+      }
+    },
+    {
+      "name": "unknown priorWinners",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9,
+        "priorWinners": "exclude"
+      }
+    },
+    {
+      "name": "uppercase hex",
+      "event": {
+        "type": "reveal",
+        "round": 1,
+        "batch": 1,
+        "beaconRandomness": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+      }
+    },
+    {
+      "name": "randomness not 32 bytes",
+      "event": {
+        "type": "reveal",
+        "round": 1,
+        "batch": 1,
+        "beaconRandomness": "ababababababababababababababababababababababababababababababab"
+      }
+    },
+    {
+      "name": "entryId not a string",
+      "event": {
+        "type": "disqualify",
+        "round": 1,
+        "entryId": 7,
+        "reason": "x"
+      }
+    },
+    {
+      "name": "reason not a string",
+      "event": {
+        "type": "void",
+        "round": 1,
+        "batch": 1,
+        "reason": null
       }
     }
   ]
