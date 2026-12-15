@@ -1,6 +1,7 @@
 """Event routes: thin, the service decides what's allowed."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, status
@@ -23,10 +24,17 @@ class EventOut(BaseModel):
     id: uuid.UUID
     name: str
     role: Role
+    frozen_at: datetime | None
+    pool_root: str | None
+    """Merkle root of the frozen entry list, lowercase hex."""
 
     @classmethod
     def of(cls, view: EventView) -> "EventOut":
-        return cls(id=view.event.id, name=view.event.name, role=view.role)
+        event = view.event
+        root = event.pool_root.hex() if event.pool_root else None
+        return cls(
+            id=event.id, name=event.name, role=view.role, frozen_at=event.frozen_at, pool_root=root
+        )
 
 
 class InviteIn(BaseModel):

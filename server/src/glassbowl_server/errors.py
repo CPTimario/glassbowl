@@ -1,10 +1,10 @@
 """Domain errors and the one place they become HTTP responses.
 
 Services raise these; routes never build error responses themselves. Every response has the body
-``{"error": {"code": ..., "message": ...}}``.
+``{"error": {"code": ..., "message": ...}}``, plus ``"details"`` when the error carries some.
 """
 
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -15,9 +15,10 @@ class DomainError(Exception):
 
     code: ClassVar[str] = "domain_error"
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.message = message
+        self.details = details
 
 
 class UnauthenticatedError(DomainError):
@@ -30,6 +31,18 @@ class InvalidSignInLinkError(UnauthenticatedError):
     """The sign-in link is unknown, used already or expired."""
 
     code = "invalid_sign_in_link"
+
+
+class InvalidInputError(DomainError):
+    """The request is well-formed but its content can't be used, e.g. an unreadable file."""
+
+    code = "invalid_input"
+
+
+class DuplicateIdsError(InvalidInputError):
+    """An entry list repeats public IDs; ``details["duplicates"]`` lists them with their rows."""
+
+    code = "duplicate_ids"
 
 
 class NotFoundError(DomainError):
@@ -58,6 +71,7 @@ class BeaconUnavailableError(DomainError):
 
 STATUS_CODES: dict[type[DomainError], int] = {
     UnauthenticatedError: 401,
+    InvalidInputError: 422,
     NotFoundError: 404,
     ForbiddenError: 403,
     ConflictError: 409,
@@ -75,7 +89,10 @@ def status_code_for(error: DomainError) -> int:
 
 async def _handle_domain_error(_: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, DomainError)
-    body = {"error": {"code": error.code, "message": error.message}}
+    content: dict[str, Any] = {"code": error.code, "message": error.message}
+    if error.details is not None:
+        content["details"] = error.details
+    body = {"error": content}
     return JSONResponse(body, status_code=status_code_for(error))
 
 
