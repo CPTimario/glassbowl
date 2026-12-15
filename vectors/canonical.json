@@ -1,0 +1,94 @@
+{
+  "algorithm": "glassbowl-draw/v1",
+  "description": "Canonical JSON (RFC 8785) with the glassbowl value domain: strings, booleans, integers within ±(2^53 - 1), arrays and objects. accept lists inputs and their exact canonical text (UTF-8); reject lists inputs the encoder must refuse.",
+  "accept": [
+    {
+      "name": "keys sorted, no whitespace",
+      "input": {
+        "b": [
+          1,
+          true,
+          false
+        ],
+        "a": {
+          "z": "",
+          "y": []
+        }
+      },
+      "canonical": "{\"a\":{\"y\":[],\"z\":\"\"},\"b\":[1,true,false]}"
+    },
+    {
+      "name": "UTF-16 key order: surrogate pair first",
+      "input": {
+        "ﬁ": 1,
+        "😀": 2,
+        "a": 3
+      },
+      "canonical": "{\"a\":3,\"😀\":2,\"ﬁ\":1}"
+    },
+    {
+      "name": "non-ASCII strings stay UTF-8",
+      "input": {
+        "name": "José Ñúñez 李雷 🎁"
+      },
+      "canonical": "{\"name\":\"José Ñúñez 李雷 🎁\"}"
+    },
+    {
+      "name": "escapes",
+      "input": {
+        "s": "quote \" backslash \\ newline \n tab \t nul \u0000 del "
+      },
+      "canonical": "{\"s\":\"quote \\\" backslash \\\\ newline \\n tab \\t nul \\u0000 del \"}"
+    },
+    {
+      "name": "U+2028 and U+2029 are not escaped",
+      "input": {
+        "s": "  "
+      },
+      "canonical": "{\"s\":\"  \"}"
+    },
+    {
+      "name": "integer limits",
+      "input": {
+        "max": 9007199254740991,
+        "min": -9007199254740991,
+        "zero": 0
+      },
+      "canonical": "{\"max\":9007199254740991,\"min\":-9007199254740991,\"zero\":0}"
+    },
+    {
+      "name": "empty containers",
+      "input": {
+        "o": {},
+        "a": []
+      },
+      "canonical": "{\"a\":[],\"o\":{}}"
+    }
+  ],
+  "reject": [
+    {
+      "name": "non-integer number",
+      "input": {
+        "v": 1.5
+      }
+    },
+    {
+      "name": "integer above 2^53 - 1",
+      "input": {
+        "v": 9007199254740992
+      }
+    },
+    {
+      "name": "integer below -(2^53 - 1)",
+      "input": {
+        "v": -9007199254740992
+      }
+    },
+    {
+      "name": "null",
+      "input": {
+        "v": null
+      }
+    }
+  ]
+}
