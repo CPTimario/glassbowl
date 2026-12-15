@@ -1,0 +1,23 @@
+# Glassbowl
+
+Run multi-round raffle draws at your event with results anyone can check.
+
+Glassbowl is a hosted tool for event organisers. You load your entry list, set up rounds of prizes, and draw winners in batches on a projector. Every draw can be verified by anyone in the room, on their own phone, without trusting the organiser or Glassbowl.
+
+## How a draw stays honest
+
+1. **Commit.** Before each batch, Glassbowl publishes a commitment: a hash of the frozen entry pool, the batch settings and a *future* round of the [drand](https://drand.love) public randomness beacon.
+2. **Reveal.** A few seconds later drand publishes that round's randomness, signed by its network. Nobody, including Glassbowl, knows it in advance.
+3. **Derive.** The winners follow deterministically from the commitment and the beacon (algorithm `glassbowl-draw/v1`). Anyone can re-run the draw in the browser or with the command-line verifier and get the same winners, in the same order.
+
+Redraws for no-shows take the next position in the committed sequence. Voiding a batch needs a new commitment, and nothing is ever overwritten: the full history is in a public, hash-chained audit log.
+
+## Status
+
+Early development. Nothing is deployed yet.
+
+## Stack
+
+- Draw engine: Python package `glassbowl-draw`, with a TypeScript port for the browser verifier, kept in lockstep by shared test vectors.
+- Server: FastAPI and Postgres.
+- Web app: React.
