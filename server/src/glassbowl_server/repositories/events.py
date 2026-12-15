@@ -1,0 +1,97 @@
+"""Events and their members, always seen through one account.
+
+``EventRepository`` is bound to the signed-in account when it's built, and every query it runs
+joins on that account's memberships. Another tenant's event behaves as if it doesn't exist: reads
+return nothing and writes change nothing. There is deliberately no unscoped way in.
+"""
+
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import Select, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from glassbowl_server.models import Account, Event, EventMember, Role
+
+
+@dataclass(frozen=True)
+class EventView:
+    """An event with the caller's role on it."""
+
+    event: Event
+    role: Role
+
+
+@dataclass(frozen=True)
+class Member:
+    account_id: uuid.UUID
+    email: str
+    role: Role
+
+
+class EventRepository:
+    def __init__(self, session: AsyncSession, account_id: uuid.UUID) -> None:
+        self.session = session
+        self.account_id = account_id
+
+    def _mine(self) -> Select[Event, Role]:
+        return (
+            select(Event, EventMember.role)
+            .join(EventMember, EventMember.event_id == Event.id)
+            .where(EventMember.account_id == self.account_id)
+        )
+
+    def _my_event_ids(self) -> Select[uuid.UUID]:
+        return select(EventMember.event_id).where(EventMember.account_id == self.account_id)
+
+    async def visible(self) -> list[EventView]:
+        rows = await self.session.execute(self._mine().order_by(Event.created_at, Event.id))
+        return [EventView(event, role) for event, role in rows]
+
+    async def get(self, event_id: uuid.UUID) -> EventView | None:
+        row = (await self.session.execute(self._mine().where(Event.id == event_id))).first()
+        return EventView(*row) if row else None
+
+    async def create(self, name: str) -> EventView:
+        """A new event, owned by this account."""
+        event = Event(id=uuid.uuid4(), name=name)
+        self.session.add(event)
+        await self.session.flush()
+        self.session.add(
+            EventMember(event_id=event.id, account_id=self.account_id, role=Role.OWNER)
+        )
+        await self.session.flush()
+        return EventView(event, Role.OWNER)
+
+    async def rename(self, event_id: uuid.UUID, name: str) -> bool:
+        result = await self.session.execute(
+            update(Event)
+            .where(Event.id == event_id, Event.id.in_(self._my_event_ids()))
+            .values(name=name)
+            .returning(Event.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def members(self, event_id: uuid.UUID) -> list[Member]:
+        query = (
+            select(EventMember.account_id, Account.email, EventMember.role)
+            .join(Account, Account.id == EventMember.account_id)
+            .where(EventMember.event_id == event_id, EventMember.event_id.in_(self._my_event_ids()))
+            .order_by(EventMember.created_at, Account.email)
+        )
+        rows = await self.session.execute(query)
+        return [Member(account_id, email, role) for account_id, email, role in rows]
+
+    async def add_member(self, event_id: uuid.UUID, account_id: uuid.UUID, role: Role) -> bool:
+        """Add ``account_id`` to one of this account's events. False if the event isn't visible
+        or the account is already on it (also when a concurrent request just added it)."""
+        if await self.get(event_id) is None:
+            return False
+        result = await self.session.execute(
+            insert(EventMember)
+            .values(event_id=event_id, account_id=account_id, role=role)
+            .on_conflict_do_nothing()
+            .returning(EventMember.account_id)
+        )
+        return result.scalar_one_or_none() is not None

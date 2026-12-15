@@ -1,0 +1,202 @@
+"""Tenant isolation and roles, through the API and directly against the repository."""
+
+import asyncio
+import uuid
+
+import pytest
+from fakes import Outbox, SignIn
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from glassbowl_server.api.deps import EventServiceDep
+from glassbowl_server.db import create_engine, create_sessionmaker
+from glassbowl_server.errors import ConflictError
+from glassbowl_server.models import Account, Role
+from glassbowl_server.repositories.accounts import AccountRepository
+from glassbowl_server.repositories.events import EventRepository
+from glassbowl_server.services.events import EventService
+from glassbowl_server.services.permissions import Action
+
+pytestmark = pytest.mark.db
+
+
+def _create_event(client: TestClient, name: str = "Spring fair") -> str:
+    response = client.post("/events", json={"name": name})
+    assert response.status_code == 201
+    event_id: str = response.json()["id"]
+    return event_id
+
+
+def test_the_creator_owns_the_event(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    assert ada.get(f"/events/{event_id}").json() == {
+        "id": event_id,
+        "name": "Spring fair",
+        "role": "owner",
+    }
+    assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
+
+
+def test_each_account_lists_only_its_own_events(sign_in: SignIn) -> None:
+    ada, bob = sign_in("ada@example.com"), sign_in("bob@example.com")
+    _create_event(ada, "Ada's fair")
+    _create_event(bob, "Bob's gala")
+    assert [e["name"] for e in ada.get("/events").json()] == ["Ada's fair"]
+    assert [e["name"] for e in bob.get("/events").json()] == ["Bob's gala"]
+
+
+def test_cross_tenant_reads_are_refused_as_not_found(sign_in: SignIn) -> None:
+    ada, bob = sign_in("ada@example.com"), sign_in("bob@example.com")
+    event_id = _create_event(ada)
+    for response in (bob.get(f"/events/{event_id}"), bob.get(f"/events/{event_id}/members")):
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "not_found"
+
+
+def test_cross_tenant_writes_are_refused_and_change_nothing(sign_in: SignIn) -> None:
+    ada, bob = sign_in("ada@example.com"), sign_in("bob@example.com")
+    event_id = _create_event(ada)
+    rename = bob.patch(f"/events/{event_id}", json={"name": "Bob's now"})
+    invite = bob.post(f"/events/{event_id}/operators", json={"email": "bob@example.com"})
+    assert (rename.status_code, invite.status_code) == (404, 404)
+    assert ada.get(f"/events/{event_id}").json()["name"] == "Spring fair"
+    assert len(ada.get(f"/events/{event_id}/members").json()) == 1
+    assert bob.get("/events").json() == []
+
+
+def test_an_unknown_event_is_not_found(sign_in: SignIn) -> None:
+    assert sign_in("ada@example.com").get(f"/events/{uuid.uuid4()}").status_code == 404
+
+
+def test_the_owner_renames_the_event(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    response = ada.patch(f"/events/{event_id}", json={"name": "  Summer fair "})
+    assert response.json()["name"] == "Summer fair"
+
+
+def test_an_invited_operator_sees_the_event_with_the_operator_role(
+    sign_in: SignIn, outbox: Outbox
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    response = ada.post(f"/events/{event_id}/operators", json={"email": "Cy@Example.com"})
+    assert response.status_code == 201
+    assert response.json()["role"] == "operator"
+    assert "Spring fair" in outbox.last_to("cy@example.com").body
+
+    cy = sign_in("cy@example.com")
+    assert cy.get(f"/events/{event_id}").json()["role"] == "operator"
+    assert {m["email"] for m in cy.get(f"/events/{event_id}/members").json()} == {
+        "ada@example.com",
+        "cy@example.com",
+    }
+
+
+def test_an_operator_cannot_edit_or_invite(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    cy = sign_in("cy@example.com")
+    rename = cy.patch(f"/events/{event_id}", json={"name": "Cy's fair"})
+    invite = cy.post(f"/events/{event_id}/operators", json={"email": "dee@example.com"})
+    for response in (rename, invite):
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "forbidden"
+
+
+def test_inviting_someone_already_on_the_event_conflicts(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    assert ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).is_success
+    for email in ("cy@example.com", "ada@example.com"):
+        response = ada.post(f"/events/{event_id}/operators", json={"email": email})
+        assert response.status_code == 409
+
+
+def test_concurrent_invites_for_the_same_email_add_one_member(database_url: str) -> None:
+    asyncio.run(_invite_twice_at_once(database_url))
+
+
+async def _invite_twice_at_once(url: str) -> None:
+    engine = create_engine(url)
+    make_session = create_sessionmaker(engine)
+    async with make_session() as session:
+        owner = await _account(session, "ada@example.com")
+        event_id = (await EventRepository(session, owner.id).create("Spring fair")).event.id
+        await session.commit()
+
+    async def invite() -> int:
+        async with make_session() as session:
+            service = EventService(session, owner, Outbox(), "http://app")
+            try:
+                await service.invite_operator(event_id, "cy@example.com")
+            except ConflictError:
+                return 409
+            return 201
+
+    statuses = await asyncio.gather(*(invite() for _ in range(5)))
+    async with make_session() as session:
+        members = await EventRepository(session, owner.id).members(event_id)
+    await engine.dispose()
+    assert sorted(statuses) == [201, 409, 409, 409, 409]
+    assert [m.email for m in members] == ["ada@example.com", "cy@example.com"]
+
+
+def _with_void_probe(app: FastAPI) -> FastAPI:
+    """A route that asks the event service for permission to void, as #14's void route will."""
+
+    @app.post("/events/{event_id}/void-probe")
+    async def void_probe(event_id: uuid.UUID, events: EventServiceDep) -> None:
+        await events.authorize(event_id, Action.VOID)
+
+    return app
+
+
+def test_an_operator_attempting_a_void_gets_403(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    _with_void_probe(ada.app)  # type: ignore[arg-type]
+    event_id = _create_event(ada)
+    ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    cy = sign_in("cy@example.com")
+    _with_void_probe(cy.app)  # type: ignore[arg-type]
+
+    assert ada.post(f"/events/{event_id}/void-probe").status_code == 200
+    response = cy.post(f"/events/{event_id}/void-probe")
+    assert response.status_code == 403
+    assert response.json()["error"] == {
+        "code": "forbidden",
+        "message": "an event operator can't void",
+    }
+
+
+async def _repository_probe(url: str, owner_email: str, outsider_email: str) -> None:
+    engine = create_engine(url)
+    async with create_sessionmaker(engine)() as session:
+        owner, outsider = (
+            await _account(session, owner_email),
+            await _account(session, outsider_email),
+        )
+        mine = EventRepository(session, owner.id)
+        theirs = EventRepository(session, outsider.id)
+        event_id = (await mine.create("Spring fair")).event.id
+
+        assert await theirs.get(event_id) is None
+        assert await theirs.visible() == []
+        assert await theirs.members(event_id) == []
+        assert await theirs.rename(event_id, "taken over") is False
+        assert await theirs.add_member(event_id, outsider.id, Role.OWNER) is False
+        view = await mine.get(event_id)
+        assert view is not None and view.event.name == "Spring fair"
+        assert [m.email for m in await mine.members(event_id)] == [owner_email]
+    await engine.dispose()
+
+
+async def _account(session: AsyncSession, email: str) -> Account:
+    return await AccountRepository(session).get_or_create(email)
+
+
+def test_the_event_repository_is_scoped_to_its_account(database_url: str) -> None:
+    asyncio.run(_repository_probe(database_url, "ada@example.com", "bob@example.com"))

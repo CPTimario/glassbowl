@@ -5,6 +5,7 @@ import asyncio
 from alembic import context
 from sqlalchemy.engine import Connection
 
+from glassbowl_server import models  # noqa: F401  (registers the tables on Base.metadata)
 from glassbowl_server.config import Settings
 from glassbowl_server.db import Base, create_engine
 
