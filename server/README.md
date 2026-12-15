@@ -29,6 +29,17 @@ Settings come from the environment with the prefix `GLASSBOWL_` (or a `.env` fil
 
 Services raise the domain errors in `glassbowl_server/errors.py`; `STATUS_CODES` there is the only place they become HTTP status codes (403 forbidden, 404 not found, 409 conflict, 503 beacon unavailable). Every error body is `{"error": {"code": ..., "message": ...}}`.
 
+## Entry lists
+
+The owner imports the list as CSV, Excel (.xlsx, choosing the sheet), TXT, or a paste of up to 10 lines; `entries/parsing.py` reads them, with `POST /events/{id}/entries/inspect` to see an upload's sheets, columns and first rows before choosing.
+
+- **CSV and Excel:** the owner picks the public ID column (none: `E-0001`… in row order, zero-padded to the list size) and an optional label column (none: the ID is shown). Every column except the ID is private, the label included, so the pool root binds it too. Duplicate or blank IDs are refused with their rows listed in `details`.
+- **TXT and paste:** one entry per line, blank lines dropped; the line is the label and IDs are assigned.
+- **Limits:** 10 MB per file (requests over that are refused with 413 before anything reads them), 20,000 entries, IDs up to 200 and labels up to 500 characters, and workbooks that unpack to more than 200 MB are refused. Plan limits (RD-18) aren't enforced yet; they belong with the Event Pass work.
+- `GET /events/{id}/entries/export.csv` is the ID-to-row export for telling entrants their IDs (owner only; cells that would run as spreadsheet formulas are escaped).
+- **Values:** Excel numbers are written as Excel shows them (15 significant digits) and midnight dates as dates; a formula without a saved result is refused. CSV and TXT may be UTF-8, UTF-16 (with a BOM) or Windows-1252; row numbers are the rows a spreadsheet shows.
+- **Freeze** (`POST /events/{id}/entries/freeze`) fixes IDs and order for good and logs `entries.frozen` with the count and the Merkle root (`poolRoot`). Each entry stores `private_hash`, the hash of its private columns, and the entry list returns it, so the root can be recomputed even after the columns are deleted under the retention rule. Database triggers reject any change to a frozen event's entries except clearing `private` and `label` (the app may update only those two columns), and any change to its `frozen_at` and `pool_root`.
+
 ## Audit log
 
 Every change to an event is appended to its audit chain (`audit_events`) in the same transaction: `hash = SHA-256(prevHash ‖ JCS(record))`, with the record format in `audit/chain.py` and `verify_chain` to check a whole chain. Appends to one event are serialised by locking the event row. `GET /events/{id}/audit/head` gives the latest `seq` and hash. Payloads hold account IDs, never emails, because the log is permanent and becomes public.

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    UniqueConstraint,
     func,
     text,
 )
@@ -70,10 +71,17 @@ class Event(Base):
     """An organiser's raffle event: the tenant boundary for everything drawn in it."""
 
     __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("(frozen_at IS NULL) = (pool_root IS NULL)", name="frozen_with_root"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = _timestamp()
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the entry list was frozen; after that it can't change (enforced by a trigger)."""
+    pool_root: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+    """Merkle root of the frozen list, set together with ``frozen_at``."""
 
 
 class EventMember(Base):
@@ -124,3 +132,31 @@ class AuditEvent(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+
+
+class Entry(Base):
+    """One row of an event's entry list, in list order.
+
+    ``private`` holds every column but the ID (the label included) and ``private_hash`` its
+    SHA-256 as used in the Merkle leaf, so the pool root can be recomputed even after the private
+    columns are deleted under the retention rule. Once the event is frozen, a trigger rejects any
+    change to its entries.
+    """
+
+    __tablename__ = "entries"
+    __table_args__ = (
+        UniqueConstraint("event_id", "public_id"),
+        CheckConstraint("position >= 0", name="position_not_negative"),
+        CheckConstraint("char_length(private_hash) = 64", name="private_hash_hex"),
+    )
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    public_id: Mapped[str] = mapped_column(String(200))
+    label: Mapped[str | None] = mapped_column(String(500))
+    private: Mapped[dict[str, str] | None] = mapped_column(JSONB)
+    private_hash: Mapped[str] = mapped_column(String(64))
+    source_row: Mapped[int] = mapped_column(Integer)
+    """The row (CSV, sheet) or line (TXT, paste) the entry came from, for the ID-to-row export."""

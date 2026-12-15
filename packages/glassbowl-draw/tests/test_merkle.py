@@ -5,7 +5,15 @@ from typing import Any
 import pytest
 
 from glassbowl_draw.canonical import CanonicalJSONError
-from glassbowl_draw.merkle import EmptyPoolError, entry_leaf, leaf_hash, merkle_root, node_hash
+from glassbowl_draw.merkle import (
+    EmptyPoolError,
+    entry_leaf,
+    entry_leaf_from_hash,
+    leaf_hash,
+    merkle_root,
+    node_hash,
+    private_columns_hash,
+)
 
 VECTORS = Path(__file__).resolve().parents[3] / "vectors"
 
@@ -113,3 +121,14 @@ def test_empty_pool_is_an_error() -> None:
 def test_entry_leaf_requires_strings(public_id: Any, private: Any) -> None:
     with pytest.raises(CanonicalJSONError, match="strings"):
         entry_leaf(public_id, private)
+
+
+def test_a_leaf_can_be_rebuilt_from_the_stored_private_hash() -> None:
+    columns = {"name": "Ada Lovelace", "email": "ada@example.com"}
+    rebuilt = entry_leaf_from_hash("E-0001", private_columns_hash(columns))
+    assert rebuilt == entry_leaf("E-0001", columns)
+
+
+def test_a_stored_private_hash_must_be_lowercase_hex() -> None:
+    with pytest.raises(ValueError, match="hex"):
+        entry_leaf_from_hash("E-0001", "AB" * 32)

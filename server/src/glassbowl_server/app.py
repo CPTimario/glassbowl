@@ -6,13 +6,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from glassbowl_server import health
-from glassbowl_server.api import auth, events
+from glassbowl_server.api import auth, entries, events
+from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
 from glassbowl_server.csrf import require_client_header
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.email import EmailSender, LogEmailSender
+from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
+
+MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
+"""The largest upload plus room for the multipart framing and form fields."""
 
 
 def create_app(
@@ -36,9 +41,12 @@ def create_app(
     app.state.clock = clock
     install_error_handlers(app)
     app.middleware("http")(require_client_header)
+    # Added last, so it runs first: before the CSRF check, routing and any form parsing.
+    app.add_middleware(BodySizeLimit, max_bytes=MAX_REQUEST_BYTES)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(events.router)
+    app.include_router(entries.router)
     return app
 
 
