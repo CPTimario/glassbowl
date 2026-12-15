@@ -21,3 +21,29 @@ Early development. Nothing is deployed yet.
 - Draw engine: Python package `glassbowl-draw`, with a TypeScript port for the browser verifier, kept in lockstep by shared test vectors.
 - Server: FastAPI and Postgres.
 - Web app: React.
+
+## Repository layout
+
+| Path | What it holds |
+|---|---|
+| `packages/glassbowl-draw/` | The draw engine in Python (`glassbowl_draw`). |
+| `packages/glassbowl-draw-ts/` | The TypeScript port for the browser verifier (later). |
+| `vectors/` | Shared test vectors both implementations must pass. |
+| `server/` | FastAPI app and migrations (later). |
+| `web/` | React app (later). |
+
+The Python side is a [uv](https://docs.astral.sh/uv/) workspace: the root `pyproject.toml` holds the shared dev tools and their settings.
+
+## Running the checks
+
+Needs uv; it installs Python 3.12 if you don't have it.
+
+```sh
+uv sync                    # create .venv with the packages and dev tools
+uv run ruff check          # lint
+uv run ruff format --check # formatting
+uv run mypy                # type check (strict)
+uv run pytest              # tests; add -m "not slow" to skip statistical tests
+```
+
+CI runs the same steps on every pull request and on pushes to `main`.

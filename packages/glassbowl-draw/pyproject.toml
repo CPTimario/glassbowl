@@ -1,0 +1,11 @@
+[project]
+name = "glassbowl-draw"
+version = "0.0.1"
+description = "The glassbowl-draw/v1 algorithm: verifiable raffle draws against the drand beacon."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "uv_build"
