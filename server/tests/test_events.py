@@ -4,7 +4,7 @@ import asyncio
 import uuid
 
 import pytest
-from fakes import Outbox, SignIn
+from fakes import FakeClock, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -130,7 +130,7 @@ async def _invite_twice_at_once(url: str) -> None:
 
     async def invite() -> int:
         async with make_session() as session:
-            service = EventService(session, owner, Outbox(), "http://app")
+            service = EventService(session, owner, Outbox(), "http://app", FakeClock())
             try:
                 await service.invite_operator(event_id, "cy@example.com")
             except ConflictError:

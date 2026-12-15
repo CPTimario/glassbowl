@@ -3,8 +3,21 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, LargeBinary, String, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from glassbowl_server.db import Base
@@ -86,3 +99,28 @@ class EventMember(Base):
         Enum(Role, name="event_role", values_callable=lambda roles: [r.value for r in roles])
     )
     created_at: Mapped[datetime] = _timestamp()
+
+
+class AuditEvent(Base):
+    """One record of an event's hash-chained audit log (see ``audit/chain.py``).
+
+    Append-only: a trigger rejects UPDATE, DELETE and TRUNCATE for every database user, and the
+    app's role has only SELECT and INSERT. The event can't be deleted while it has records.
+    """
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        CheckConstraint("seq >= 1", name="seq_positive"),
+        CheckConstraint("octet_length(prev_hash) = 32", name="prev_hash_32_bytes"),
+        CheckConstraint("octet_length(hash) = 32", name="hash_32_bytes"),
+    )
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT"), primary_key=True
+    )
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    type: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
+    hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)

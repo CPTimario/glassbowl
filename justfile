@@ -1,4 +1,6 @@
-# Run `just` to list the recipes.
+# Run `just` to list the recipes. Local settings come from .env (copy .env.example).
+
+set dotenv-load
 
 default:
     @just --list
@@ -42,6 +44,7 @@ test-fast *args:
 # Start Postgres in Docker (development and test databases)
 db-up:
     docker compose up -d --wait db
+    docker compose exec -T db sh /docker-entrypoint-initdb.d/app-login.sh
 
 # Stop Postgres; the data volume is kept
 db-down:
@@ -53,8 +56,8 @@ migrate:
 
 # Run the API with reload on http://localhost:8000 (needs `just db-up`)
 serve:
-    GLASSBOWL_SECURE_COOKIES=false GLASSBOWL_LOG_EMAILS=true uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
+    uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
 
 # Run the server tests against the Docker database
 test-server *args:
-    GLASSBOWL_TEST_DATABASE_URL=postgresql+asyncpg://glassbowl:glassbowl@localhost:5432/glassbowl_test GLASSBOWL_REQUIRE_DB=1 uv run pytest server/tests {{ args }}
+    GLASSBOWL_REQUIRE_DB=1 uv run pytest server/tests {{ args }}

@@ -1,18 +1,26 @@
 # Local development: `just db-up` starts Postgres only; `docker compose up` also runs the API.
+# Role names come from .env (copy .env.example). The database trusts every connection
+# (server/docker/pg_hba.conf), so there are no passwords; ports listen on localhost only, so nothing
+# else on the network can reach it. Production gets its own credentials from Render's settings.
 services:
   db:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: glassbowl
-      POSTGRES_PASSWORD: glassbowl
+      POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
       POSTGRES_DB: glassbowl
+      GLASSBOWL_APP_LOGIN: ${GLASSBOWL_APP_LOGIN:?copy .env.example to .env}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    # The file also applies to a volume created before trust was set up.
+    command: postgres -c hba_file=/etc/postgresql/pg_hba.conf
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql
       - ./server/docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+      - ./server/docker/app-login.sh:/docker-entrypoint-initdb.d/app-login.sh:ro
+      - ./server/docker/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U glassbowl -d glassbowl"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d glassbowl"]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -22,11 +30,13 @@ services:
       context: .
       dockerfile: server/Dockerfile
     environment:
-      GLASSBOWL_DATABASE_URL: postgresql+asyncpg://glassbowl:glassbowl@db:5432/glassbowl
+      # The app runs as the restricted login; migrations run as the owner.
+      GLASSBOWL_DATABASE_URL: postgresql+asyncpg://${GLASSBOWL_APP_LOGIN}@db:5432/glassbowl
+      GLASSBOWL_MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}@db:5432/glassbowl
       GLASSBOWL_SECURE_COOKIES: "false"  # local HTTP only
       GLASSBOWL_LOG_EMAILS: "true"  # no email provider yet: sign-in links appear in the log
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy

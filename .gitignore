@@ -1,6 +1,7 @@
-# Local only: personal notes and design docs
+# Local only: personal notes, design docs and settings (see .env.example)
 CLAUDE.local.md
 docs/
+.env
 
 # Python
 .venv/
