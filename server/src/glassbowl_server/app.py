@@ -1,17 +1,21 @@
 """The FastAPI application factory. Run with ``just serve``."""
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from glassbowl_server import health
-from glassbowl_server.api import auth, entries, events
+from glassbowl_server.api import auth, entries, events, rounds
 from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
 from glassbowl_server.csrf import require_client_header
 from glassbowl_server.db import create_engine, create_sessionmaker
+from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource
+from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.email import EmailSender, LogEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
@@ -25,6 +29,7 @@ def create_app(
     *,
     email_sender: EmailSender | None = None,
     clock: Clock = system_clock,
+    beacon_source: BeaconSource | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
 
@@ -32,7 +37,15 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_engine(str(settings.database_url))
         app.state.sessionmaker = create_sessionmaker(engine)
+        app.state.resolver = Resolver(
+            app.state.sessionmaker, beacon_source or DrandBeaconSource(), clock, settings
+        )
+        task = asyncio.create_task(app.state.resolver.run()) if settings.resolver_enabled else None
         yield
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await engine.dispose()
 
     app = FastAPI(title="Glassbowl", lifespan=lifespan)
@@ -47,6 +60,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(events.router)
     app.include_router(entries.router)
+    app.include_router(rounds.router)
     return app
 
 

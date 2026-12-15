@@ -1,7 +1,7 @@
 {
   "algorithm": "glassbowl-draw/v1",
   "description": "Replays of whole raffles from their event logs. Every case uses raffleId and entries below. Each case lists the events and either every batch (in commit order, voided ones included) or the error: the 0-based index of the rejected event and its code. invalidEvents are malformed events that must be rejected with INVALID_EVENT.",
-  "raffleId": "spring-fair-2027",
+  "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
   "entries": [
     {
       "id": "E-0001",
@@ -127,7 +127,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -138,16 +138,16 @@
             "beaconRound": 1000,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "8674b9ba21eff5b96e8785d818cbcaf4ebd00440098223d3e1a5cf9a3a50863f",
+          "commitmentHash": "5722be305880e8b6be51646ff842407c36d735daedb2626979984bdf0b9df557",
           "sequence": [
-            "E-0002",
-            "E-0007",
+            "E-0010",
             "E-0001",
-            "E-0004"
-          ],
-          "winners": [
             "E-0002",
             "E-0007"
+          ],
+          "winners": [
+            "E-0010",
+            "E-0001"
           ],
           "replacements": [],
           "voidReason": null
@@ -157,37 +157,37 @@
           "batch": 2,
           "status": "REVEALED",
           "pool": [
-            "E-0001",
+            "E-0002",
             "E-0003",
             "E-0004",
             "E-0005",
             "E-0006",
+            "E-0007",
             "E-0008",
-            "E-0009",
-            "E-0010"
+            "E-0009"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 2,
-            "poolRoot": "71ace913526282f86908b510df4ad2863ff2b7b602a761f74e93084d11bc0711",
+            "poolRoot": "7b4d48f0f6095d3e5203d438c4bec1bd2959e65d720f93d4f03b8cfa94200e31",
             "poolSize": 8,
             "batchSize": 2,
             "alternates": 2,
             "priorWinners": "EXCLUDE",
             "beaconRound": 1010,
-            "prevCommitmentHash": "8674b9ba21eff5b96e8785d818cbcaf4ebd00440098223d3e1a5cf9a3a50863f"
+            "prevCommitmentHash": "5722be305880e8b6be51646ff842407c36d735daedb2626979984bdf0b9df557"
           },
-          "commitmentHash": "3d88c7378879b7bc9c82b16bc4e0c50b6e596eaa8141a54e38efe016a199ad21",
+          "commitmentHash": "6a2f7536d155c5f9503aaae25a9dd0cd3b062d9977802db9730fe970839488ea",
           "sequence": [
-            "E-0001",
-            "E-0003",
-            "E-0010",
-            "E-0005"
+            "E-0008",
+            "E-0009",
+            "E-0005",
+            "E-0002"
           ],
           "winners": [
-            "E-0001",
-            "E-0003"
+            "E-0008",
+            "E-0009"
           ],
           "replacements": [],
           "voidReason": null
@@ -197,37 +197,37 @@
           "batch": 1,
           "status": "REVEALED",
           "pool": [
+            "E-0002",
+            "E-0003",
             "E-0004",
             "E-0005",
             "E-0006",
-            "E-0008",
-            "E-0009",
-            "E-0010"
+            "E-0007"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 2,
             "batch": 1,
-            "poolRoot": "a7fcfb498a67eb59ced6091a0b83cff1a4a045d3b657836fdb17c326da7d1880",
+            "poolRoot": "09eaf6a6de4d62dbe59f1b66971186babad694311c0213f964e1bc7dc1aa0976",
             "poolSize": 6,
             "batchSize": 3,
             "alternates": 3,
             "priorWinners": "EXCLUDE",
             "beaconRound": 1020,
-            "prevCommitmentHash": "3d88c7378879b7bc9c82b16bc4e0c50b6e596eaa8141a54e38efe016a199ad21"
+            "prevCommitmentHash": "6a2f7536d155c5f9503aaae25a9dd0cd3b062d9977802db9730fe970839488ea"
           },
-          "commitmentHash": "00f090ecca66a0f8e575c9efdb81a2c36746388e1bddeb657423eefa4bcf6d3c",
+          "commitmentHash": "ac6c0183802a0fe705afef635e96fd93562644ca04ee1bcf1072519bf38eb931",
           "sequence": [
-            "E-0006",
-            "E-0010",
+            "E-0005",
+            "E-0003",
             "E-0004",
-            "E-0009",
-            "E-0008",
-            "E-0005"
+            "E-0007",
+            "E-0006",
+            "E-0002"
           ],
           "winners": [
-            "E-0006",
-            "E-0010",
+            "E-0005",
+            "E-0003",
             "E-0004"
           ],
           "replacements": [],
@@ -297,7 +297,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -308,16 +308,16 @@
             "beaconRound": 1000,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "8674b9ba21eff5b96e8785d818cbcaf4ebd00440098223d3e1a5cf9a3a50863f",
+          "commitmentHash": "5722be305880e8b6be51646ff842407c36d735daedb2626979984bdf0b9df557",
           "sequence": [
-            "E-0002",
-            "E-0007",
+            "E-0010",
             "E-0001",
-            "E-0004"
-          ],
-          "winners": [
             "E-0002",
             "E-0007"
+          ],
+          "winners": [
+            "E-0010",
+            "E-0001"
           ],
           "replacements": [],
           "voidReason": null
@@ -327,37 +327,37 @@
           "batch": 2,
           "status": "REVEALED",
           "pool": [
-            "E-0001",
+            "E-0002",
             "E-0003",
             "E-0004",
             "E-0005",
             "E-0006",
+            "E-0007",
             "E-0008",
-            "E-0009",
-            "E-0010"
+            "E-0009"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 2,
-            "poolRoot": "71ace913526282f86908b510df4ad2863ff2b7b602a761f74e93084d11bc0711",
+            "poolRoot": "7b4d48f0f6095d3e5203d438c4bec1bd2959e65d720f93d4f03b8cfa94200e31",
             "poolSize": 8,
             "batchSize": 2,
             "alternates": 2,
             "priorWinners": "EXCLUDE",
             "beaconRound": 1010,
-            "prevCommitmentHash": "8674b9ba21eff5b96e8785d818cbcaf4ebd00440098223d3e1a5cf9a3a50863f"
+            "prevCommitmentHash": "5722be305880e8b6be51646ff842407c36d735daedb2626979984bdf0b9df557"
           },
-          "commitmentHash": "3d88c7378879b7bc9c82b16bc4e0c50b6e596eaa8141a54e38efe016a199ad21",
+          "commitmentHash": "6a2f7536d155c5f9503aaae25a9dd0cd3b062d9977802db9730fe970839488ea",
           "sequence": [
-            "E-0001",
-            "E-0003",
-            "E-0010",
-            "E-0005"
+            "E-0008",
+            "E-0009",
+            "E-0005",
+            "E-0002"
           ],
           "winners": [
-            "E-0001",
-            "E-0003"
+            "E-0008",
+            "E-0009"
           ],
           "replacements": [],
           "voidReason": null
@@ -379,7 +379,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 2,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -388,21 +388,21 @@
             "alternates": 3,
             "priorWinners": "INCLUDE",
             "beaconRound": 1020,
-            "prevCommitmentHash": "3d88c7378879b7bc9c82b16bc4e0c50b6e596eaa8141a54e38efe016a199ad21"
+            "prevCommitmentHash": "6a2f7536d155c5f9503aaae25a9dd0cd3b062d9977802db9730fe970839488ea"
           },
-          "commitmentHash": "a3ed7daa3a3a55532c20d6b2eb8abf04cf01b58b294bbc027082744979f7e6ca",
+          "commitmentHash": "7141c4f4ae01131744addb87cff18cd1e9f820b18ab2974a19f3a16da6eb55ec",
           "sequence": [
-            "E-0007",
-            "E-0001",
             "E-0004",
-            "E-0003",
-            "E-0010",
-            "E-0005"
+            "E-0006",
+            "E-0005",
+            "E-0001",
+            "E-0009",
+            "E-0003"
           ],
           "winners": [
-            "E-0007",
-            "E-0001",
-            "E-0004"
+            "E-0004",
+            "E-0006",
+            "E-0005"
           ],
           "replacements": [],
           "voidReason": null
@@ -465,7 +465,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -476,23 +476,23 @@
             "beaconRound": 2000,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "c5851a935383f91457392bb20dd2569c13d5a17c07a207ae0bb1c9d9613f8a09",
+          "commitmentHash": "6aef9bec9e766efffa7710bf9682157e98ee397e7e257b9a8282c2ed9a7c66a4",
           "sequence": [
-            "E-0008",
+            "E-0003",
             "E-0004",
-            "E-0002",
             "E-0001",
-            "E-0010"
+            "E-0007",
+            "E-0006"
           ],
           "winners": [
-            "E-0008",
-            "E-0001",
-            "E-0002"
+            "E-0003",
+            "E-0007",
+            "E-0001"
           ],
           "replacements": [
             {
               "entryId": "E-0004",
-              "replacedBy": "E-0001",
+              "replacedBy": "E-0007",
               "reason": "no-show"
             }
           ],
@@ -503,35 +503,35 @@
           "batch": 2,
           "status": "REVEALED",
           "pool": [
-            "E-0003",
+            "E-0002",
             "E-0005",
             "E-0006",
-            "E-0007",
+            "E-0008",
             "E-0009",
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 2,
-            "poolRoot": "fd7acee02cd59e3e860a614c251e5a08af1e561e7476aa0adc1da57f70a4e032",
+            "poolRoot": "b1f9d641627220481e20d2f93cd7256b2529d706bd8926fed02e28daa2bcb1ba",
             "poolSize": 6,
             "batchSize": 2,
             "alternates": 2,
             "priorWinners": "EXCLUDE",
             "beaconRound": 2010,
-            "prevCommitmentHash": "c5851a935383f91457392bb20dd2569c13d5a17c07a207ae0bb1c9d9613f8a09"
+            "prevCommitmentHash": "6aef9bec9e766efffa7710bf9682157e98ee397e7e257b9a8282c2ed9a7c66a4"
           },
-          "commitmentHash": "fdb372035f43d74215207f5d25b688ded29625a1ecadad379698e02b71e3eb33",
+          "commitmentHash": "d3cb1260353d039468830b4015aff89d1c22070e57e1e4a419c3e1d90583764b",
           "sequence": [
             "E-0010",
+            "E-0005",
             "E-0006",
-            "E-0007",
-            "E-0005"
+            "E-0008"
           ],
           "winners": [
             "E-0010",
-            "E-0006"
+            "E-0005"
           ],
           "replacements": [],
           "voidReason": null
@@ -559,14 +559,14 @@
           "type": "redraw",
           "round": 1,
           "batch": 1,
-          "entryId": "E-0007",
+          "entryId": "E-0010",
           "reason": "no-show"
         },
         {
           "type": "redraw",
           "round": 1,
           "batch": 1,
-          "entryId": "E-0001",
+          "entryId": "E-0003",
           "reason": "ineligible"
         }
       ],
@@ -624,7 +624,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -635,22 +635,22 @@
             "beaconRound": 3500,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "a91bbc4e261945d8134ec2d756d1a8e10d5028e986d56b68a2572aadaf7f7d11",
+          "commitmentHash": "f7fedf51e274df3d8ddf036d703396ce833d129525fbd9965411c3f4c668d0af",
           "sequence": [
+            "E-0001",
             "E-0007",
-            "E-0004",
-            "E-0009",
-            "E-0006",
+            "E-0010",
             "E-0003",
-            "E-0008",
             "E-0002",
-            "E-0001"
+            "E-0004",
+            "E-0005",
+            "E-0008"
           ],
           "winners": [
+            "E-0001",
             "E-0007",
-            "E-0004",
-            "E-0009",
-            "E-0006"
+            "E-0010",
+            "E-0003"
           ],
           "replacements": [],
           "voidReason": null
@@ -660,38 +660,38 @@
           "batch": 2,
           "status": "REVEALED",
           "pool": [
-            "E-0001",
             "E-0002",
-            "E-0003",
+            "E-0004",
             "E-0005",
+            "E-0006",
             "E-0008",
-            "E-0010"
+            "E-0009"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 2,
-            "poolRoot": "94f66d053deaa110bef2b764fa720ad34aeb3a4166139d7ac088295a9a9528da",
+            "poolRoot": "7ff07ccd0270c64f4e4a2c3f31784c385f921199cedd3a72fba4bdcde12d4f3f",
             "poolSize": 6,
             "batchSize": 3,
             "alternates": 5,
             "priorWinners": "EXCLUDE",
             "beaconRound": 3510,
-            "prevCommitmentHash": "a91bbc4e261945d8134ec2d756d1a8e10d5028e986d56b68a2572aadaf7f7d11"
+            "prevCommitmentHash": "f7fedf51e274df3d8ddf036d703396ce833d129525fbd9965411c3f4c668d0af"
           },
-          "commitmentHash": "41972dc3ffa6e3a2507ec8f87cabf5abe2a13921eb0558ff0878355a36ff1926",
+          "commitmentHash": "9b5175b4e6ad38e50e401da8dbe932fcab9688a1e414cca0eecff1ddb82c1e21",
           "sequence": [
-            "E-0005",
-            "E-0010",
-            "E-0001",
+            "E-0009",
             "E-0008",
+            "E-0005",
             "E-0002",
-            "E-0003"
+            "E-0006",
+            "E-0004"
           ],
           "winners": [
-            "E-0005",
-            "E-0010",
-            "E-0001"
+            "E-0009",
+            "E-0008",
+            "E-0005"
           ],
           "replacements": [],
           "voidReason": null
@@ -765,7 +765,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -776,7 +776,7 @@
             "beaconRound": 4000,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "a03557eac5746e09cbf94b83a5b9b30199723d1d86cbb92317cf896c6bdb5432",
+          "commitmentHash": "a23f804cc20440a64b7edf4cf1fd14b568fae4d082c23f566402d8a8808a53ae",
           "sequence": [],
           "winners": [],
           "replacements": [],
@@ -799,7 +799,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -808,18 +808,18 @@
             "alternates": 2,
             "priorWinners": "EXCLUDE",
             "beaconRound": 4010,
-            "prevCommitmentHash": "a03557eac5746e09cbf94b83a5b9b30199723d1d86cbb92317cf896c6bdb5432"
+            "prevCommitmentHash": "a23f804cc20440a64b7edf4cf1fd14b568fae4d082c23f566402d8a8808a53ae"
           },
-          "commitmentHash": "463d41321c73a592528ba54b705844e867d1d9d0d49ce3a057d8a9018154c250",
+          "commitmentHash": "9dc54252abc0a76485c3220d5f37b79509b85e975e04d52bff3f1e8122fbfa16",
           "sequence": [
-            "E-0003",
-            "E-0002",
+            "E-0001",
+            "E-0006",
             "E-0007",
-            "E-0004"
+            "E-0009"
           ],
           "winners": [
-            "E-0003",
-            "E-0002"
+            "E-0001",
+            "E-0006"
           ],
           "replacements": [],
           "voidReason": "wrong prize announced"
@@ -841,7 +841,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -850,18 +850,18 @@
             "alternates": 2,
             "priorWinners": "EXCLUDE",
             "beaconRound": 4020,
-            "prevCommitmentHash": "463d41321c73a592528ba54b705844e867d1d9d0d49ce3a057d8a9018154c250"
+            "prevCommitmentHash": "9dc54252abc0a76485c3220d5f37b79509b85e975e04d52bff3f1e8122fbfa16"
           },
-          "commitmentHash": "423539bed11b5eb79a8c9f25f84220ef901098a288167f8d7dfb946b1c5359d7",
+          "commitmentHash": "9f06ffd75a00e34219f4c33527454505eff898317e0cf97d6569773964b5b70f",
           "sequence": [
-            "E-0005",
-            "E-0009",
             "E-0004",
-            "E-0006"
+            "E-0002",
+            "E-0010",
+            "E-0005"
           ],
           "winners": [
-            "E-0005",
-            "E-0009"
+            "E-0004",
+            "E-0002"
           ],
           "replacements": [],
           "voidReason": null
@@ -941,7 +941,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -952,16 +952,16 @@
             "beaconRound": 4500,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "230adaad28d1778263a23a61e20776c9777d74a0ece2417850bc58d1d669e3d1",
+          "commitmentHash": "0aa44190d1841b569e178ded8d4c284d04c22212b52ae12ec735bf22d6d32ee5",
           "sequence": [
-            "E-0007",
-            "E-0004",
-            "E-0006",
-            "E-0003"
+            "E-0001",
+            "E-0008",
+            "E-0005",
+            "E-0004"
           ],
           "winners": [
-            "E-0007",
-            "E-0004"
+            "E-0001",
+            "E-0008"
           ],
           "replacements": [],
           "voidReason": "round voided"
@@ -971,37 +971,37 @@
           "batch": 2,
           "status": "VOIDED",
           "pool": [
-            "E-0001",
             "E-0002",
             "E-0003",
+            "E-0004",
             "E-0005",
             "E-0006",
-            "E-0008",
+            "E-0007",
             "E-0009",
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 2,
-            "poolRoot": "5fd84357d49eacd68683a4a2475cbf271fc6222f8b6041150cfbd0b6cf66635f",
+            "poolRoot": "91a46c43fbf7986a1b93c01d85a49431fc191b92ec14c39975fe51e4fdcc278c",
             "poolSize": 8,
             "batchSize": 2,
             "alternates": 2,
             "priorWinners": "EXCLUDE",
             "beaconRound": 4510,
-            "prevCommitmentHash": "230adaad28d1778263a23a61e20776c9777d74a0ece2417850bc58d1d669e3d1"
+            "prevCommitmentHash": "0aa44190d1841b569e178ded8d4c284d04c22212b52ae12ec735bf22d6d32ee5"
           },
-          "commitmentHash": "6507d954fb430e768eeb882ea5088a3296289461bc2495f12ca99e02590578f3",
+          "commitmentHash": "7e71cc7919a3e4445a24671cea53fc3312adbe48cd1ddbaf3078e963c063c832",
           "sequence": [
-            "E-0008",
-            "E-0005",
-            "E-0002",
+            "E-0009",
+            "E-0010",
+            "E-0007",
             "E-0006"
           ],
           "winners": [
-            "E-0008",
-            "E-0005"
+            "E-0009",
+            "E-0010"
           ],
           "replacements": [],
           "voidReason": "round voided"
@@ -1023,7 +1023,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "1766ec4f01c6e11c898a269f787f420c8d03e960a85440c6d1acb5400b83c198",
@@ -1032,21 +1032,21 @@
             "alternates": 3,
             "priorWinners": "EXCLUDE",
             "beaconRound": 4520,
-            "prevCommitmentHash": "6507d954fb430e768eeb882ea5088a3296289461bc2495f12ca99e02590578f3"
+            "prevCommitmentHash": "7e71cc7919a3e4445a24671cea53fc3312adbe48cd1ddbaf3078e963c063c832"
           },
-          "commitmentHash": "d4084c70d6459285bd77378d812f809cc8029a96018e40c5a9a1ff0236da4963",
+          "commitmentHash": "08b007382de840a3961afd798b7a364d48f706882f7cf9a9be5131dadbd4afa9",
           "sequence": [
-            "E-0008",
-            "E-0010",
             "E-0006",
-            "E-0007",
+            "E-0002",
+            "E-0009",
+            "E-0005",
             "E-0003",
-            "E-0009"
+            "E-0007"
           ],
           "winners": [
-            "E-0008",
-            "E-0010",
-            "E-0006"
+            "E-0006",
+            "E-0002",
+            "E-0009"
           ],
           "replacements": [],
           "voidReason": null
@@ -1113,7 +1113,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 1,
             "batch": 1,
             "poolRoot": "ab3e6f8bbd7adab3994158c44c919526fae949a3a6ad7ab520ae5ae822ab3952",
@@ -1124,19 +1124,19 @@
             "beaconRound": 5000,
             "prevCommitmentHash": "0000000000000000000000000000000000000000000000000000000000000000"
           },
-          "commitmentHash": "572aad4b93054b482396cd2c7f8667554ab551dbcae5e916cceb24a3f98ac5ba",
+          "commitmentHash": "657dca1a92e33616cf64a922875799940204e13964f638891f48f748fa49e913",
           "sequence": [
-            "E-0001",
-            "E-0002",
+            "E-0009",
+            "E-0005",
+            "E-0006",
             "E-0010",
-            "E-0004",
             "E-0008",
-            "E-0007"
+            "E-0001"
           ],
           "winners": [
-            "E-0001",
-            "E-0002",
-            "E-0010"
+            "E-0009",
+            "E-0005",
+            "E-0006"
           ],
           "replacements": [],
           "voidReason": null
@@ -1157,7 +1157,7 @@
             "E-0010"
           ],
           "commitment": {
-            "raffleId": "spring-fair-2027",
+            "raffleId": "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71",
             "round": 2,
             "batch": 1,
             "poolRoot": "ab3e6f8bbd7adab3994158c44c919526fae949a3a6ad7ab520ae5ae822ab3952",
@@ -1166,21 +1166,21 @@
             "alternates": 3,
             "priorWinners": "INCLUDE",
             "beaconRound": 5010,
-            "prevCommitmentHash": "572aad4b93054b482396cd2c7f8667554ab551dbcae5e916cceb24a3f98ac5ba"
+            "prevCommitmentHash": "657dca1a92e33616cf64a922875799940204e13964f638891f48f748fa49e913"
           },
-          "commitmentHash": "5f40288033eba96b91d6f12305e6bbb9efb45e765b16140417c444cd8562b672",
+          "commitmentHash": "cbbedb0aeff408114f23ea9541eaf8304c800a6e85aeb86bc1cc463d2f899f07",
           "sequence": [
-            "E-0008",
-            "E-0004",
-            "E-0001",
+            "E-0002",
+            "E-0009",
             "E-0006",
             "E-0010",
-            "E-0002"
+            "E-0001",
+            "E-0008"
           ],
           "winners": [
-            "E-0008",
-            "E-0004",
-            "E-0001"
+            "E-0002",
+            "E-0009",
+            "E-0006"
           ],
           "replacements": [],
           "voidReason": null
@@ -1342,7 +1342,7 @@
           "type": "redraw",
           "round": 1,
           "batch": 1,
-          "entryId": "E-0009",
+          "entryId": "E-0007",
           "reason": "late no-show"
         }
       ],
@@ -1370,7 +1370,7 @@
         {
           "type": "disqualify",
           "round": 1,
-          "entryId": "E-0009",
+          "entryId": "E-0007",
           "reason": "x"
         }
       ],
@@ -1444,14 +1444,14 @@
           "type": "redraw",
           "round": 1,
           "batch": 1,
-          "entryId": "E-0009",
+          "entryId": "E-0007",
           "reason": "no-show"
         },
         {
           "type": "redraw",
           "round": 1,
           "batch": 1,
-          "entryId": "E-0009",
+          "entryId": "E-0007",
           "reason": "again"
         }
       ],

@@ -87,8 +87,9 @@ def verify_beacon(round_: int, signature: bytes, randomness: bytes) -> Beacon:
     return Beacon(round_, randomness, signature)
 
 
-def parse_beacon(body: bytes, expected_round: int) -> Beacon:
-    """Parse a relay's JSON response and verify it.
+def parse_beacon(body: bytes, expected_round: int | None) -> Beacon:
+    """Parse a relay's JSON response and verify it. ``expected_round`` is ``None`` for the latest
+    round, whichever it is.
 
     Raises ``ValueError`` when the response is malformed or for another round (a relay problem,
     worth trying the next relay) and :class:`BeaconSignatureInvalidError` when it's well formed
@@ -101,7 +102,7 @@ def parse_beacon(body: bytes, expected_round: int) -> Beacon:
         randomness = bytes.fromhex(data["randomness"])
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
         raise ValueError(f"malformed beacon response: {error}") from error
-    if round_ != expected_round:
+    if expected_round is not None and round_ != expected_round:
         raise ValueError(f"asked for round {expected_round}, got round {round_}")
     return verify_beacon(round_, signature, randomness)
 
@@ -148,6 +149,15 @@ class DrandClient:
     def fetch(self, round_: int) -> Beacon:
         if round_ < 1:
             raise ValueError(f"rounds start at 1, got {round_}")
+        return self._get(str(round_), round_)
+
+    def latest(self) -> Beacon:
+        """The newest published round, verified like any other. Its round number is the lower
+        bound for a commitment: a batch must name a round after it."""
+        return self._get("latest", None)
+
+    def _get(self, path: str, round_: int | None) -> Beacon:
+        what = "the latest round" if round_ is None else f"round {round_}"
         deadline = self.clock() + self.give_up_after
         failures: list[str] = []
         while True:
@@ -155,10 +165,10 @@ class DrandClient:
                 remaining = deadline - self.clock()
                 if remaining <= 0:
                     raise BeaconUnavailableError(
-                        f"round {round_} unavailable after {self.give_up_after:g}s; "
+                        f"{what} unavailable after {self.give_up_after:g}s; "
                         f"last failures: {failures[-len(self.relays) :]}"
                     )
-                url = f"https://{relay}/{CHAIN_HASH}/public/{round_}"
+                url = f"https://{relay}/{CHAIN_HASH}/public/{path}"
                 try:
                     return parse_beacon(
                         self.transport(url, min(self.request_timeout, remaining)), round_

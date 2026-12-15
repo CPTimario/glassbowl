@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from glassbowl_draw.canonical import canonical_json
-from glassbowl_draw.merkle import entry_leaf, merkle_root
+from glassbowl_draw.merkle import entry_leaf, merkle_root, private_columns_hash
 from glassbowl_draw.raffle import (
     GENESIS_HASH,
     Batch,
@@ -101,7 +101,7 @@ def test_commitment_binds_pool_settings_and_previous_commitment() -> None:
         "raffleId": "test-raffle",
         "round": 1,
         "batch": 1,
-        "poolRoot": merkle_root([entry_leaf(e.id, e.private) for e in ENTRIES]).hex(),
+        "poolRoot": merkle_root([entry_leaf(e.id, e.private or {}) for e in ENTRIES]).hex(),
         "poolSize": 10,
         "batchSize": 2,
         "alternates": 2,
@@ -406,3 +406,19 @@ def test_replay_json_stops_at_the_first_bad_event_in_log_order() -> None:
 def test_raffle_id_must_be_a_valid_string(raffle_id: Any) -> None:
     with pytest.raises(ValueError, match="raffle ID"):
         replay(raffle_id, ENTRIES, [])
+
+
+def test_entries_with_only_a_private_hash_replay_identically() -> None:
+    events: list[Event] = [
+        Commit(1, 1, 2, 2, PriorWinners.EXCLUDE, 100),
+        Reveal(1, 1, hashlib.sha256(b"beacon").digest()),
+    ]
+    hashed = [Entry(e.id, private_hash=private_columns_hash(e.private or {})) for e in ENTRIES]
+    assert replay("r", hashed, events) == replay("r", ENTRIES, events)
+
+
+def test_an_entry_needs_exactly_one_of_private_and_private_hash() -> None:
+    with pytest.raises(ValueError, match="exactly one"):
+        replay("r", [Entry("A")], [])
+    with pytest.raises(ValueError, match="exactly one"):
+        replay("r", [Entry("A", {"n": "1"}, "0" * 64)], [])

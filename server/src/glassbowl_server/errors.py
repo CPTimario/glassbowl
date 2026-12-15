@@ -63,8 +63,21 @@ class ConflictError(DomainError):
     code = "conflict"
 
 
+class BeaconRoundAlreadyPastError(ConflictError):
+    """A commitment would name a drand round that is already published: refused."""
+
+    code = "beacon_round_already_past"
+
+
+class DrawRuleError(ConflictError):
+    """The draw engine refused the step; ``details["rule"]`` is its error code."""
+
+    code = "draw_rule"
+
+
 class BeaconUnavailableError(DomainError):
-    """drand couldn't be reached in time; the batch is voided and can be recommitted."""
+    """drand couldn't be reached: a batch can't be committed without knowing drand's latest
+    round."""
 
     code = "beacon_unavailable"
 

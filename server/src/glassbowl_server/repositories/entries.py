@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import NamedTuple
 
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from glassbowl_draw.merkle import private_columns_hash
 from glassbowl_server.entries.parsing import ParsedEntry
 from glassbowl_server.models import Entry, Event
+
+
+class ReplayRow(NamedTuple):
+    """What replaying draws and labelling winners need of an entry, without the private columns."""
+
+    public_id: str
+    private_hash: str
+    label: str | None
 
 
 class EntryRepository:
@@ -58,6 +67,14 @@ class EntryRepository:
     async def all(self) -> list[Entry]:
         query = select(Entry).where(Entry.event_id == self.event_id).order_by(Entry.position)
         return list(await self.session.scalars(query))
+
+    async def for_replay(self) -> list[ReplayRow]:
+        query = (
+            select(Entry.public_id, Entry.private_hash, Entry.label)
+            .where(Entry.event_id == self.event_id)
+            .order_by(Entry.position)
+        )
+        return [ReplayRow(*row) for row in await self.session.execute(query)]
 
     async def freeze(self, at: datetime, pool_root: bytes) -> None:
         await self.session.execute(

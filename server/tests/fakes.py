@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
 
+from glassbowl_draw.drand import Beacon, BeaconSignatureInvalidError, BeaconUnavailableError
 from glassbowl_server.email import EmailMessage
 
 SignIn = Callable[[str], TestClient]
@@ -36,3 +37,32 @@ class Outbox:
     def sign_in_token(self, email: str) -> str:
         link = next(word for word in self.last_to(email).body.split() if "/sign-in?" in word)
         return parse_qs(urlparse(link).query)["token"][0]
+
+
+@dataclass
+class FakeBeacons:
+    """Beacons by round: ``publish`` makes one available; others raise ``BeaconUnavailableError``,
+    and rounds in ``forged`` raise ``BeaconSignatureInvalidError``. Signatures aren't checked
+    here; the real source verifies them before returning. ``latest`` is drand's newest round as
+    the server sees it (``None``: drand unreachable)."""
+
+    published: dict[int, bytes] = field(default_factory=dict)
+    fetches: list[int] = field(default_factory=list)
+    forged: set[int] = field(default_factory=set)
+    latest: int | None = 0
+
+    def publish(self, round_: int, randomness: bytes) -> None:
+        self.published[round_] = randomness
+
+    async def fetch(self, round_: int) -> Beacon:
+        self.fetches.append(round_)
+        if round_ in self.forged:
+            raise BeaconSignatureInvalidError(f"round {round_} forged")
+        if round_ not in self.published:
+            raise BeaconUnavailableError(f"round {round_} not published")
+        return Beacon(round_, self.published[round_], b"\x01" * 48)
+
+    async def latest_round(self) -> int:
+        if self.latest is None:
+            raise BeaconUnavailableError("drand unreachable")
+        return self.latest
