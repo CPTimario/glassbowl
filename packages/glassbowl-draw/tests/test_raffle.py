@@ -1,0 +1,294 @@
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from glassbowl_draw.canonical import canonical_json
+from glassbowl_draw.merkle import entry_leaf, merkle_root
+from glassbowl_draw.raffle import (
+    GENESIS_HASH,
+    Batch,
+    BatchStatus,
+    Commit,
+    Disqualify,
+    Entry,
+    ErrorCode,
+    Event,
+    PriorWinners,
+    Redraw,
+    ReplayError,
+    Reveal,
+    Void,
+    parse_event,
+    replay,
+)
+from glassbowl_draw.sampling import first_positions
+from glassbowl_draw.seed import derive_seed
+
+VECTORS = Path(__file__).resolve().parents[3] / "vectors"
+ENTRIES = [Entry(f"E-{i:02d}", {"name": f"Person {i}"}) for i in range(1, 11)]
+EXCLUDE, INCLUDE = PriorWinners.EXCLUDE, PriorWinners.INCLUDE
+
+
+def load_vectors() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((VECTORS / "raffle.json").read_text(encoding="utf-8"))
+    return data
+
+
+def beacon(label: str) -> bytes:
+    return hashlib.sha256(label.encode()).digest()
+
+
+def commit(
+    round_: int,
+    batch: int,
+    size: int,
+    beacon_round: int,
+    *,
+    alternates: int | None = None,
+    prior: PriorWinners = EXCLUDE,
+) -> Commit:
+    alts = size if alternates is None else alternates
+    return Commit(round_, batch, size, alts, prior, beacon_round)
+
+
+def run(events: list[Event]) -> list[Batch]:
+    return replay("test-raffle", ENTRIES, events)
+
+
+def error_code(events: list[Event]) -> ErrorCode:
+    with pytest.raises(ReplayError) as caught:
+        run(events)
+    return caught.value.code
+
+
+# --- vectors ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("case", load_vectors()["cases"], ids=lambda c: c["name"])
+def test_raffle_vectors(case: dict[str, Any]) -> None:
+    data = load_vectors()
+    entries = [Entry(e["id"], e["private"]) for e in data["entries"]]
+    events = [parse_event(e) for e in case["events"]]
+    if "error" in case:
+        with pytest.raises(ReplayError) as caught:
+            replay(data["raffleId"], entries, events)
+        assert caught.value.event_index == case["error"]["eventIndex"]
+        assert caught.value.code == case["error"]["code"]
+    else:
+        batches = replay(data["raffleId"], entries, events)
+        assert [b.to_json() for b in batches] == case["batches"]
+
+
+def test_vectors_cover_the_required_scenarios() -> None:
+    names = " | ".join(c["name"] for c in load_vectors()["cases"])
+    for required in ("excludes earlier", "includes earlier", "redrawn", "alternates run out"):
+        assert required in names
+    assert "voided" in names and "recommitted" in names
+
+
+# --- commitments --------------------------------------------------------------------------
+
+
+def test_commitment_binds_pool_settings_and_previous_commitment() -> None:
+    first, second = run(
+        [commit(1, 1, 2, 100), Reveal(1, 1, beacon("a")), commit(1, 2, 3, 110, alternates=1)]
+    )
+    assert first.commitment == {
+        "raffleId": "test-raffle",
+        "round": 1,
+        "batch": 1,
+        "poolRoot": merkle_root([entry_leaf(e.id, e.private) for e in ENTRIES]).hex(),
+        "poolSize": 10,
+        "batchSize": 2,
+        "alternates": 2,
+        "priorWinners": "EXCLUDE",
+        "beaconRound": 100,
+        "prevCommitmentHash": GENESIS_HASH.hex(),
+    }
+    assert first.commitment_hash == hashlib.sha256(canonical_json(first.commitment)).digest()
+    assert second.commitment["prevCommitmentHash"] == first.commitment_hash.hex()
+    assert second.commitment["poolSize"] == 8
+
+
+def test_winners_are_the_first_positions_of_the_seeded_order() -> None:
+    (batch,) = run([commit(1, 1, 3, 100, alternates=2), Reveal(1, 1, beacon("a"))])
+    seed = derive_seed(beacon("a"), batch.commitment_hash)
+    expected = [batch.pool[i] for i in first_positions(seed, len(batch.pool), 5)]
+    assert batch.sequence == expected
+    assert batch.winners == expected[:3]
+    assert batch.status is BatchStatus.REVEALED
+
+
+# --- pool rules ---------------------------------------------------------------------------
+
+
+def round_two_pool(prior: PriorWinners) -> tuple[list[str], list[str]]:
+    r1, r2 = run(
+        [
+            commit(1, 1, 3, 100),
+            Reveal(1, 1, beacon("a")),
+            commit(2, 1, 1, 110, prior=prior),
+        ]
+    )
+    return r1.winners, r2.pool
+
+
+def test_exclude_removes_earlier_round_winners() -> None:
+    winners, pool = round_two_pool(EXCLUDE)
+    assert len(pool) == 7
+    assert not set(winners) & set(pool)
+
+
+def test_include_draws_from_the_full_list_again() -> None:
+    _, pool = round_two_pool(INCLUDE)
+    assert pool == [e.id for e in ENTRIES]
+
+
+def test_pool_keeps_list_order() -> None:
+    r1, r2 = run([commit(1, 1, 3, 100), Reveal(1, 1, beacon("a")), commit(1, 2, 1, 110)])
+    assert r2.pool == [e.id for e in ENTRIES if e.id not in r1.winners]
+
+
+def test_a_redrawn_entry_is_out_for_the_round_but_back_in_the_next() -> None:
+    events: list[Event] = [commit(1, 1, 2, 100), Reveal(1, 1, beacon("a"))]
+    no_show = run(events)[0].winners[0]
+    events += [Redraw(1, 1, no_show, "no-show"), commit(1, 2, 1, 110)]
+    first, second = run(events)
+    assert no_show not in first.winners
+    assert first.winners[0] == first.sequence[2]  # the first alternate takes the slot
+    assert no_show not in second.pool
+    events += [Reveal(1, 2, beacon("b")), commit(2, 1, 1, 120)]
+    assert no_show in run(events)[-1].pool  # it never won, so EXCLUDE doesn't remove it
+
+
+def test_redraws_take_alternates_in_order_until_they_run_out() -> None:
+    events: list[Event] = [commit(1, 1, 1, 100, alternates=2), Reveal(1, 1, beacon("a"))]
+    sequence = run(events)[0].sequence
+    events.append(Redraw(1, 1, sequence[0], "no-show"))
+    events.append(Redraw(1, 1, sequence[1], "no-show"))
+    assert run(events)[0].winners == [sequence[2]]
+    events.append(Redraw(1, 1, sequence[2], "no-show"))
+    assert error_code(events) is ErrorCode.ALTERNATES_EXHAUSTED
+
+
+def test_voided_batches_count_for_nothing() -> None:
+    batches = run(
+        [
+            commit(1, 1, 3, 100),
+            Reveal(1, 1, beacon("a")),
+            Void(1, 1, "wrong prize"),
+            commit(1, 1, 3, 110),
+        ]
+    )
+    assert batches[0].status is BatchStatus.VOIDED
+    assert batches[1].pool == [e.id for e in ENTRIES]
+    assert batches[1].commitment["prevCommitmentHash"] == batches[0].commitment_hash.hex()
+
+
+def test_disqualified_entries_leave_the_pool_for_that_round_only() -> None:
+    events: list[Event] = [
+        Disqualify(1, "E-03", "staff"),
+        commit(1, 1, 1, 100),
+        Reveal(1, 1, beacon("a")),
+        commit(2, 1, 1, 110, prior=INCLUDE),
+    ]
+    first, second = run(events)
+    assert "E-03" not in first.pool
+    assert "E-03" in second.pool
+
+
+# --- sequencing errors --------------------------------------------------------------------
+
+
+def test_reveal_must_match_the_open_batch() -> None:
+    wrong_batch: list[Event] = [commit(1, 1, 1, 100), Reveal(1, 2, beacon("a"))]
+    assert error_code(wrong_batch) is ErrorCode.OUT_OF_SEQUENCE
+    assert error_code([Reveal(1, 1, beacon("a"))]) is ErrorCode.OUT_OF_SEQUENCE
+
+
+def test_a_batch_is_revealed_once() -> None:
+    a, b = Reveal(1, 1, beacon("a")), Reveal(1, 1, beacon("b"))
+    events: list[Event] = [commit(1, 1, 1, 100), a, b]
+    assert error_code(events) is ErrorCode.OUT_OF_SEQUENCE
+
+
+def test_beacon_randomness_must_be_32_bytes() -> None:
+    assert error_code([commit(1, 1, 1, 100), Reveal(1, 1, b"short")]) is ErrorCode.INVALID_EVENT
+
+
+def test_only_winners_can_be_redrawn() -> None:
+    events: list[Event] = [commit(1, 1, 1, 100), Reveal(1, 1, beacon("a"))]
+    loser = next(e.id for e in ENTRIES if e.id not in run(events)[0].winners)
+    assert error_code([*events, Redraw(1, 1, loser, "x")]) is ErrorCode.NOT_A_WINNER
+
+
+def test_an_unrevealed_batch_cant_be_redrawn() -> None:
+    unrevealed: list[Event] = [commit(1, 1, 1, 100), Redraw(1, 1, "E-01", "x")]
+    assert error_code(unrevealed) is ErrorCode.OUT_OF_SEQUENCE
+
+
+def test_only_the_latest_counting_batch_can_be_voided() -> None:
+    events: list[Event] = [commit(1, 1, 1, 100), Reveal(1, 1, beacon("a")), commit(1, 2, 1, 110)]
+    assert error_code([*events, Void(1, 1, "x")]) is ErrorCode.OUT_OF_SEQUENCE
+
+
+def test_disqualify_checks_the_entry_and_the_round() -> None:
+    assert error_code([Disqualify(1, "nobody", "x")]) is ErrorCode.UNKNOWN_ENTRY
+    events: list[Event] = [
+        commit(1, 1, 1, 100),
+        Reveal(1, 1, beacon("a")),
+        commit(2, 1, 1, 110),
+        Disqualify(1, "E-01", "x"),
+    ]
+    assert error_code(events) is ErrorCode.OUT_OF_SEQUENCE
+
+
+def test_error_reports_the_event_index() -> None:
+    with pytest.raises(ReplayError) as caught:
+        run([commit(1, 1, 1, 100), Reveal(1, 1, beacon("a")), commit(1, 3, 1, 110)])
+    assert caught.value.event_index == 2
+
+
+def test_batch_settings_are_checked() -> None:
+    assert error_code([commit(1, 1, 0, 100)]) is ErrorCode.INVALID_EVENT
+    assert error_code([commit(1, 1, 1, 100, alternates=-1)]) is ErrorCode.INVALID_EVENT
+
+
+def test_entry_ids_must_be_unique() -> None:
+    with pytest.raises(ValueError, match="unique"):
+        replay("r", [ENTRIES[0], ENTRIES[0]], [])
+
+
+# --- parsing ------------------------------------------------------------------------------
+
+
+def test_parse_event_defaults_alternates_and_prior_winners() -> None:
+    event = parse_event(
+        {"type": "commit", "round": 1, "batch": 1, "batchSize": 4, "beaconRound": 9}
+    )
+    assert event == Commit(1, 1, 4, 4, EXCLUDE, 9)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"type": "shuffle"},
+        {"type": "commit", "round": 1},
+        {"type": "reveal", "round": 1, "batch": 1, "beaconRandomness": "not hex"},
+        {
+            "type": "commit",
+            "round": 1,
+            "batch": 1,
+            "batchSize": 1,
+            "beaconRound": 1,
+            "priorWinners": "SOMETIMES",
+        },
+    ],
+)
+def test_parse_event_rejects_malformed_events(data: dict[str, Any]) -> None:
+    with pytest.raises(ReplayError) as caught:
+        parse_event(data)
+    assert caught.value.code is ErrorCode.INVALID_EVENT

@@ -1,3 +1,7 @@
+import json
+from pathlib import Path
+from typing import Any
+
 import pytest
 
 from glassbowl_draw.canonical import MAX_SAFE_INTEGER, CanonicalJSONError, canonical_json
@@ -37,6 +41,22 @@ def test_rejects_other_types(value: object) -> None:
 def test_rejects_non_string_keys() -> None:
     with pytest.raises(CanonicalJSONError, match="not a string"):
         canonical_json({1: "x"})  # type: ignore[dict-item]
+
+
+CANONICAL_VECTORS = json.loads(
+    (Path(__file__).resolve().parents[3] / "vectors" / "canonical.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("case", CANONICAL_VECTORS["accept"], ids=lambda c: c["name"])
+def test_accept_vectors(case: dict[str, Any]) -> None:
+    assert canonical_json(case["input"]) == case["canonical"].encode()
+
+
+@pytest.mark.parametrize("case", CANONICAL_VECTORS["reject"], ids=lambda c: c["name"])
+def test_reject_vectors(case: dict[str, Any]) -> None:
+    with pytest.raises(CanonicalJSONError):
+        canonical_json(case["input"])
 
 
 def test_error_names_the_path() -> None:

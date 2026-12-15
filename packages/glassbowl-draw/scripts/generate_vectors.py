@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from glassbowl_draw import ALGORITHM
+from glassbowl_draw.canonical import CanonicalJSONError, canonical_json
 from glassbowl_draw.merkle import entry_leaf, merkle_root
+from glassbowl_draw.raffle import Entry, ReplayError, parse_event, replay
 from glassbowl_draw.sampling import RandomStream, first_positions, uniform
 from glassbowl_draw.seed import derive_seed
 
@@ -133,6 +135,223 @@ def sequence_vectors() -> dict[str, Any]:
     }
 
 
+RAFFLE_ENTRIES: list[dict[str, Any]] = [
+    {"id": f"E-{i:04d}", "private": {"name": name}}
+    for i, name in enumerate(
+        [
+            "Ana Santos",
+            "Ben Okafor",
+            "Chen Wei",
+            "Dana Reyes",
+            "Émile Laurent",
+            "Fatima Zahra",
+            "Gus Novak",
+            "Hana Sato",
+            "Ivo Petrov",
+            "Júlia Costa",
+        ],
+        start=1,
+    )
+]
+
+
+def _beacon(label: str) -> str:
+    return _test_hash(f"beacon {label}").hex()
+
+
+def _commit(round_: int, batch: int, size: int, beacon_round: int, **extra: Any) -> dict[str, Any]:
+    event = {"type": "commit", "round": round_, "batch": batch, "batchSize": size}
+    return {**event, **extra, "beaconRound": beacon_round}
+
+
+def _reveal(round_: int, batch: int, label: str) -> dict[str, Any]:
+    return {"type": "reveal", "round": round_, "batch": batch, "beaconRandomness": _beacon(label)}
+
+
+def _run(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    entries = [Entry(e["id"], e["private"]) for e in RAFFLE_ENTRIES]
+    return [b.to_json() for b in replay("spring-fair-2027", entries, map(parse_event, events))]
+
+
+def _winner(events: list[dict[str, Any]], slot: int) -> str:
+    """The current winner in ``slot`` of the latest batch after ``events``: lets a scenario redraw
+    a real winner without hard-coding the draw's outcome."""
+    winners: list[str] = _run(events)[-1]["winners"]
+    return winners[slot]
+
+
+def _redraw(events: list[dict[str, Any]], slot: int, reason: str) -> dict[str, Any]:
+    last = _run(events)[-1]
+    return {
+        "type": "redraw",
+        "round": last["round"],
+        "batch": last["batch"],
+        "entryId": _winner(events, slot),
+        "reason": reason,
+    }
+
+
+def _scenarios() -> list[tuple[str, list[dict[str, Any]]]]:
+    scenarios: list[tuple[str, list[dict[str, Any]]]] = []
+
+    exclude = [
+        _commit(1, 1, 2, 1000),
+        _reveal(1, 1, "r1b1"),
+        _commit(1, 2, 2, 1010),
+        _reveal(1, 2, "r1b2"),
+        _commit(2, 1, 3, 1020, priorWinners="EXCLUDE"),
+        _reveal(2, 1, "r2b1"),
+    ]
+    scenarios.append(("two rounds, round 2 excludes earlier winners", exclude))
+    include = [*exclude[:4], _commit(2, 1, 3, 1020, priorWinners="INCLUDE"), _reveal(2, 1, "r2b1")]
+    scenarios.append(("two rounds, round 2 includes earlier winners", include))
+
+    redraw = [_commit(1, 1, 3, 2000, alternates=2), _reveal(1, 1, "redraw")]
+    redraw.append(_redraw(redraw, 1, "no-show"))
+    redraw += [_commit(1, 2, 2, 2010), _reveal(1, 2, "redraw b2")]
+    scenarios.append(("a no-show is redrawn and stays out for the round", redraw))
+
+    exhausted = [_commit(1, 1, 2, 3000, alternates=1), _reveal(1, 1, "exhausted")]
+    exhausted.append(_redraw(exhausted, 0, "no-show"))
+    exhausted.append(_redraw(exhausted, 1, "ineligible"))
+    scenarios.append(("alternates run out", exhausted))
+
+    capped = [
+        _commit(1, 1, 4, 3500),
+        _reveal(1, 1, "capped b1"),
+        _commit(1, 2, 3, 3510, alternates=5),
+        _reveal(1, 2, "capped b2"),
+    ]
+    scenarios.append(("alternates are capped by the pool size", capped))
+
+    void = [
+        _commit(1, 1, 2, 4000),
+        {"type": "void", "round": 1, "batch": 1, "reason": "drand unavailable"},
+        _commit(1, 1, 2, 4010),
+        _reveal(1, 1, "void b1"),
+        {"type": "void", "round": 1, "batch": 1, "reason": "wrong prize announced"},
+        _commit(1, 1, 2, 4020),
+        _reveal(1, 1, "void b1 again"),
+    ]
+    scenarios.append(("a batch is voided before and after its reveal, then recommitted", void))
+
+    void_round = [
+        _commit(1, 1, 2, 4500),
+        _reveal(1, 1, "vr b1"),
+        _commit(1, 2, 2, 4510),
+        _reveal(1, 2, "vr b2"),
+        {"type": "void", "round": 1, "batch": 2, "reason": "round voided"},
+        {"type": "void", "round": 1, "batch": 1, "reason": "round voided"},
+        _commit(1, 1, 3, 4520),
+        _reveal(1, 1, "vr b1 again"),
+    ]
+    scenarios.append(("a whole round is voided batch by batch, then redrawn", void_round))
+
+    disqualified = [
+        {"type": "disqualify", "round": 1, "entryId": "E-0003", "reason": "staff"},
+        _commit(1, 1, 3, 5000),
+        _reveal(1, 1, "dq"),
+        {"type": "disqualify", "round": 2, "entryId": "E-0003", "reason": "staff"},
+        _commit(2, 1, 3, 5010, priorWinners="INCLUDE"),
+        _reveal(2, 1, "dq r2"),
+    ]
+    scenarios.append(("disqualified entries leave the pool for their round", disqualified))
+
+    errors: list[tuple[str, list[dict[str, Any]]]] = [
+        ("error: a batch number is skipped", [_commit(1, 2, 2, 100)]),
+        (
+            "error: commit before the previous batch is revealed",
+            [_commit(1, 1, 2, 100), _commit(1, 2, 2, 110)],
+        ),
+        (
+            "error: the beacon round is not later than the previous commit",
+            [_commit(1, 1, 2, 100), _reveal(1, 1, "e"), _commit(1, 2, 2, 100)],
+        ),
+        (
+            "error: priorWinners changes within a round",
+            [
+                _commit(1, 1, 2, 100),
+                _reveal(1, 1, "e"),
+                _commit(2, 1, 2, 110, priorWinners="INCLUDE"),
+                _reveal(2, 1, "e2"),
+                _commit(2, 2, 2, 120, priorWinners="EXCLUDE"),
+            ],
+        ),
+        ("error: the batch is larger than the pool", [_commit(1, 1, 11, 100)]),
+    ]
+    closed = [_commit(1, 1, 2, 100), _reveal(1, 1, "e"), _commit(1, 2, 2, 110)]
+    closed.append({**_redraw(closed[:2], 0, "late no-show"), "round": 1, "batch": 1})
+    errors.append(("error: redraws close when the next batch is committed", closed))
+    won = [_commit(1, 1, 2, 100), _reveal(1, 1, "e")]
+    won.append({"type": "disqualify", "round": 1, "entryId": _winner(won, 0), "reason": "x"})
+    errors.append(("error: a winner can't be disqualified, only redrawn", won))
+    return scenarios + errors
+
+
+def raffle_vectors() -> dict[str, Any]:
+    cases = []
+    for name, events in _scenarios():
+        case: dict[str, Any] = {"name": name, "events": events}
+        try:
+            case["batches"] = _run(events)
+        except ReplayError as error:
+            case["error"] = {"eventIndex": error.event_index, "code": str(error.code)}
+        expects_error = name.startswith("error:") or name == "alternates run out"
+        assert ("error" in case) == expects_error, f"unexpected outcome for {name!r}: {case}"
+        cases.append(case)
+    return {
+        "algorithm": ALGORITHM,
+        "description": (
+            "Replays of whole raffles from their event logs. Every case uses raffleId and entries "
+            "below. Each case lists the events and either every batch (in commit order, voided "
+            "ones included) or the error: the 0-based index of the rejected event and its code."
+        ),
+        "raffleId": "spring-fair-2027",
+        "entries": RAFFLE_ENTRIES,
+        "cases": cases,
+    }
+
+
+def canonical_vectors() -> dict[str, Any]:
+    accept: list[tuple[str, Any]] = [
+        ("keys sorted, no whitespace", {"b": [1, True, False], "a": {"z": "", "y": []}}),
+        ("UTF-16 key order: surrogate pair first", {chr(0xFB01): 1, chr(0x1F600): 2, "a": 3}),
+        ("non-ASCII strings stay UTF-8", {"name": "José Ñúñez 李雷 🎁"}),
+        ("escapes", {"s": 'quote " backslash \\ newline \n tab \t nul \u0000 del \u007f'}),
+        ("U+2028 and U+2029 are not escaped", {"s": chr(0x2028) + chr(0x2029)}),
+        ("integer limits", {"max": 2**53 - 1, "min": -(2**53 - 1), "zero": 0}),
+        ("empty containers", {"o": {}, "a": []}),
+    ]
+    reject: list[tuple[str, Any]] = [
+        ("non-integer number", {"v": 1.5}),
+        ("integer above 2^53 - 1", {"v": 2**53}),
+        ("integer below -(2^53 - 1)", {"v": -(2**53)}),
+        ("null", {"v": None}),
+    ]
+    accepted = [
+        {"name": name, "input": value, "canonical": canonical_json(value).decode()}
+        for name, value in accept
+    ]
+    rejected = []
+    for name, value in reject:
+        try:
+            canonical_json(value)
+        except CanonicalJSONError:
+            rejected.append({"name": name, "input": value})
+        else:  # pragma: no cover - guards the generator itself
+            raise AssertionError(f"{name} was accepted")
+    return {
+        "algorithm": ALGORITHM,
+        "description": (
+            "Canonical JSON (RFC 8785) with the glassbowl value domain: strings, booleans, "
+            "integers within ±(2^53 - 1), arrays and objects. accept lists inputs and their exact "
+            "canonical text (UTF-8); reject lists inputs the encoder must refuse."
+        ),
+        "accept": accepted,
+        "reject": rejected,
+    }
+
+
 def write(name: str, data: dict[str, Any]) -> None:
     path = VECTORS / name
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -142,3 +361,5 @@ def write(name: str, data: dict[str, Any]) -> None:
 if __name__ == "__main__":
     write("merkle.json", merkle_vectors())
     write("sequence.json", sequence_vectors())
+    write("canonical.json", canonical_vectors())
+    write("raffle.json", raffle_vectors())
