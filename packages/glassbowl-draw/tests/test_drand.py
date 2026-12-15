@@ -226,3 +226,29 @@ def test_fetch_rejects_round_zero() -> None:
     clock = FakeClock()
     with pytest.raises(ValueError, match="start at 1"):
         client(FakeTransport(clock, {}), clock).fetch(0)
+
+
+def test_latest_asks_for_the_latest_round_and_verifies_it() -> None:
+    clock = FakeClock()
+    urls: list[str] = []
+
+    def transport(url: str, timeout: float) -> bytes:
+        urls.append(url)
+        return body(ROUND_1000)
+
+    latest = DrandClient(("relay.example",), transport, clock=clock, sleep=clock.sleep).latest()
+    assert latest.round == 1000
+    assert urls == [f"https://relay.example/{CHAIN_HASH}/public/latest"]
+
+
+def test_a_tampered_latest_round_is_rejected() -> None:
+    clock = FakeClock()
+    transport = FakeTransport(clock, {"a": [body(tampered(ROUND_1000))]})
+    with pytest.raises(BeaconSignatureInvalidError):
+        client(transport, clock).latest()
+
+
+def test_latest_gives_up_after_the_deadline() -> None:
+    clock = FakeClock()
+    with pytest.raises(BeaconUnavailableError, match="the latest round unavailable"):
+        client(FakeTransport(clock, {}), clock, give_up_after=5.0).latest()

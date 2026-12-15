@@ -31,7 +31,7 @@ from glassbowl_draw.canonical import (
     CanonicalValue,
     canonical_json,
 )
-from glassbowl_draw.merkle import entry_leaf, merkle_root
+from glassbowl_draw.merkle import entry_leaf, entry_leaf_from_hash, merkle_root
 from glassbowl_draw.sampling import first_positions
 from glassbowl_draw.seed import HASH_SIZE, derive_seed
 
@@ -76,8 +76,20 @@ class ReplayError(ValueError):
 
 @dataclass(frozen=True)
 class Entry:
+    """One row of the frozen list: its public ID and either its private columns or, once those
+    are deleted, the ``private_columns_hash`` they had. Both give the same Merkle leaf."""
+
     id: str
-    private: Mapping[str, str]
+    private: Mapping[str, str] | None = None
+    private_hash: str | None = None
+
+    def leaf(self) -> bytes:
+        if (self.private is None) == (self.private_hash is None):
+            raise ValueError("an entry needs exactly one of private and private_hash")
+        if self.private_hash is not None:
+            return entry_leaf_from_hash(self.id, self.private_hash)
+        assert self.private is not None
+        return entry_leaf(self.id, self.private)
 
 
 @dataclass(frozen=True)
@@ -330,7 +342,7 @@ class _Raffle:
             raise ValueError(f"the raffle ID isn't valid canonical JSON: {error}") from None
         self.raffle_id = raffle_id
         self.entries = list(entries)
-        self.leaves = {entry.id: entry_leaf(entry.id, entry.private) for entry in entries}
+        self.leaves = {entry.id: entry.leaf() for entry in entries}
         self.batches: list[Batch] = []
         self.disqualified: dict[int, set[str]] = {}
 

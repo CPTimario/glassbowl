@@ -22,6 +22,20 @@ class Settings(BaseSettings):
     sign_in_link_lifetime: timedelta = timedelta(minutes=15)
     session_lifetime: timedelta = timedelta(days=30)
 
+    beacon_lead: timedelta = timedelta(seconds=10)
+    """How far ahead a commitment's drand round is: enough to log and publish the commitment
+    before anyone can know the randomness."""
+
+    beacon_unavailable_after: timedelta = timedelta(minutes=2)
+    """How long after its round is due a batch waits for drand before it is voided."""
+
+    resolver_interval: timedelta = timedelta(seconds=1)
+    """How often the resolver retries while a due batch is waiting for its beacon. With nothing
+    pending it doesn't poll at all (see ``draws/resolver.py``)."""
+
+    resolver_enabled: bool = True
+    """Run the in-process task that resolves due batches. Tests turn it off and call it."""
+
     secure_cookies: bool = True
     """Send the session cookie over HTTPS only. Turn off only for local HTTP."""
 

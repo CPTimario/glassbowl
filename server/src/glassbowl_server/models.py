@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -160,3 +161,44 @@ class Entry(Base):
     private_hash: Mapped[str] = mapped_column(String(64))
     source_row: Mapped[int] = mapped_column(Integer)
     """The row (CSV, sheet) or line (TXT, paste) the entry came from, for the ID-to-row export."""
+
+
+class Round(Base):
+    """A round's settings. They can change until the round's first batch is committed."""
+
+    __tablename__ = "rounds"
+    __table_args__ = (
+        CheckConstraint("number >= 1", name="number_positive"),
+        CheckConstraint("winners >= 1", name="winners_positive"),
+        CheckConstraint("batch_size >= 1", name="batch_size_positive"),
+        CheckConstraint("alternates >= 0", name="alternates_not_negative"),
+        CheckConstraint("prior_winners IN ('EXCLUDE', 'INCLUDE')", name="prior_winners_known"),
+    )
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    prize: Mapped[str] = mapped_column(String(200))
+    winners: Mapped[int] = mapped_column(Integer)
+    """How many winners the round draws in total, over as many batches as it takes."""
+    batch_size: Mapped[int] = mapped_column(Integer)
+    alternates: Mapped[int] = mapped_column(Integer)
+    prior_winners: Mapped[str] = mapped_column(String(7))
+    live_view: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = _timestamp()
+
+
+class PendingBatch(Base):
+    """A committed batch waiting for its drand round. The resolver removes the row in the same
+    transaction that logs the reveal (or the void), which is what makes resolving exactly-once."""
+
+    __tablename__ = "pending_batches"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT"), primary_key=True
+    )
+    round: Mapped[int] = mapped_column(Integer)
+    batch: Mapped[int] = mapped_column(Integer)
+    beacon_round: Mapped[int] = mapped_column(Integer)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

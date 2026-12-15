@@ -1,0 +1,158 @@
+"""Round settings, round state and drawing a batch."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Any, Self
+
+from fastapi import APIRouter, Depends, Request, status
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from glassbowl_draw.drand import round_time
+from glassbowl_draw.raffle import Batch, PriorWinners
+from glassbowl_server.api.deps import ClockDep, EventServiceDep, SettingsDep
+from glassbowl_server.db import SessionDep
+from glassbowl_server.draws.resolver import Resolver
+from glassbowl_server.entries.parsing import MAX_ENTRIES
+from glassbowl_server.models import Round
+from glassbowl_server.services.draws import Drand, DrawService, RoundSettings
+
+router = APIRouter(tags=["rounds"])
+
+
+def get_draw_service(
+    request: Request,
+    session: SessionDep,
+    events: EventServiceDep,
+    clock: ClockDep,
+    settings: SettingsDep,
+) -> DrawService:
+    resolver: Resolver = request.app.state.resolver
+    return DrawService(session, events, clock, settings, Drand(resolver.beacons, resolver.notify))
+
+
+DrawServiceDep = Annotated[DrawService, Depends(get_draw_service)]
+Count = Annotated[int, Field(ge=1, le=MAX_ENTRIES)]
+
+
+class RoundIn(BaseModel):
+    prize: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    winners: Count
+    """Winners in the whole round, drawn over as many batches as it takes."""
+    batch_size: Count
+    alternates: Annotated[int, Field(ge=0, le=MAX_ENTRIES)] | None = None
+    """Fallbacks for single-winner redraws in each batch; defaults to the batch size."""
+    prior_winners: PriorWinners = PriorWinners.EXCLUDE
+    live_view: bool = True
+
+    @model_validator(mode="after")
+    def _batch_fits(self) -> Self:
+        if self.batch_size > self.winners:
+            raise ValueError("batch_size can't be more than winners")
+        return self
+
+    def settings(self) -> RoundSettings:
+        alternates = self.batch_size if self.alternates is None else self.alternates
+        return RoundSettings(
+            self.prize,
+            self.winners,
+            self.batch_size,
+            alternates,
+            self.prior_winners,
+            self.live_view,
+        )
+
+
+class RoundOut(BaseModel):
+    number: int
+    prize: str
+    winners: int
+    batch_size: int
+    alternates: int
+    prior_winners: PriorWinners
+    live_view: bool
+
+    @classmethod
+    def of(cls, round_: Round) -> "RoundOut":
+        return cls(
+            number=round_.number,
+            prize=round_.prize,
+            winners=round_.winners,
+            batch_size=round_.batch_size,
+            alternates=round_.alternates,
+            prior_winners=PriorWinners(round_.prior_winners),
+            live_view=round_.live_view,
+        )
+
+
+class WinnerOut(BaseModel):
+    id: str
+    label: str
+
+
+class BatchOut(BaseModel):
+    round: int
+    batch: int
+    status: str
+    batch_size: int
+    beacon_round: int
+    reveal_at: datetime
+    """When drand publishes the beacon round; the batch is revealed shortly after."""
+    commitment: dict[str, Any]
+    commitment_hash: str
+    winners: list[WinnerOut]
+    void_reason: str | None
+
+    @classmethod
+    def of(cls, batch: Batch, labels: dict[str, str]) -> "BatchOut":
+        beacon_round = batch.commitment["beaconRound"]
+        assert isinstance(beacon_round, int)
+        return cls(
+            round=batch.round,
+            batch=batch.batch,
+            status=str(batch.status),
+            batch_size=batch.batch_size,
+            beacon_round=beacon_round,
+            reveal_at=datetime.fromtimestamp(round_time(beacon_round), UTC),
+            commitment=dict(batch.commitment),
+            commitment_hash=batch.commitment_hash.hex(),
+            winners=[WinnerOut(id=i, label=labels.get(i, i)) for i in batch.winners],
+            void_reason=batch.void_reason,
+        )
+
+
+class RoundStateOut(RoundOut):
+    drawn: int
+    batches: list[BatchOut]
+
+
+@router.get("/events/{event_id}/rounds")
+async def list_rounds(event_id: uuid.UUID, draws: DrawServiceDep) -> list[RoundOut]:
+    return [RoundOut.of(r) for r in await draws.rounds(event_id)]
+
+
+@router.post("/events/{event_id}/rounds", status_code=status.HTTP_201_CREATED)
+async def add_round(event_id: uuid.UUID, body: RoundIn, draws: DrawServiceDep) -> RoundOut:
+    return RoundOut.of(await draws.add_round(event_id, body.settings()))
+
+
+@router.put("/events/{event_id}/rounds/{number}")
+async def update_round(
+    event_id: uuid.UUID, number: int, body: RoundIn, draws: DrawServiceDep
+) -> RoundOut:
+    return RoundOut.of(await draws.update_round(event_id, number, body.settings()))
+
+
+@router.get("/events/{event_id}/rounds/{number}")
+async def round_state(event_id: uuid.UUID, number: int, draws: DrawServiceDep) -> RoundStateOut:
+    state = await draws.round_state(event_id, number)
+    return RoundStateOut(
+        **RoundOut.of(state.round).model_dump(),
+        drawn=state.drawn,
+        batches=[BatchOut.of(b, state.labels) for b in state.batches],
+    )
+
+
+@router.post("/events/{event_id}/rounds/{number}/batches", status_code=status.HTTP_201_CREATED)
+async def draw_batch(event_id: uuid.UUID, number: int, draws: DrawServiceDep) -> BatchOut:
+    """Commit the round's next batch. Winners appear once its drand round is published."""
+    return BatchOut.of(await draws.draw_batch(event_id, number), {})

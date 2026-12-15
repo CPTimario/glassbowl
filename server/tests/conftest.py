@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from fakes import FakeClock, Outbox, SignIn
+from fakes import FakeBeacons, FakeClock, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
@@ -112,10 +112,19 @@ def outbox() -> Outbox:
 
 
 @pytest.fixture
-def make_app(database_url: str, clock: FakeClock, outbox: Outbox) -> Callable[[], FastAPI]:
+def beacons() -> FakeBeacons:
+    return FakeBeacons()
+
+
+@pytest.fixture
+def make_app(
+    database_url: str, clock: FakeClock, outbox: Outbox, beacons: FakeBeacons
+) -> Callable[[], FastAPI]:
+    """Apps for the test database. The resolver doesn't run on its own: tests call it."""
+
     def make() -> FastAPI:
-        settings = Settings(database_url=database_url, secure_cookies=False)
-        return create_app(settings, email_sender=outbox, clock=clock)
+        settings = Settings(database_url=database_url, secure_cookies=False, resolver_enabled=False)
+        return create_app(settings, email_sender=outbox, clock=clock, beacon_source=beacons)
 
     return make
 

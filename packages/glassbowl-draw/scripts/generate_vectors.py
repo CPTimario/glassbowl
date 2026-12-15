@@ -18,6 +18,10 @@ from glassbowl_draw.seed import derive_seed
 
 VECTORS = Path(__file__).resolve().parents[3] / "vectors"
 
+RAFFLE_ID = "7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71"
+"""A UUID, as the server uses each event's ID as the raffle ID: its tests can pin an event to it
+and match these vectors byte for byte."""
+
 # RFC 6962 reference leaves, as used by transparency-dev/merkle (testonly/constants.go).
 REFERENCE_LEAVES = [
     "",
@@ -170,7 +174,7 @@ def _reveal(round_: int, batch: int, label: str) -> dict[str, Any]:
 
 def _run(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     entries = [Entry(e["id"], e["private"]) for e in RAFFLE_ENTRIES]
-    return [b.to_json() for b in replay_json("spring-fair-2027", entries, events)]
+    return [b.to_json() for b in replay_json(RAFFLE_ID, entries, events)]
 
 
 def _winner(events: list[dict[str, Any]], slot: int) -> str:
@@ -349,7 +353,7 @@ def raffle_vectors() -> dict[str, Any]:
             "ones included) or the error: the 0-based index of the rejected event and its code. "
             "invalidEvents are malformed events that must be rejected with INVALID_EVENT."
         ),
-        "raffleId": "spring-fair-2027",
+        "raffleId": RAFFLE_ID,
         "entries": RAFFLE_ENTRIES,
         "cases": cases,
         "invalidEvents": _invalid_events(),
