@@ -36,14 +36,13 @@ The Python side is a [uv](https://docs.astral.sh/uv/) workspace: the root `pypro
 
 ## Running the checks
 
-Needs uv; it installs Python 3.12 if you don't have it.
+Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 if you don't have it) and [just](https://just.systems).
 
 ```sh
-uv sync                    # create .venv with the packages and dev tools
-uv run ruff check          # lint
-uv run ruff format --check # formatting
-uv run mypy                # type check (strict)
-uv run pytest              # tests; add -m "not slow" to skip statistical tests
+just sync       # create .venv with the packages and dev tools
+just check      # lint, format check, type check (strict) and tests
+just fix        # apply lint fixes and formatting
+just test-fast  # tests without the slow statistical ones
 ```
 
-CI runs the same steps on every pull request and on pushes to `main`.
+Run `just` to list every recipe. CI runs `just check` on every pull request and on pushes to `main`.
