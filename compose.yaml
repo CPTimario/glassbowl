@@ -1,0 +1,33 @@
+# Local development: `just db-up` starts Postgres only; `docker compose up` also runs the API.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: glassbowl
+      POSTGRES_PASSWORD: glassbowl
+      POSTGRES_DB: glassbowl
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./server/docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glassbowl -d glassbowl"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      GLASSBOWL_DATABASE_URL: postgresql+asyncpg://glassbowl:glassbowl@db:5432/glassbowl
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

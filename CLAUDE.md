@@ -10,7 +10,8 @@ A hosted tool for organisers to run multi-round raffle draws at their events: ge
   - `packages/glassbowl-draw-ts/`: TypeScript port for the browser verifier (not started).
   - `spec/glassbowl-draw-v1.md`: the algorithm spec for third-party verifiers. Keep it in step with the code; it's a contract, not a design note.
   - `vectors/`: shared JSON test vectors, each with a JSON Schema in `vectors/schema/`. Both implementations must pass them byte for byte. Regenerate with `just vectors`.
-  - `server/`: FastAPI app (not started). `web/`: React app (not started).
+  - `server/`: FastAPI app (`glassbowl_server`): routes → services → repositories, SQLAlchemy 2 async (asyncpg), Alembic in `server/migrations/`. Domain errors map to HTTP status codes only in `errors.py`.
+  - `web/`: React app (not started).
 - Design notes live outside the repo. Don't add planning docs here; put decisions that matter to code in the issue or in code comments.
 
 ## Commands
@@ -22,6 +23,8 @@ just sync        # install packages and dev tools into .venv
 just check       # lint, format check, mypy (strict), tests
 just fix         # apply ruff fixes and formatting
 just test -k x   # pytest with arguments; just test-fast skips @pytest.mark.slow
+just db-up       # Postgres in Docker; then just test-server runs the @pytest.mark.db tests
+just serve       # the API on :8000 (just migrate first)
 ```
 
 Python 3.12+, uv workspace (root `pyproject.toml` holds the tool settings), ruff, mypy strict, pytest.
