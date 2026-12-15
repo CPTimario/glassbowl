@@ -4,7 +4,9 @@ version = "0.0.1"
 description = "The glassbowl-draw/v1 algorithm: verifiable raffle draws against the drand beacon."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "rfc8785>=0.1.4",
+]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
