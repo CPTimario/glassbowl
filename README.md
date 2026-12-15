@@ -32,7 +32,7 @@ Early development. Nothing is deployed yet.
 | `packages/glassbowl-draw-ts/` | The TypeScript port for the browser verifier (later). |
 | `spec/` | The `glassbowl-draw/v1` specification, for anyone writing their own verifier. |
 | `vectors/` | Shared test vectors both implementations must pass, with their JSON schemas. |
-| `server/` | FastAPI app and migrations (later). |
+| `server/` | The API: FastAPI, Postgres and Alembic migrations. See [`server/README.md`](server/README.md). |
 | `web/` | React app (later). |
 
 The Python side is a [uv](https://docs.astral.sh/uv/) workspace: the root `pyproject.toml` holds the shared dev tools and their settings.
@@ -47,5 +47,7 @@ just check      # lint, format check, type check (strict) and tests
 just fix        # apply lint fixes and formatting
 just test-fast  # tests without the slow statistical ones
 ```
+
+The server's database tests need Postgres: `just db-up` starts it in Docker and `just test-server` runs them. Without it, `just check` skips them.
 
 Run `just` to list every recipe. CI runs `just check` on every pull request and on pushes to `main`.

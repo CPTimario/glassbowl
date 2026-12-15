@@ -15,6 +15,23 @@ concurrency:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: glassbowl
+          POSTGRES_PASSWORD: glassbowl
+          POSTGRES_DB: glassbowl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U glassbowl -d glassbowl_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      GLASSBOWL_TEST_DATABASE_URL: postgresql+asyncpg://glassbowl:glassbowl@localhost:5432/glassbowl_test
+      GLASSBOWL_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
