@@ -20,6 +20,7 @@ from glassbowl_server.email import EmailSender, LogEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.live.broker import Broker, connect_args
+from glassbowl_server.services.bundle import BundleCaches
 from glassbowl_server.services.live import ResultCache, VersionCache
 
 MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
@@ -59,7 +60,8 @@ def create_app(
     app.state.email_sender = email_sender or _default_email_sender(settings)
     app.state.clock = clock
     app.state.versions = VersionCache(settings.version_cache_ttl.total_seconds())
-    app.state.results = ResultCache()
+    app.state.results = ResultCache[bytes]()
+    app.state.bundles = BundleCaches(latest_ttl=settings.version_cache_ttl.total_seconds())
     install_error_handlers(app)
     app.middleware("http")(require_client_header)
     # Added last, so it runs first: before the CSRF check, routing and any form parsing.
