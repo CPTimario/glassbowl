@@ -75,6 +75,35 @@ class DrawRuleError(ConflictError):
     code = "draw_rule"
 
 
+class RoundClosedError(ConflictError):
+    """The batch can't change any more: a later batch has been committed."""
+
+    code = "round_closed"
+
+
+class BatchNotRevealedError(ConflictError):
+    """Only a revealed batch's winners can be redrawn."""
+
+    code = "batch_not_revealed"
+
+
+class AlreadyVoidedError(ConflictError):
+    code = "already_voided"
+
+
+class BeaconDueError(ConflictError):
+    """The batch's beacon is out, so its result is known: it's revealed (or voided by the
+    resolver) before anyone can void it."""
+
+    code = "beacon_due"
+
+
+class AlternatesExhaustedError(ConflictError):
+    """The batch's committed alternates are used up: voiding it is the only way forward."""
+
+    code = "alternates_exhausted"
+
+
 class BeaconUnavailableError(DomainError):
     """drand couldn't be reached: a batch can't be committed without knowing drand's latest
     round."""

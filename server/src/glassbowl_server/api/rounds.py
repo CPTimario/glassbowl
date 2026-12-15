@@ -14,7 +14,7 @@ from glassbowl_server.db import SessionDep
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.entries.parsing import MAX_ENTRIES
 from glassbowl_server.models import Round
-from glassbowl_server.services.draws import Drand, DrawService, RoundSettings
+from glassbowl_server.services.draws import Drand, DrawService, RoundSettings, RoundState
 
 router = APIRouter(tags=["rounds"])
 
@@ -89,6 +89,13 @@ class WinnerOut(BaseModel):
     label: str
 
 
+class ReplacementOut(BaseModel):
+    entry: WinnerOut
+    """The winner who was replaced."""
+    replaced_by: WinnerOut
+    reason: str
+
+
 class BatchOut(BaseModel):
     round: int
     batch: int
@@ -100,12 +107,18 @@ class BatchOut(BaseModel):
     commitment: dict[str, Any]
     commitment_hash: str
     winners: list[WinnerOut]
+    replacements: list[ReplacementOut]
+    """Single-winner redraws, in order; each took the next alternate in the sequence."""
     void_reason: str | None
 
     @classmethod
     def of(cls, batch: Batch, labels: dict[str, str]) -> "BatchOut":
         beacon_round = batch.commitment["beaconRound"]
         assert isinstance(beacon_round, int)
+
+        def entry(entry_id: str) -> WinnerOut:
+            return WinnerOut(id=entry_id, label=labels.get(entry_id, entry_id))
+
         return cls(
             round=batch.round,
             batch=batch.batch,
@@ -115,7 +128,13 @@ class BatchOut(BaseModel):
             reveal_at=datetime.fromtimestamp(round_time(beacon_round), UTC),
             commitment=dict(batch.commitment),
             commitment_hash=batch.commitment_hash.hex(),
-            winners=[WinnerOut(id=i, label=labels.get(i, i)) for i in batch.winners],
+            winners=[entry(i) for i in batch.winners],
+            replacements=[
+                ReplacementOut(
+                    entry=entry(r.entry_id), replaced_by=entry(r.replaced_by), reason=r.reason
+                )
+                for r in batch.replacements
+            ],
             void_reason=batch.void_reason,
         )
 
@@ -123,6 +142,27 @@ class BatchOut(BaseModel):
 class RoundStateOut(RoundOut):
     drawn: int
     batches: list[BatchOut]
+
+    @classmethod
+    def of_state(cls, state: RoundState) -> "RoundStateOut":
+        return cls(
+            **RoundOut.of(state.round).model_dump(),
+            drawn=state.drawn,
+            batches=[BatchOut.of(b, state.labels) for b in state.batches],
+        )
+
+
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+"""Why a winner was redrawn or a batch voided. It goes into the public audit log."""
+
+
+class RedrawIn(BaseModel):
+    entry_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    reason: Reason
+
+
+class VoidIn(BaseModel):
+    reason: Reason
 
 
 @router.get("/events/{event_id}/rounds")
@@ -144,15 +184,35 @@ async def update_round(
 
 @router.get("/events/{event_id}/rounds/{number}")
 async def round_state(event_id: uuid.UUID, number: int, draws: DrawServiceDep) -> RoundStateOut:
-    state = await draws.round_state(event_id, number)
-    return RoundStateOut(
-        **RoundOut.of(state.round).model_dump(),
-        drawn=state.drawn,
-        batches=[BatchOut.of(b, state.labels) for b in state.batches],
-    )
+    return RoundStateOut.of_state(await draws.round_state(event_id, number))
 
 
 @router.post("/events/{event_id}/rounds/{number}/batches", status_code=status.HTTP_201_CREATED)
 async def draw_batch(event_id: uuid.UUID, number: int, draws: DrawServiceDep) -> BatchOut:
     """Commit the round's next batch. Winners appear once its drand round is published."""
     return BatchOut.of(await draws.draw_batch(event_id, number), {})
+
+
+@router.post("/events/{event_id}/rounds/{number}/batches/{batch}/redraws")
+async def redraw(
+    event_id: uuid.UUID, number: int, batch: int, body: RedrawIn, draws: DrawServiceDep
+) -> RoundStateOut:
+    """Replace one winner (a no-show, say) with the batch's next unused alternate."""
+    state = await draws.redraw(event_id, number, batch, body.entry_id, body.reason)
+    return RoundStateOut.of_state(state)
+
+
+@router.post("/events/{event_id}/rounds/{number}/batches/{batch}/void")
+async def void_batch(
+    event_id: uuid.UUID, number: int, batch: int, body: VoidIn, draws: DrawServiceDep
+) -> RoundStateOut:
+    """Void the latest batch (owner only). It stays in the log; drawing again recommits."""
+    return RoundStateOut.of_state(await draws.void_batch(event_id, number, batch, body.reason))
+
+
+@router.post("/events/{event_id}/rounds/{number}/void")
+async def void_round(
+    event_id: uuid.UUID, number: int, body: VoidIn, draws: DrawServiceDep
+) -> RoundStateOut:
+    """Void every batch of the latest round (owner only)."""
+    return RoundStateOut.of_state(await draws.void_round(event_id, number, body.reason))
