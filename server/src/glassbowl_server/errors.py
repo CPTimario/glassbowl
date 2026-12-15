@@ -20,7 +20,21 @@ class DomainError(Exception):
         self.message = message
 
 
+class UnauthenticatedError(DomainError):
+    """No valid session: the caller has to sign in."""
+
+    code = "unauthenticated"
+
+
+class InvalidSignInLinkError(UnauthenticatedError):
+    """The sign-in link is unknown, used already or expired."""
+
+    code = "invalid_sign_in_link"
+
+
 class NotFoundError(DomainError):
+    """Also what a caller gets for another tenant's resources, so their existence doesn't leak."""
+
     code = "not_found"
 
 
@@ -43,6 +57,7 @@ class BeaconUnavailableError(DomainError):
 
 
 STATUS_CODES: dict[type[DomainError], int] = {
+    UnauthenticatedError: 401,
     NotFoundError: 404,
     ForbiddenError: 403,
     ConflictError: 409,

@@ -1,0 +1,85 @@
+"""Sign-in by emailed link, and sessions."""
+
+import hashlib
+import secrets
+from dataclasses import dataclass
+from urllib.parse import urlencode
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from glassbowl_server.clock import Clock
+from glassbowl_server.config import Settings
+from glassbowl_server.email import EmailMessage, EmailSender
+from glassbowl_server.errors import InvalidSignInLinkError, UnauthenticatedError
+from glassbowl_server.models import Account
+from glassbowl_server.repositories.accounts import (
+    AccountRepository,
+    SessionRepository,
+    SignInTokenRepository,
+)
+
+
+def normalise_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def _hash(token: str) -> bytes:
+    return hashlib.sha256(token.encode()).digest()
+
+
+@dataclass(frozen=True)
+class SignedIn:
+    account: Account
+    session_token: str
+    """The cookie value; the database keeps only its hash."""
+
+
+class AuthService:
+    def __init__(
+        self, session: AsyncSession, settings: Settings, email: EmailSender, clock: Clock
+    ) -> None:
+        self.session = session
+        self.settings = settings
+        self.email = email
+        self.clock = clock
+        self.accounts = AccountRepository(session)
+        self.tokens = SignInTokenRepository(session)
+        self.sessions = SessionRepository(session)
+
+    async def request_link(self, email: str) -> None:
+        """Email a one-time sign-in link. Behaves the same whether or not the account exists."""
+        email = normalise_email(email)
+        token = secrets.token_urlsafe(32)
+        expires_at = self.clock() + self.settings.sign_in_link_lifetime
+        await self.tokens.add(_hash(token), email, expires_at)
+        await self.session.commit()
+        link = f"{self.settings.app_url}/sign-in?{urlencode({'token': token})}"
+        minutes = int(self.settings.sign_in_link_lifetime.total_seconds() // 60)
+        body = f"Sign in to Glassbowl:\n\n{link}\n\nThe link works once, for {minutes} minutes."
+        await self.email.send(
+            EmailMessage(to=email, subject="Your Glassbowl sign-in link", body=body)
+        )
+
+    async def complete(self, token: str) -> SignedIn:
+        """Redeem a sign-in link: the account (created on first sign-in) and a new session."""
+        now = self.clock()
+        email = await self.tokens.use(_hash(token), now)
+        if email is None:
+            raise InvalidSignInLinkError("this sign-in link is invalid, used or expired")
+        account = await self.accounts.get_or_create(email)
+        session_token = secrets.token_urlsafe(32)
+        expires_at = now + self.settings.session_lifetime
+        await self.sessions.add(_hash(session_token), account.id, expires_at)
+        await self.session.commit()
+        return SignedIn(account, session_token)
+
+    async def authenticate(self, session_token: str | None) -> Account:
+        if session_token:
+            account = await self.sessions.account_for(_hash(session_token), self.clock())
+            if account is not None:
+                return account
+        raise UnauthenticatedError("sign in first")
+
+    async def sign_out(self, session_token: str) -> None:
+        await self.sessions.remove(_hash(session_token))
+        await self.session.commit()

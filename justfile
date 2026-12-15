@@ -53,7 +53,7 @@ migrate:
 
 # Run the API with reload on http://localhost:8000 (needs `just db-up`)
 serve:
-    uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
+    GLASSBOWL_SECURE_COOKIES=false GLASSBOWL_LOG_EMAILS=true uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
 
 # Run the server tests against the Docker database
 test-server *args:

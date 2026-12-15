@@ -16,7 +16,14 @@ just db-down      # stop Postgres (the data volume is kept)
 
 `docker compose up` builds the API image (`server/Dockerfile`) and runs it with the database; the container migrates, then serves.
 
-Settings come from the environment with the prefix `GLASSBOWL_` (or a `.env` file): `GLASSBOWL_DATABASE_URL` is the async SQLAlchemy URL.
+Settings come from the environment with the prefix `GLASSBOWL_` (or a `.env` file); see `config.py`. The main ones: `GLASSBOWL_DATABASE_URL` (async SQLAlchemy URL), `GLASSBOWL_APP_URL` (the web app, for links in emails) and `GLASSBOWL_SECURE_COOKIES` (set `false` only for local HTTP, e.g. `just serve`).
+
+## Accounts and tenancy
+
+- **Sign-in** is by emailed link: `POST /auth/sign-in` sends a one-time link (15 minutes), `POST /auth/sign-in/complete` redeems it and sets the `glassbowl_session` cookie (HttpOnly, SameSite=Lax, 30 days). The database keeps only SHA-256 hashes of link and session tokens. No email provider is wired up yet, so the app refuses to start unless `GLASSBOWL_LOG_EMAILS=true` (set by `just serve` and Compose), which writes messages, sign-in links included, to the log.
+- **CSRF:** every unsafe request (POST, PATCH, PUT, DELETE) must send the `X-Glassbowl-Client` header (any value), see `csrf.py`. When CORS is added for the web app, list its exact origins with credentials allowed, never a wildcard.
+- **Tenancy:** `EventRepository` is built for one account and every query joins on that account's memberships, so another tenant's event reads as not found (404) and writes change nothing.
+- **Roles:** each event has one owner and any number of operators. `services/permissions.py` says which role may do what; services call it (`EventService.authorize`) before acting, so routes never decide.
 
 ## Errors
 

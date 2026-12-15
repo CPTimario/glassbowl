@@ -23,6 +23,8 @@ services:
       dockerfile: server/Dockerfile
     environment:
       GLASSBOWL_DATABASE_URL: postgresql+asyncpg://glassbowl:glassbowl@db:5432/glassbowl
+      GLASSBOWL_SECURE_COOKIES: "false"  # local HTTP only
+      GLASSBOWL_LOG_EMAILS: "true"  # no email provider yet: sign-in links appear in the log
     ports:
       - "8000:8000"
     depends_on:
