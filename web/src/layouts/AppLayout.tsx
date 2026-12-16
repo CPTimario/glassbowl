@@ -6,7 +6,7 @@ import { Lockup } from '../components/Logo'
 import { Button } from '../components/ui/Button'
 import { initials } from '../initials'
 
-import { CrumbContext } from './crumb'
+import { CrumbContext, TopbarActionsContext } from './crumb'
 import './AppLayout.css'
 
 /** Signed-in pages: the top bar (lockup, the open event's name, account menu) over the page. */
@@ -14,6 +14,7 @@ export function AppLayout() {
   const { account, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [crumb, setCrumb] = useState<string | null>(null)
+  const [actions, setActions] = useState<HTMLElement | null>(null)
   const [signOutFailed, setSignOutFailed] = useState(false)
   const email = account?.email ?? ''
   const accountRef = useRef<HTMLDivElement>(null)
@@ -48,42 +49,47 @@ export function AppLayout() {
             </>
           )}
         </div>
-        <div className="topbar__account" ref={accountRef}>
-          <button
-            type="button"
-            className="avatar"
-            aria-label={`Account: ${email}`}
-            aria-expanded={menuOpen}
-            aria-controls="account-menu"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {initials(email)}
-          </button>
-          {menuOpen && (
-            <div id="account-menu" className="account-menu">
-              <p className="small muted">Signed in as</p>
-              <p className="account-menu__email">{email}</p>
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  setSignOutFailed(false)
-                  signOut().catch(() => setSignOutFailed(true))
-                }}
-              >
-                Sign out
-              </Button>
-              {signOutFailed && (
-                <p role="alert" className="alert">
-                  Signing out didn’t work. Try again in a moment.
-                </p>
-              )}
-            </div>
-          )}
+        <div className="topbar__end">
+          <div className="topbar__actions" ref={setActions} />
+          <div className="topbar__account" ref={accountRef}>
+            <button
+              type="button"
+              className="avatar"
+              aria-label={`Account: ${email}`}
+              aria-expanded={menuOpen}
+              aria-controls="account-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {initials(email)}
+            </button>
+            {menuOpen && (
+              <div id="account-menu" className="account-menu">
+                <p className="small muted">Signed in as</p>
+                <p className="account-menu__email">{email}</p>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => {
+                    setSignOutFailed(false)
+                    signOut().catch(() => setSignOutFailed(true))
+                  }}
+                >
+                  Sign out
+                </Button>
+                {signOutFailed && (
+                  <p role="alert" className="alert">
+                    Signing out didn’t work. Try again in a moment.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
       <CrumbContext value={setCrumb}>
-        <Outlet />
+        <TopbarActionsContext value={actions}>
+          <Outlet />
+        </TopbarActionsContext>
       </CrumbContext>
     </>
   )

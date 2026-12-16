@@ -1,0 +1,151 @@
+import type { Batch } from '../api'
+import { LockIcon, ProjectorIcon, WinnerIcon } from '../components/icons'
+import { Badge } from '../components/ui/Badge'
+import type { PresenterStatus } from '../presenter/channel'
+
+import { formatRound } from './progress'
+import { clock } from './time'
+
+const timeOfDay = (at: number) =>
+  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(at)
+
+/** Screen 4.2's countdown: the batch is locked in, its random number not out yet. */
+export function CountdownCard({ batch, lockedAt, now }: { batch: Batch; lockedAt?: number; now: number }) {
+  const left = (Date.parse(batch.reveal_at) - now) / 1000
+  const locked = lockedAt ? `Locked in at ${timeOfDay(lockedAt)}. ` : ''
+  return (
+    <div className="batch-countdown">
+      <div className="batch-countdown__text">
+        <p className="batch-countdown__label">
+          <LockIcon />
+          Locked in · batch {batch.batch}
+        </p>
+        <p>
+          {left > 0
+            ? `${locked}The random number arrives in about ${Math.ceil(left)} ${Math.ceil(left) === 1 ? 'second' : 'seconds'}, and everyone sees the result at the same time.`
+            : `${locked}The random number is due now; the result appears as soon as it arrives.`}
+        </p>
+      </div>
+      <p className="batch-countdown__time" aria-hidden="true">
+        {clock(left)}
+      </p>
+    </div>
+  )
+}
+
+/** Screen 4.3's result: the batch's winners in the locked-in order. */
+export function ResultCard({ batch, presenter }: { batch: Batch; presenter: PresenterStatus | null }) {
+  return (
+    <section className="batch-result" aria-labelledby={`batch-${batch.round}-${batch.batch}`}>
+      <div className="batch-result__head">
+        <h2 id={`batch-${batch.round}-${batch.batch}`} className="batch-result__title">
+          Batch {batch.batch} · drawn
+        </h2>
+        <Badge kind="verified">Checked</Badge>
+        <code className="batch-result__beacon">random number {formatRound(batch.beacon_round)}</code>
+      </div>
+      <ol className="batch-result__winners">
+        {batch.winners.map((winner) => (
+          <li key={winner.id}>
+            <WinnerIcon />
+            <span className="batch-result__id">{winner.id}</span>
+            {winner.label && winner.label !== winner.id && <span>{winner.label}</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="batch-result__presenter">
+        <ProjectorIcon />
+        {presenterNote(batch, presenter)}
+      </p>
+    </section>
+  )
+}
+
+function presenterNote(batch: Batch, presenter: PresenterStatus | null): string {
+  if (!presenter) return 'The presenter window isn’t open.'
+  if (!presenter.online) return 'The presenter window has lost its connection.'
+  const showing = presenter.showing
+  if (!showing || showing.round !== batch.round || showing.batch !== batch.batch) {
+    return 'The presenter window is open; this batch isn’t on screen yet.'
+  }
+  if (showing.shown >= showing.total) {
+    return `On the projector: ${showing.total === 1 ? 'the winner' : `all ${showing.total} winners`} shown.`
+  }
+  return `On the projector: ${showing.shown} of ${showing.total} winners shown.`
+}
+
+/** Every batch of the round, with what became of it. */
+export function BatchTable({ batches, now }: { batches: Batch[]; now: number }) {
+  return (
+    <section className="batches" aria-labelledby="batches-heading">
+      <h2 id="batches-heading" className="label muted">
+        Batches
+      </h2>
+      <div className="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Batch</th>
+              <th scope="col">Winners</th>
+              <th scope="col">Status</th>
+              <th scope="col">Random number</th>
+            </tr>
+          </thead>
+          <tbody>
+            {batches.map((batch) => (
+              <tr key={batch.batch} className={batch.status === 'VOIDED' ? 'batches__void' : undefined}>
+                <td>Batch {batch.batch}</td>
+                <td className="table__text">{winnersText(batch)}</td>
+                <td>
+                  <BatchBadge batch={batch} />
+                </td>
+                <td>
+                  {batch.status === 'COMMITTED' ? (
+                    `arrives in ${clock((Date.parse(batch.reveal_at) - now) / 1000)}`
+                  ) : batch.status === 'REVEALED' ? (
+                    <code className="batches__beacon">{formatRound(batch.beacon_round)}</code>
+                  ) : (
+                    '–'
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/** "E-0015 · E-0128 · E-0402 (for E-0266)" */
+function winnersText(batch: Batch): string {
+  if (batch.status === 'COMMITTED' || batch.winners.length === 0) return '–'
+  const replaced = new Map(batch.replacements.map((r) => [r.replaced_by.id, r.entry.id]))
+  return batch.winners
+    .map((winner) => (replaced.has(winner.id) ? `${winner.id} (for ${replaced.get(winner.id)})` : winner.id))
+    .join(' · ')
+}
+
+function BatchBadge({ batch }: { batch: Batch }) {
+  if (batch.status === 'VOIDED') return <Badge kind="void" size="small" />
+  if (batch.status === 'COMMITTED') {
+    return (
+      <Badge kind="pending" size="small">
+        Locked in
+      </Badge>
+    )
+  }
+  const redraws = batch.replacements.length
+  if (redraws > 0) {
+    return (
+      <Badge kind="redraw" size="small">
+        {redraws === 1 ? '1 redraw' : `${redraws} redraws`}
+      </Badge>
+    )
+  }
+  return (
+    <Badge kind="verified" size="small">
+      Checked
+    </Badge>
+  )
+}

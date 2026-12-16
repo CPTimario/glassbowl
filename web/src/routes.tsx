@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router'
 
+import { ConsolePage } from './console/ConsolePage'
 import { EventPage } from './events/EventPage'
 
 import { AppLayout } from './layouts/AppLayout'
@@ -36,6 +37,7 @@ export const routes: RouteObject[] = [
               { path: '/', element: <Events /> },
               { path: '/events/new', element: <NewEvent /> },
               { path: '/events/:eventId', element: <EventPage /> },
+              { path: '/events/:eventId/console', element: <ConsolePage /> },
               {
                 path: '/events/:eventId/setup',
                 element: <SetupLayout />,

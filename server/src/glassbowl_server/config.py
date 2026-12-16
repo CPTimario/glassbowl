@@ -56,12 +56,27 @@ class Settings(BaseSettings):
     resolver_enabled: bool = True
     """Run the in-process task that resolves due batches. Tests turn it off and call it."""
 
+    fixture_beacons: bool = False
+    """Draw against stand-in beacons this server makes up on drand's schedule, instead of drand
+    (``draws/beacons.py``). Local development only: anyone can predict those beacons."""
+
     secure_cookies: bool = True
     """Send the session cookie over HTTPS only. Turn off only for local HTTP."""
 
     log_emails: bool = False
     """Write outgoing email, sign-in links included, to the log instead of sending it. Local
     development only: anyone who can read the log could sign in as anyone."""
+
+    @model_validator(mode="after")
+    def _fixture_beacons_local_only(self) -> Self:
+        # Draws against predictable beacons go into an append-only log for good: refuse them
+        # wherever the app looks deployed (HTTPS cookies or an HTTPS app).
+        if self.fixture_beacons and (self.secure_cookies or self.app_url.startswith("https://")):
+            raise ValueError(
+                "fixture_beacons is for local development only: turn off secure_cookies and"
+                " serve the app over plain HTTP to use it"
+            )
+        return self
 
     @model_validator(mode="after")
     def _min_lead_fits(self) -> Self:

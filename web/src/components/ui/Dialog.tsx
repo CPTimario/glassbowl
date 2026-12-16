@@ -1,0 +1,66 @@
+import { type ReactNode, useEffect, useId, useRef } from 'react'
+
+import { CloseIcon } from '../icons'
+
+/** A modal dialog (the native ``<dialog>``, so focus stays inside and Escape closes it). Render
+ * it to open it; ``onClose`` runs on Escape, the close button or a click on the backdrop. */
+export function Dialog({
+  title,
+  icon,
+  tone,
+  onClose,
+  children,
+}: {
+  title: string
+  icon?: ReactNode
+  tone?: 'danger'
+  onClose: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    // Removing an open dialog doesn't hand focus back the way close() does, so do it here.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '') // jsdom
+    return () => {
+      if (typeof dialog.close === 'function') dialog.close()
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      className={tone ? `dialog dialog--${tone}` : 'dialog'}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      onClick={(event) => {
+        // Only a click outside the box: one in its padding also targets the <dialog>.
+        const box = ref.current?.getBoundingClientRect()
+        const outside =
+          box !== undefined &&
+          (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+        if (event.target === ref.current && outside) onClose()
+      }}
+    >
+      <div className="dialog__head">
+        {icon}
+        <h2 id={titleId} className="dialog__title">
+          {title}
+        </h2>
+        <button type="button" className="dialog__close" aria-label="Close" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  )
+}

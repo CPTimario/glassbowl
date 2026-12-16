@@ -1,0 +1,168 @@
+import { useState } from 'react'
+
+import { addRound, type RevealMode, type Round, type RoundFields, updateRound } from '../api'
+import { Button } from '../components/ui/Button'
+import { Toggle } from '../components/ui/controls'
+import { SegmentedControl } from '../components/ui/SegmentedControl'
+import { TextField } from '../components/ui/TextField'
+
+import { fieldError, messageOf } from './messages'
+import { REVEAL_OPTIONS } from './reveal'
+import './setup.css'
+
+
+/** Numbers stay text while typed, so a cleared box doesn't become 0. */
+type Draft = Omit<RoundFields, 'winners' | 'batch_size' | 'alternates'> & {
+  winners: string
+  batch_size: string
+  alternates: string
+}
+
+const draftOf = (round?: Round): Draft => ({
+  prize: round?.prize ?? '',
+  winners: String(round?.winners ?? 10),
+  batch_size: String(round?.batch_size ?? 5),
+  alternates: round ? String(round.alternates) : '',
+  prior_winners: round?.prior_winners ?? 'EXCLUDE',
+  live_view: round?.live_view ?? true,
+  reveal_mode: round?.reveal_mode ?? 'batch',
+})
+
+/** One round's settings, as a card: adds a round, or changes ``initial``. */
+export function RoundEditor({
+  eventId,
+  number,
+  initial,
+  canCancel = true,
+  onSaved,
+  onCancel,
+}: {
+  eventId: string
+  number: number
+  initial?: Round
+  canCancel?: boolean
+  onSaved: (round: Round) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState(() => draftOf(initial))
+  const [failure, setFailure] = useState<unknown>(null)
+  const [prizeMissing, setPrizeMissing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((was) => ({ ...was, [key]: value }))
+
+  const save = async () => {
+    if (!draft.prize.trim()) {
+      setPrizeMissing(true)
+      return
+    }
+    const fields: RoundFields = {
+      ...draft,
+      prize: draft.prize.trim(),
+      winners: Number(draft.winners),
+      batch_size: Number(draft.batch_size),
+      alternates: draft.alternates.trim() === '' ? null : Number(draft.alternates),
+    }
+    setBusy(true)
+    setFailure(null)
+    try {
+      onSaved(initial ? await updateRound(eventId, number, fields) : await addRound(eventId, fields))
+    } catch (error) {
+      setFailure(error)
+      setBusy(false)
+    }
+  }
+
+  const errors = {
+    prize: prizeMissing && !draft.prize.trim() ? 'Name the prize.' : fieldError(failure, 'prize'),
+    winners: fieldError(failure, 'winners'),
+    batch_size: fieldError(failure, 'batch_size'),
+    alternates: fieldError(failure, 'alternates'),
+  }
+  const general = failure && !Object.values(errors).some(Boolean) ? messageOf(failure) : null
+  const number_ = (key: 'winners' | 'batch_size' | 'alternates') => ({
+    type: 'number',
+    inputMode: 'numeric' as const,
+    min: key === 'alternates' ? 0 : 1,
+    value: draft[key],
+    error: errors[key],
+    onChange: (change: { target: { value: string } }) => set(key, change.target.value),
+  })
+
+  return (
+    <fieldset
+      className="round-editor"
+      disabled={busy}
+      onKeyDown={(key) => {
+        // Enter in a field saves this round, not the whole step (the form around it).
+        if (key.key === 'Enter' && key.target instanceof HTMLInputElement) {
+          key.preventDefault()
+          void save()
+        }
+      }}
+    >
+      <legend className="round-editor__title">Round {number}</legend>
+      <div className="round-editor__numbers">
+        <TextField
+          label="Prize"
+          value={draft.prize}
+          maxLength={200}
+          placeholder="e.g. Raffle prizes"
+          error={errors.prize}
+          onChange={(change) => set('prize', change.target.value)}
+        />
+        <TextField label="Winners" {...number_('winners')} />
+        <TextField label="Per batch" {...number_('batch_size')} />
+        <TextField
+          label="Alternates"
+          placeholder={draft.batch_size}
+          helper="Next in line if a winner isn’t there."
+          {...number_('alternates')}
+        />
+      </div>
+      <div className="round-editor__choices">
+        <div className="choice">
+          <span className="choice__label">Earlier winners</span>
+          <Toggle
+            checked={draft.prior_winners === 'EXCLUDE'}
+            onChange={(change) => set('prior_winners', change.target.checked ? 'EXCLUDE' : 'INCLUDE')}
+          >
+            Leave out winners of earlier rounds
+          </Toggle>
+          <p className="field__helper">On by default. Turn off if one person may win twice.</p>
+        </div>
+        <div className="choice">
+          <span className="choice__label">Reveal on the projector</span>
+          <SegmentedControl<RevealMode>
+            label="Reveal on the projector"
+            options={REVEAL_OPTIONS}
+            value={draft.reveal_mode}
+            onChange={(mode) => set('reveal_mode', mode)}
+          />
+          <p className="field__helper">The default for this round. You can still change it per batch on the night.</p>
+        </div>
+        <div className="choice">
+          <span className="choice__label">Live view</span>
+          <Toggle checked={draft.live_view} onChange={(change) => set('live_view', change.target.checked)}>
+            Publish each batch as it’s drawn
+          </Toggle>
+          <p className="field__helper">Turn off to hold this round’s results until all its winners are drawn.</p>
+        </div>
+      </div>
+      {general && (
+        <p role="alert" className="alert">
+          {general}
+        </p>
+      )}
+      <div className="round-editor__actions">
+        <Button size="small" aria-busy={busy || undefined} onClick={() => void save()}>
+          Save round
+        </Button>
+        {canCancel && (
+          <Button variant="ghost" size="small" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </fieldset>
+  )
+}

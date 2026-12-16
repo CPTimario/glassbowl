@@ -66,6 +66,10 @@ migrate:
 serve:
     uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
 
+# The API as `just serve` does, drawing against made-up beacons instead of drand (local only)
+serve-fixture:
+    GLASSBOWL_FIXTURE_BEACONS=true uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
+
 # Run the server tests against the Docker database
 test-server *args:
     GLASSBOWL_REQUIRE_DB=1 uv run pytest server/tests {{ args }}

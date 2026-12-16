@@ -27,6 +27,22 @@
   white-space: nowrap;
 }
 
+.topbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.topbar__actions:empty {
+  display: none;
+}
+
 .topbar__account {
   position: relative;
 }

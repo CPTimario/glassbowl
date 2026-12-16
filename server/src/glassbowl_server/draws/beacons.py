@@ -1,6 +1,7 @@
 """Where the server gets drand beacons from: the live relays, or a fake in tests."""
 
 import asyncio
+import hashlib
 import logging
 from collections.abc import Callable, Sequence
 from typing import Protocol
@@ -11,7 +12,9 @@ from glassbowl_draw.drand import (
     BeaconSignatureInvalidError,
     BeaconUnavailableError,
     DrandClient,
+    round_at,
 )
+from glassbowl_server.clock import Clock
 
 logger = logging.getLogger(__name__)
 
@@ -60,3 +63,29 @@ class DrandBeaconSource:
         if forged:
             raise BeaconSignatureInvalidError(f"{what}: only forged beacons, from {forged}")
         raise BeaconUnavailableError(f"{what}: no relay served it")
+
+
+class FixtureBeaconSource:
+    """Stand-in beacons for running the app locally without drand (``GLASSBOWL_FIXTURE_BEACONS``).
+
+    Rounds come out on quicknet's schedule by this server's clock, so draws count down and reveal
+    as they would live. Each round's randomness is ``sha256("glassbowl fixture beacon" || round)``
+    and the signature is zeros: anyone can work out these beacons in advance, and they don't
+    verify against drand. Local development and demos only, never a real event."""
+
+    SIGNATURE = bytes(48)
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    @staticmethod
+    def randomness(round_: int) -> bytes:
+        return hashlib.sha256(b"glassbowl fixture beacon" + round_.to_bytes(8, "big")).digest()
+
+    async def fetch(self, round_: int) -> Beacon:
+        if round_ > await self.latest_round():
+            raise BeaconUnavailableError(f"fixture round {round_} isn't out yet")
+        return Beacon(round_, self.randomness(round_), self.SIGNATURE)
+
+    async def latest_round(self) -> int:
+        return round_at(self.clock().timestamp())

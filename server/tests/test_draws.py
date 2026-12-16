@@ -643,3 +643,28 @@ def test_a_voided_batch_cannot_be_redrawn(
         json={"entry_id": batch["winners"][0]["id"], "reason": "x"},
     )
     assert response.status_code == 409 and response.json()["error"]["code"] == "batch_not_revealed"
+
+
+def test_the_pre_draw_check_says_whether_drand_can_be_reached(
+    sign_in: SignIn, beacons: FakeBeacons
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    beacons.latest = round_at(time.time())
+    check = ada.get(f"/events/{event_id}/draw-check")
+    assert check.status_code == 200
+    body = check.json()
+    assert body["beacon_reachable"] is True and body["latest_round"] == beacons.latest
+    assert body["latest_at"] is not None
+
+    beacons.latest = None
+    assert ada.get(f"/events/{event_id}/draw-check").json() == {
+        "beacon_reachable": False,
+        "latest_round": None,
+        "latest_at": None,
+    }
+    stranger = sign_in("bob@example.com")
+    assert stranger.get(f"/events/{event_id}/draw-check").status_code == 404
+    ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    operator = sign_in("cy@example.com")
+    assert operator.get(f"/events/{event_id}/draw-check").status_code == 200  # operators draw
