@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_draw.raffle import Batch
 from glassbowl_server.audit.chain import AuditRecord
-from glassbowl_server.draws.log import replay_draws, replay_entries
+from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
 from glassbowl_server.live.broker import Broker
 from glassbowl_server.live.publication import (
@@ -179,11 +179,16 @@ def _status(commitment: Commitment, records: Mapping[int, AuditRecord], upto: in
 
 class LiveService:
     def __init__(
-        self, session: AsyncSession, versions: VersionCache, results: ResultCache[bytes]
+        self,
+        session: AsyncSession,
+        versions: VersionCache,
+        results: ResultCache[bytes],
+        replays: Replays,
     ) -> None:
         self.session = session
         self.versions = versions
         self.results = results
+        self.replays = replays
 
     async def version(self, event_id: uuid.UUID) -> int:
         cached = self.versions.get(event_id)
@@ -246,9 +251,8 @@ class LiveService:
             for s, r in log.records.items()
             if s <= seq and r.type.startswith(DRAW_PREFIX)
         ]
-        entries = replay_entries(await EntryRepository(self.session, event_id).for_replay())
-        # Up to 20,000 entries and a Merkle tree per commitment: not on the event loop.
-        batches = await asyncio.to_thread(replay_draws, event_id, entries, events)
+        entries = EntryRepository(self.session, event_id)
+        batches = await self.replays.batches(event_id, events, entries.for_replay)
         beacon = beacon_json(commitment, log.records, seq)
         body = stable_json(
             {"event": str(event_id), "seq": seq, **batch_json(batches[commitment.index], beacon)}

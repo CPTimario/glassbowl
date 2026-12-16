@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_draw.drand import DrandError, round_at, round_time
+from glassbowl_draw.drand import PERIOD_SECONDS, DrandError, round_at, round_time
 from glassbowl_draw.raffle import (
     Batch,
     BatchStatus,
@@ -24,12 +24,14 @@ from glassbowl_draw.raffle import (
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
-from glassbowl_server.draws.log import draw_events, event_json, replay_draws, replay_entries
+from glassbowl_server.draws.log import draw_events, event_json
+from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import (
     AlreadyVoidedError,
     AlternatesExhaustedError,
     BatchNotRevealedError,
     BeaconDueError,
+    BeaconLeadTooShortError,
     BeaconRoundAlreadyPastError,
     BeaconUnavailableError,
     ConflictError,
@@ -40,7 +42,7 @@ from glassbowl_server.errors import (
 )
 from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
-from glassbowl_server.repositories.entries import EntryRepository, ReplayRow
+from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 
@@ -82,7 +84,6 @@ class _Draws:
     """An event's draws as they stand, read under its lock."""
 
     round: Round
-    entries: list[ReplayRow]
     logged: list[dict[str, Any]]
     batches: list[Batch]
 
@@ -106,12 +107,8 @@ def _drawn(batches: list[Batch], number: int) -> int:
     return sum(len(b.winners) for b in batches if b.round == number and b.counts)
 
 
-def _state(draws: _Draws) -> RoundState:
-    number = draws.round.number
-    mine = [b for b in draws.batches if b.round == number]
-    shown = {i for b in mine for i in [*b.sequence, *b.winners]}
-    labels = {r.public_id: r.label or r.public_id for r in draws.entries if r.public_id in shown}
-    return RoundState(draws.round, mine, _drawn(draws.batches, number), labels)
+def _shown(batches: list[Batch]) -> set[str]:
+    return {i for b in batches for i in [*b.sequence, *b.winners]}
 
 
 @dataclass(frozen=True)
@@ -124,19 +121,21 @@ class Drand:
 
 
 class DrawService:
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - its collaborators, all injected
         self,
         session: AsyncSession,
         events: EventService,
         clock: Clock,
         settings: Settings,
         drand: Drand,
+        replays: Replays,
     ) -> None:
         self.session = session
         self.events = events
         self.clock = clock
         self.settings = settings
         self.drand = drand
+        self.replays = replays
         self.pending = PendingBatchRepository(session)
 
     # --- rounds ---------------------------------------------------------------------------
@@ -198,14 +197,33 @@ class DrawService:
 
     async def round_state(self, event_id: uuid.UUID, number: int) -> RoundState:
         await self.events.authorize(event_id, Action.VIEW)
-        return _state(await self._draws(event_id, number))
+        return await self._state(event_id, await self._draws(event_id, number))
+
+    async def _state(self, event_id: uuid.UUID, draws: _Draws) -> RoundState:
+        number = draws.round.number
+        mine = [b for b in draws.batches if b.round == number]
+        labels = await EntryRepository(self.session, event_id).labels(_shown(mine))
+        return RoundState(draws.round, mine, _drawn(draws.batches, number), labels)
 
     async def _draws(self, event_id: uuid.UUID, number: int) -> _Draws:
         round_ = await self._round(event_id, number)
-        entry_rows = await EntryRepository(self.session, event_id).for_replay()
         logged = await draw_events(self.events.audit(event_id))
-        batches = replay_draws(event_id, replay_entries(entry_rows), logged)
-        return _Draws(round_, entry_rows, logged, batches)
+        return _Draws(round_, logged, await self._replay(event_id, logged))
+
+    async def _replay(
+        self,
+        event_id: uuid.UUID,
+        events: list[dict[str, Any]],
+        *,
+        logged: bool = True,
+        prepare: bool = False,
+    ) -> list[Batch]:
+        """Batches after ``events``; ``logged=False`` for a step being checked before logging,
+        ``prepare=True`` before checking one (see ``Replays.batches``)."""
+        entries = EntryRepository(self.session, event_id)
+        return await self.replays.batches(
+            event_id, events, entries.for_replay, keep=logged, prepare=prepare
+        )
 
     # --- redraws and voids -----------------------------------------------------------------
 
@@ -282,7 +300,7 @@ class DrawService:
         pending batch that's voided leaves ``pending_batches``, so the resolver skips it."""
         new = [event_json(e) for e in events]
         try:
-            batches = replay_draws(event_id, replay_entries(draws.entries), [*draws.logged, *new])
+            batches = await self._replay(event_id, [*draws.logged, *new], logged=False)
         except ReplayError as error:
             if error.code is ErrorCode.ALTERNATES_EXHAUSTED:
                 raise AlternatesExhaustedError(
@@ -294,16 +312,18 @@ class DrawService:
         for payload in new:
             await self._log(kind, event_id, {"event": payload})
         await self.session.commit()
-        return _state(_Draws(draws.round, draws.entries, [*draws.logged, *new], batches))
+        return await self._state(event_id, _Draws(draws.round, [*draws.logged, *new], batches))
 
     async def draw_batch(self, event_id: uuid.UUID, number: int) -> Batch:
         """Commit the round's next batch to a drand round ``beacon_lead`` ahead. The resolver
         reveals it once that round is published.
 
-        The round is picked from this server's clock but checked against the newest round drand
-        has published, so a slow clock can't commit to a beacon anyone may already know."""
+        The round is picked from this server's clock as late as possible, after the replay, and
+        checked against the newest round drand has published, so neither a slow clock nor a slow
+        replay can commit to a beacon anyone may already know."""
         await self.events.authorize(event_id, Action.DRAW)
         latest = await self._latest_beacon_round()  # before the lock: it's a network call
+        latest_at = self.clock()
         entries = EntryRepository(self.session, event_id)
         event = await entries.lock_event()  # draws for one event happen one at a time
         if event.frozen_at is None:
@@ -312,27 +332,17 @@ class DrawService:
         if await self.pending.for_event(event_id) is not None:
             raise ConflictError("the previous batch is still waiting for its beacon")
 
-        entry_rows = await entries.for_replay()
         logged = await draw_events(self.events.audit(event_id))
-        batches = replay_draws(event_id, replay_entries(entry_rows), logged)
+        # Prepared even for the first batch, so the step checked between picking the beacon round
+        # and logging it never replays from scratch.
+        batches = await self._replay(event_id, logged, prepare=True)
         await self._require_earlier_rounds_finished(event_id, number, batches)
         remaining = round_.winners - _drawn(batches, number)
         if remaining <= 0:
             raise ConflictError(f"round {number} has all its {round_.winners} winners")
         in_round = sum(1 for b in batches if b.round == number and b.counts)
 
-        now = self.clock()
-        beacon_round = round_at((now + self.settings.beacon_lead).timestamp())
-        if batches:
-            previous = batches[-1].commitment["beaconRound"]
-            assert isinstance(previous, int)
-            beacon_round = max(beacon_round, previous + 1)
-        if beacon_round <= latest:
-            raise BeaconRoundAlreadyPastError(
-                f"drand has already published round {latest}, so round {beacon_round} can't be"
-                " committed to; check the server's clock"
-            )
-
+        beacon_round = self._beacon_round(batches, latest)
         commit = Commit(
             round=number,
             batch=in_round + 1,
@@ -342,12 +352,11 @@ class DrawService:
             beacon_round=beacon_round,
         )
         try:
-            batch = replay_draws(
-                event_id, replay_entries(entry_rows), [*logged, event_json(commit)]
-            )[-1]
+            batch = (await self._replay(event_id, [*logged, event_json(commit)], logged=False))[-1]
         except ReplayError as error:
             raise DrawRuleError(str(error), {"rule": str(error.code)}) from None
         assert batch.status is BatchStatus.COMMITTED
+        self._require_lead(beacon_round, latest, latest_at)
 
         payload: dict[str, CanonicalValue] = {
             "event": event_json(commit),
@@ -366,6 +375,37 @@ class DrawService:
         await self.session.commit()
         self.drand.on_commit()
         return batch
+
+    def _beacon_round(self, batches: list[Batch], latest: int) -> int:
+        beacon_round = round_at((self.clock() + self.settings.beacon_lead).timestamp())
+        if batches:
+            previous = batches[-1].commitment["beaconRound"]
+            assert isinstance(previous, int)
+            beacon_round = max(beacon_round, previous + 1)
+        if beacon_round <= latest:
+            raise BeaconRoundAlreadyPastError(
+                f"drand has already published round {latest}, so round {beacon_round} can't be"
+                " committed to; check the server's clock"
+            )
+        return beacon_round
+
+    def _require_lead(self, beacon_round: int, latest: int, latest_at: datetime) -> None:
+        """Just before logging: refuse if the beacon may be out within ``beacon_min_lead``.
+
+        Two estimates of the time left; it's at least the smaller one. By this server's clock,
+        the beacon is due at its round's time. By drand, which a slow clock can't fool: round
+        ``latest`` was out by the time it was fetched, perhaps a whole period earlier, so the
+        rounds after it are due no later than a period each after that, less the time since."""
+        now = self.clock()
+        by_clock = round_time(beacon_round) - now.timestamp()
+        rounds_after = beacon_round - latest - 1
+        by_drand = rounds_after * PERIOD_SECONDS - (now - latest_at).total_seconds()
+        lead = min(by_clock, by_drand)
+        if lead < self.settings.beacon_min_lead.total_seconds():
+            raise BeaconLeadTooShortError(
+                f"drand round {beacon_round} may be out within {max(lead, 0):.0f} s, too soon to"
+                " commit to safely; draw again"
+            )
 
     async def _latest_beacon_round(self) -> int:
         try:

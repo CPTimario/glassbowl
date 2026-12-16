@@ -61,19 +61,21 @@ def node_hash(left: bytes, right: bytes) -> bytes:
 
 def merkle_root(leaves: Sequence[bytes]) -> bytes:
     """Root hash over ``leaves`` in order. Raises :class:`EmptyPoolError` when there are none."""
-    if not leaves:
+    return merkle_root_from_hashes([leaf_hash(leaf) for leaf in leaves])
+
+
+def merkle_root_from_hashes(hashes: Sequence[bytes]) -> bytes:
+    """The same root as :func:`merkle_root`, from the leaves' :func:`leaf_hash` values: a raffle
+    hashes each entry's leaf once and reuses it for every pool the entry is in."""
+    if not hashes:
         raise EmptyPoolError("the pool has no entries")
-    return _subtree_hash(leaves, 0, len(leaves))
-
-
-def _subtree_hash(leaves: Sequence[bytes], start: int, end: int) -> bytes:
-    size = end - start
-    if size == 1:
-        return leaf_hash(leaves[start])
-    split = start + _largest_power_of_two_below(size)
-    return node_hash(_subtree_hash(leaves, start, split), _subtree_hash(leaves, split, end))
-
-
-def _largest_power_of_two_below(n: int) -> int:
-    """Largest power of two strictly less than ``n`` (for ``n >= 2``): where RFC 9162 splits."""
-    return 1 << ((n - 1).bit_length() - 1)
+    # RFC 9162 splits at the largest power of two below the size, so every left subtree is
+    # perfect. Hashing pairs level by level and carrying an odd last node up unchanged builds
+    # exactly those subtrees, without recursion.
+    level = list(hashes)
+    while len(level) > 1:
+        paired = [node_hash(level[i], level[i + 1]) for i in range(0, len(level) - 1, 2)]
+        if len(level) % 2:
+            paired.append(level[-1])
+        level = paired
+    return level[0]

@@ -19,9 +19,10 @@ replaced entries so far, minus entries disqualified for the round, and, when the
 for nothing. Every commitment, voided or not, is chained through ``prevCommitmentHash``.
 """
 
+import copy
 import hashlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
@@ -31,7 +32,12 @@ from glassbowl_draw.canonical import (
     CanonicalValue,
     canonical_json,
 )
-from glassbowl_draw.merkle import entry_leaf, entry_leaf_from_hash, merkle_root
+from glassbowl_draw.merkle import (
+    entry_leaf,
+    entry_leaf_from_hash,
+    leaf_hash,
+    merkle_root_from_hashes,
+)
 from glassbowl_draw.sampling import first_positions
 from glassbowl_draw.seed import HASH_SIZE, derive_seed
 
@@ -68,7 +74,12 @@ class ReplayError(ValueError):
         where = f"event {event_index}: " if event_index is not None else ""
         super().__init__(f"{where}{code}: {message}")
         self.code = code
+        self.message = message
         self.event_index = event_index
+
+    def __reduce__(self) -> tuple[type["ReplayError"], tuple[ErrorCode, str, int | None]]:
+        # Picklable, for replays run in another process.
+        return type(self), (self.code, self.message, self.event_index)
 
 
 # --- inputs -------------------------------------------------------------------------------
@@ -305,7 +316,9 @@ def commitment_hash(commitment: Mapping[str, CanonicalValue]) -> bytes:
 
 def replay(raffle_id: str, entries: Sequence[Entry], events: Iterable[Event]) -> list[Batch]:
     """Replay ``events`` over the frozen ``entries`` and return every batch, in commit order."""
-    return _replay(raffle_id, entries, events, lambda event: event)
+    state = Replay(raffle_id, entries)
+    state.extend(events)
+    return state.batches
 
 
 def replay_json(raffle_id: str, entries: Sequence[Entry], events: Iterable[object]) -> list[Batch]:
@@ -314,19 +327,50 @@ def replay_json(raffle_id: str, entries: Sequence[Entry], events: Iterable[objec
     Each event is parsed just before it is applied, so a malformed event stops replay at its own
     index, exactly like an event that breaks a rule.
     """
-    return _replay(raffle_id, entries, events, parse_event)
+    state = Replay(raffle_id, entries)
+    state.extend_json(events)
+    return state.batches
 
 
-def _replay[T](
-    raffle_id: str, entries: Sequence[Entry], events: Iterable[T], parse: Callable[[T], Event]
-) -> list[Batch]:
-    raffle = _Raffle(raffle_id, entries)
-    for index, event in enumerate(events):
-        try:
-            raffle.apply(parse(event))
-        except ReplayError as error:
-            raise ReplayError(error.code, str(error), index) from None
-    return raffle.batches
+class Replay:
+    """A raffle replayed so far, which can be extended with more of its log: a server that keeps
+    one per raffle applies only the events logged since, and gets the same batches as replaying
+    the whole log.
+
+    :meth:`copy` gives an independent replay to extend, so a kept one never changes under the
+    batches it has handed out. Treat those batches as read-only.
+    """
+
+    def __init__(self, raffle_id: str, entries: Sequence[Entry]) -> None:
+        self._raffle = _Raffle(raffle_id, entries)
+        self.applied = 0
+        """How many events have been applied."""
+
+    @property
+    def batches(self) -> list[Batch]:
+        return self._raffle.batches
+
+    def extend(self, events: Iterable[Event]) -> None:
+        self._extend(events, lambda event: event)
+
+    def extend_json(self, events: Iterable[object]) -> None:
+        """Apply events in their JSON form, parsing each just before it is applied."""
+        self._extend(events, parse_event)
+
+    def _extend[T](self, events: Iterable[T], parse: Callable[[T], Event]) -> None:
+        """Errors carry the event's index in the whole log. An event that fails leaves this replay
+        part-way through it: start again from a copy taken before."""
+        for event in events:
+            try:
+                self._raffle.apply(parse(event))
+            except ReplayError as error:
+                raise ReplayError(error.code, str(error), self.applied) from None
+            self.applied += 1
+
+    def copy(self) -> "Replay":
+        twin = copy.copy(self)
+        twin._raffle = self._raffle.copy()
+        return twin
 
 
 class _Raffle:
@@ -342,9 +386,27 @@ class _Raffle:
             raise ValueError(f"the raffle ID isn't valid canonical JSON: {error}") from None
         self.raffle_id = raffle_id
         self.entries = list(entries)
-        self.leaves = {entry.id: entry.leaf() for entry in entries}
+        self.leaf_hashes = {entry.id: leaf_hash(entry.leaf()) for entry in entries}
         self.batches: list[Batch] = []
         self.disqualified: dict[int, set[str]] = {}
+
+    def copy(self) -> "_Raffle":
+        """A twin to apply more events to. Events change only the last batch (reveal, redraw) and
+        the last counting one (void), so only those two are copied; the others, and every pool,
+        are shared, and never change again. That makes a copy per event cheap."""
+        twin = copy.copy(self)
+        twin.batches = list(self.batches)
+        counting = [i for i, b in enumerate(self.batches) if b.counts]
+        for i in {len(self.batches) - 1, *counting[-1:]} - {-1}:
+            b = self.batches[i]
+            twin.batches[i] = replace(
+                b,
+                sequence=list(b.sequence),
+                winners=list(b.winners),
+                replacements=list(b.replacements),
+            )
+        twin.disqualified = {r: set(ids) for r, ids in self.disqualified.items()}
+        return twin
 
     def apply(self, event: Event) -> None:
         validate_event(event)  # an event's own values first, then the rules against history
@@ -433,7 +495,7 @@ class _Raffle:
             "raffleId": self.raffle_id,
             "round": event.round,
             "batch": event.batch,
-            "poolRoot": merkle_root([self.leaves[entry_id] for entry_id in pool]).hex(),
+            "poolRoot": merkle_root_from_hashes([self.leaf_hashes[i] for i in pool]).hex(),
             "poolSize": len(pool),
             "batchSize": event.batch_size,
             "alternates": event.alternates,
@@ -480,7 +542,7 @@ class _Raffle:
         batch.replacements.append(Replacement(event.entry_id, replacement, event.reason))
 
     def _disqualify(self, event: Disqualify) -> None:
-        if event.entry_id not in self.leaves:
+        if event.entry_id not in self.leaf_hashes:
             raise ReplayError(ErrorCode.UNKNOWN_ENTRY, f"no entry {event.entry_id!r}")
         if event.round < self._current_round():
             raise ReplayError(ErrorCode.OUT_OF_SEQUENCE, f"round {event.round} is over")

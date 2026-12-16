@@ -18,6 +18,7 @@ from glassbowl_draw.raffle import (
     Event,
     PriorWinners,
     Redraw,
+    Replay,
     ReplayError,
     Reveal,
     Void,
@@ -81,6 +82,41 @@ def test_raffle_vectors(case: dict[str, Any]) -> None:
     else:
         batches = replay_json(data["raffleId"], entries, events)
         assert [b.to_json() for b in batches] == case["batches"]
+
+
+@pytest.mark.parametrize("case", load_vectors()["cases"], ids=lambda c: c["name"])
+def test_extending_a_replay_event_by_event_matches_replaying_the_whole_log(
+    case: dict[str, Any],
+) -> None:
+    data = load_vectors()
+    entries = [Entry(e["id"], e["private"]) for e in data["entries"]]
+    events = case["events"]
+    state = Replay(data["raffleId"], entries)
+    kept = []
+    for index, event in enumerate(events):
+        if index == case.get("error", {}).get("eventIndex"):
+            with pytest.raises(ReplayError) as caught:
+                state.copy().extend_json([event])
+            assert caught.value.event_index == index
+            return
+        state = state.copy()  # as a server does: extend a copy, keep the original untouched
+        state.extend_json([event])
+        kept.append((state, [b.to_json() for b in state.batches]))
+    assert state.applied == len(events)
+    assert [b.to_json() for b in state.batches] == case["batches"]
+    for replayed, snapshot in kept:
+        assert [b.to_json() for b in replayed.batches] == snapshot
+
+
+def test_a_copy_is_extended_without_changing_the_original() -> None:
+    state = Replay("test-raffle", ENTRIES)
+    state.extend([commit(1, 1, 2, 10)])
+    committed = state.copy()
+    state.extend([Reveal(1, 1, beacon("a")), Disqualify(1, "E-01", "left")])
+    assert committed.batches[0].status is BatchStatus.COMMITTED
+    assert committed.batches[0].winners == []
+    assert committed.applied == 1
+    assert state.applied == 3
 
 
 def test_vectors_cover_the_required_scenarios() -> None:

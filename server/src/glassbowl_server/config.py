@@ -1,9 +1,12 @@
 """Settings, read from the environment (prefix ``GLASSBOWL_``) or a local ``.env`` file."""
 
 from datetime import timedelta
+from typing import Self
 
-from pydantic import PostgresDsn
+from pydantic import PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from glassbowl_draw.drand import PERIOD_SECONDS
 
 
 class Settings(BaseSettings):
@@ -30,6 +33,10 @@ class Settings(BaseSettings):
     """How far ahead a commitment's drand round is: enough to log and publish the commitment
     before anyone can know the randomness."""
 
+    beacon_min_lead: timedelta = timedelta(seconds=3)
+    """The least lead a commitment may have when it's logged. Below it (a slow replay or
+    database), the draw is refused and can be retried."""
+
     beacon_unavailable_after: timedelta = timedelta(minutes=2)
     """How long after its round is due a batch waits for drand before it is voided."""
 
@@ -49,3 +56,14 @@ class Settings(BaseSettings):
     log_emails: bool = False
     """Write outgoing email, sign-in links included, to the log instead of sending it. Local
     development only: anyone who can read the log could sign in as anyone."""
+
+    @model_validator(mode="after")
+    def _min_lead_fits(self) -> Self:
+        # A commitment's lead starts up to a period short of beacon_lead; below the minimum,
+        # every draw would be refused.
+        period = timedelta(seconds=PERIOD_SECONDS)
+        if self.beacon_min_lead > self.beacon_lead - 2 * period:
+            raise ValueError(
+                "beacon_min_lead must be at least two drand periods (6 s) below beacon_lead"
+            )
+        return self

@@ -1,13 +1,14 @@
 """One event's entry list. Only services build this, after authorising the caller for the event."""
 
+import json
 import uuid
+from collections.abc import Collection
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_draw.merkle import private_columns_hash
 from glassbowl_server.entries.parsing import ParsedEntry
 from glassbowl_server.models import Entry, Event
 
@@ -18,6 +19,17 @@ class ReplayRow(NamedTuple):
     public_id: str
     private_hash: str
     label: str | None
+
+
+_COPY_COLUMNS = (
+    "event_id",
+    "position",
+    "public_id",
+    "label",
+    "private",
+    "private_hash",
+    "source_row",
+)
 
 
 class EntryRepository:
@@ -31,24 +43,36 @@ class EntryRepository:
         query = select(Event).where(Event.id == self.event_id).with_for_update(key_share=True)
         return (await self.session.scalars(query)).one()
 
-    async def replace(self, entries: list[ParsedEntry]) -> None:
+    async def replace(self, entries: list[ParsedEntry], private_hashes: list[str]) -> None:
+        """Store ``entries`` in order, with each one's ``private_columns_hash``.
+
+        With COPY rather than INSERT: for 20,000 rows an ORM insert spends most of a second
+        building parameters on the event loop, and several more on the round trips."""
         await self.session.execute(delete(Entry).where(Entry.event_id == self.event_id))
-        if entries:
-            await self.session.execute(
-                insert(Entry),
-                [
-                    {
-                        "event_id": self.event_id,
-                        "position": position,
-                        "public_id": entry.public_id,
-                        "label": entry.label,
-                        "private": entry.private,
-                        "private_hash": private_columns_hash(entry.private),
-                        "source_row": entry.source_row,
-                    }
-                    for position, entry in enumerate(entries)
-                ],
+        if not entries:
+            return
+        records = [
+            (
+                self.event_id,
+                position,
+                entry.public_id,
+                entry.label,
+                json.dumps(
+                    entry.private, ensure_ascii=False
+                ),  # the dialect's JSONB codec takes text
+                private_hash,
+                entry.source_row,
             )
+            for position, (entry, private_hash) in enumerate(
+                zip(entries, private_hashes, strict=True)
+            )
+        ]
+        raw = await (await self.session.connection()).get_raw_connection()
+        asyncpg_connection = raw.driver_connection  # in this session's transaction
+        assert asyncpg_connection is not None
+        await asyncpg_connection.copy_records_to_table(
+            Entry.__tablename__, records=records, columns=_COPY_COLUMNS
+        )
 
     async def count(self) -> int:
         query = select(func.count()).select_from(Entry).where(Entry.event_id == self.event_id)
@@ -75,6 +99,17 @@ class EntryRepository:
             .order_by(Entry.position)
         )
         return [ReplayRow(*row) for row in await self.session.execute(query)]
+
+    async def labels(self, public_ids: Collection[str]) -> dict[str, str]:
+        """Display labels of these entries (their ID where there's no label)."""
+        if not public_ids:
+            return {}
+        query = select(Entry.public_id, Entry.label).where(
+            Entry.event_id == self.event_id, Entry.public_id.in_(list(public_ids))
+        )
+        return {
+            public_id: label or public_id for public_id, label in await self.session.execute(query)
+        }
 
     async def freeze(self, at: datetime, pool_root: bytes) -> None:
         await self.session.execute(

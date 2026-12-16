@@ -41,6 +41,10 @@ vectors:
 test-fast *args:
     uv run pytest -m "not slow" {{ args }}
 
+# Run the large-list benchmark (5,000 and 20,000 entries; needs `just db-up`) and print timings
+benchmark:
+    GLASSBOWL_REQUIRE_DB=1 uv run pytest server/tests -m benchmark -s -q
+
 # Start Postgres in Docker (development and test databases)
 db-up:
     docker compose up -d --wait db

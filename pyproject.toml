@@ -55,8 +55,9 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages/glassbowl-draw/tests", "server/tests"]
-addopts = "--strict-markers"
+addopts = "--strict-markers -m 'not benchmark'"
 markers = [
     "slow: long-running statistical tests",
     "db: needs Postgres at GLASSBOWL_TEST_DATABASE_URL",
+    "benchmark: timings to record, not checks; skipped unless asked for (just benchmark)",
 ]
