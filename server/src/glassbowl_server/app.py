@@ -12,6 +12,7 @@ from glassbowl_server.api import auth, entries, events, live, rounds
 from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
+from glassbowl_server.cors import install_cors
 from glassbowl_server.csrf import require_client_header
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource
@@ -71,8 +72,9 @@ def create_app(
     app.state.bundles = BundleCaches(latest_ttl=settings.version_cache_ttl.total_seconds())
     install_error_handlers(app)
     app.middleware("http")(require_client_header)
-    # Added last, so it runs first: before the CSRF check, routing and any form parsing.
+    # Added after the CSRF check, so it runs before it, routing and any form parsing.
     app.add_middleware(BodySizeLimit, max_bytes=MAX_REQUEST_BYTES)
+    install_cors(app, settings)  # outermost of all
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(events.router)

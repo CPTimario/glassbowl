@@ -1,0 +1,134 @@
+/* Design tokens from the Glassbowl Penpot file (Brand page, token sets core / light / dark).
+   Pages use the semantic names (--bg, --primary, ...), never the primitives or raw colours. */
+
+:root {
+  /* Primitives */
+  --teal-50: #e0f4f2;
+  --teal-100: #bdeae5;
+  --teal-200: #8eddd5;
+  --teal-300: #3fd1c4;
+  --teal-400: #22b3a7;
+  --teal-500: #12918a;
+  --teal-600: #0a6f6a;
+  --teal-700: #085a56;
+  --teal-800: #064643;
+  --teal-900: #123b42;
+  --gold-50: #fff3d6;
+  --gold-100: #fce3a8;
+  --gold-200: #f7c35c;
+  --gold-300: #f5be4f;
+  --gold-400: #f2b33d;
+  --gold-500: #cc8a12;
+  --gold-600: #9a6200;
+  --gold-700: #7a4d00;
+  --gold-900: #3a2d10;
+  --slate-0: #ffffff;
+  --slate-50: #f4f7f9;
+  --slate-100: #eef3f6;
+  --slate-200: #d5dee5;
+  --slate-300: #9db0bd;
+  --slate-400: #7d8f9c;
+  --slate-500: #607a8a;
+  --slate-600: #4a5d6b;
+  --slate-700: #2a4253;
+  --slate-800: #132a3a;
+  --slate-900: #0b1d2a;
+
+  /* Space, radius, border */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-96: 96px;
+  --space-128: 128px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 24px;
+  --radius-full: 999px;
+  --border-default: 1px;
+  --border-focus: 2px;
+  --focus-offset: 2px;
+  --target-min: 44px;
+  --measure-max: 720px;
+
+  /* Type */
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Elevation and motion */
+  --elevation-1: 0 1px 2px rgb(11 29 42 / 0.08);
+  --elevation-2: 0 8px 24px rgb(11 29 42 / 0.12);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 400ms;
+
+  /* The brand panel beside sign-in is dark in both themes. */
+  --brand-bg: var(--slate-900);
+  --brand-text: var(--slate-100);
+  --brand-muted: var(--slate-300);
+  --brand-line: var(--slate-700);
+  --brand-ball: var(--gold-300);
+
+  /* Light theme */
+  color-scheme: light dark;
+  --bg: var(--slate-0);
+  --surface: var(--slate-50);
+  --border: var(--slate-200);
+  --border-strong: var(--slate-400);
+  --text: var(--slate-900);
+  --muted: var(--slate-600);
+  --primary: var(--teal-600);
+  --primary-hover: var(--teal-700);
+  --primary-pressed: var(--teal-800);
+  --on-primary: var(--slate-0);
+  --primary-tint: var(--teal-50);
+  --accent: var(--gold-400);
+  --on-accent: var(--slate-900);
+  --accent-strong: var(--gold-600);
+  --disabled-bg: var(--slate-50);
+  --disabled-text: var(--slate-400);
+  --focus-ring: var(--teal-600);
+  --scrim: rgb(11 29 42 / 0.6);
+  --verified: #12703a;
+  --verified-tint: #e3f5e9;
+  --void: #b42318;
+  --void-tint: #fde8e6;
+  --pending: #9a5b00;
+  --pending-tint: #fff3d6;
+  --info: #1f5fbf;
+  --info-tint: #e3edfb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--slate-900);
+    --surface: var(--slate-800);
+    --border: var(--slate-700);
+    --border-strong: var(--slate-500);
+    --text: var(--slate-100);
+    --muted: var(--slate-300);
+    --primary: var(--teal-300);
+    --primary-hover: var(--teal-200);
+    --primary-pressed: var(--teal-100);
+    --on-primary: var(--slate-900);
+    --primary-tint: var(--teal-900);
+    --accent: var(--gold-300);
+    --accent-strong: var(--gold-300);
+    --disabled-bg: var(--slate-800);
+    --disabled-text: var(--slate-500);
+    --focus-ring: var(--teal-300);
+    --scrim: rgb(0 0 0 / 0.6);
+    --verified: #5bd68a;
+    --verified-tint: #123828;
+    --void: #ff8a80;
+    --void-tint: #3d1a1a;
+    --pending: #f7c35c;
+    --pending-tint: #3a2d10;
+    --info: #7db3ff;
+    --info-tint: #15294a;
+  }
+}
