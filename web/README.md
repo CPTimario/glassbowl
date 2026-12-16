@@ -2,7 +2,16 @@
 
 React app: sign-in and the organiser's events so far; event setup, operator console, presenter window and audit page come next.
 
-Vite, React, TypeScript, react-router; pnpm. Styles are plain CSS on the design tokens in `src/styles/tokens.css` (from the Glassbowl Penpot file); pages use the semantic variables, never raw colours.
+Vite, React, TypeScript, react-router; pnpm.
+
+## Design system
+
+From the Glassbowl Penpot file ("Brand" tokens, the "1 · Components" board and, for large displays, "5 · Presenter window").
+
+- `src/styles/tokens.css`: every colour, space, radius and type token. Each semantic colour is `light-dark(light, dark)`, so the app follows the system theme as it changes; `.theme-dark` forces dark for a subtree (the presenter window, the sign-in brand panel). Raw colours live only here: a test scans the stylesheets and components for hex, colour functions and common colour names, and another checks the text/background pairs the components use (listed in `tokens.test.ts`; add new ones there) against WCAG AA in both themes.
+- `src/styles/components.css` and `src/components/ui/`: buttons, text field, paste box, segmented control, badges, the fingerprint chip, and the batch result, countdown and winner cards. `src/components/presenter/`: the large-display winner, the 5 × 2 batch grid and the proof strip, scaled to the viewport.
+- `/design` shows all of it in both themes. It's internal: nothing links to it, and it needs no account or server.
+- The logo is `public/logo.svg`. After changing it, run `pnpm icons` to regenerate the favicon and app icons, and commit them.
 
 ```sh
 just web          # dev server on :5173, calling the API at VITE_API_URL (.env.development)

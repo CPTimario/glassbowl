@@ -1,0 +1,117 @@
+.preview {
+  display: grid;
+  gap: var(--space-48);
+  padding: var(--space-48) var(--space-32);
+}
+
+.preview__intro {
+  display: grid;
+  gap: var(--space-12);
+  max-width: var(--measure-max);
+}
+
+.preview__themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+  gap: var(--space-24);
+}
+
+.preview__theme {
+  display: grid;
+  align-content: start;
+  gap: var(--space-32);
+  padding: var(--space-32);
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.preview__group {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.preview__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.preview__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.preview__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.preview__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+
+.preview__swatch {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+}
+
+.preview__chip {
+  width: 48px;
+  height: 48px;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.preview__chip--bg { background: var(--bg); }
+.preview__chip--surface { background: var(--surface); }
+.preview__chip--border { background: var(--border); }
+.preview__chip--text { background: var(--text); }
+.preview__chip--muted { background: var(--muted); }
+.preview__chip--primary { background: var(--primary); }
+.preview__chip--primary-tint { background: var(--primary-tint); }
+.preview__chip--accent { background: var(--accent); }
+.preview__chip--verified { background: var(--verified); }
+.preview__chip--void { background: var(--void); }
+.preview__chip--pending { background: var(--pending); }
+.preview__chip--info { background: var(--info); }
+
+.preview__projector {
+  display: grid;
+  gap: var(--space-16);
+  padding: var(--space-32);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+/* The projector pieces scale with --px; here, 40% of a 1920 px screen. */
+.preview__projector .projector {
+  --px: 0.4px;
+  overflow: hidden;
+  border: var(--border-default) solid var(--border);
+}
+
+.preview__screen {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: calc(600 * var(--px));
+  padding: calc(96 * var(--px));
+}
+
+.preview__pool {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 50%;
+  height: 40%;
+}

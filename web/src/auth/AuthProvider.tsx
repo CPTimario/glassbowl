@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { type Account, currentAccount, setSessionEndedHandler, signOut as apiSignOut } from '../api'
+import { Button } from '../components/ui/Button'
 import { AuthContext } from './context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -36,16 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       <main className="centered">
         <h1 className="heading-1">Glassbowl didn’t answer</h1>
         <p className="muted">Checking whether you’re signed in failed. It’s usually brief.</p>
-        <button
-          type="button"
-          className="button button--primary"
+        <Button
           onClick={() => {
             setFailed(false)
             setAttempt((n) => n + 1)
           }}
         >
           Try again
-        </button>
+        </Button>
       </main>
     )
   }

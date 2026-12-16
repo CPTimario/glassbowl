@@ -6,5 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
+    // Process CSS, so tests that read stylesheets (``?raw``) see their text, not an empty file.
+    css: true,
   },
 })

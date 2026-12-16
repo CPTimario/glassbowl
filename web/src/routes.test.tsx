@@ -175,6 +175,13 @@ test('when checking the session fails, it offers to try again instead of signing
   await signInHeading()
 })
 
+test('the design preview renders without an account or server', async () => {
+  fakeApi({})
+  open('/design')
+  await screen.findByRole('heading', { name: 'Design system' }, { timeout: 5000 })
+  expect(screen.getAllByText('Verified').length).toBeGreaterThan(0)
+})
+
 test('initials come from the email', () => {
   expect(initials('jo.smith@example.com')).toBe('JS')
   expect(initials('organiser@example.com')).toBe('O')

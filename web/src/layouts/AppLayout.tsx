@@ -3,6 +3,7 @@ import { Outlet } from 'react-router'
 
 import { useAuth } from '../auth/context'
 import { Lockup } from '../components/Logo'
+import { Button } from '../components/ui/Button'
 import { initials } from '../initials'
 import './AppLayout.css'
 
@@ -49,16 +50,16 @@ export function AppLayout() {
             <div id="account-menu" className="account-menu">
               <p className="small muted">Signed in as</p>
               <p className="account-menu__email">{email}</p>
-              <button
-                type="button"
-                className="button button--secondary button--small"
+              <Button
+                variant="secondary"
+                size="small"
                 onClick={() => {
                   setSignOutFailed(false)
                   signOut().catch(() => setSignOutFailed(true))
                 }}
               >
                 Sign out
-              </button>
+              </Button>
               {signOutFailed && (
                 <p role="alert" className="alert">
                   Signing out didn’t work. Try again in a moment.
