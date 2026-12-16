@@ -6,10 +6,12 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from glassbowl_server.api.deps import EventServiceDep
 from glassbowl_server.db import SessionDep
+from glassbowl_server.services.bundle import BundleService, bundle_url
 from glassbowl_server.services.live import (
     PUBLIC_PREFIX,
     LiveService,
@@ -32,6 +34,13 @@ def get_live_service(request: Request, session: SessionDep) -> LiveService:
 
 
 LiveServiceDep = Annotated[LiveService, Depends(get_live_service)]
+
+
+def get_bundle_service(request: Request, session: SessionDep) -> BundleService:
+    return BundleService(session, request.app.state.bundles)
+
+
+BundleServiceDep = Annotated[BundleService, Depends(get_bundle_service)]
 
 
 def _etag_matches(if_none_match: str | None, etag: str) -> bool:
@@ -69,6 +78,25 @@ async def result(event_id: uuid.UUID, seq: int, live: LiveServiceDep) -> Respons
     """A batch as of one draw record: commitment, beacon, winners. Never changes."""
     body = await live.result(event_id, seq)
     return Response(body, media_type="application/json", headers={"Cache-Control": FOREVER})
+
+
+@router.get(f"{PUBLIC_PREFIX}/{{event_id}}/bundle")
+async def latest_bundle(event_id: uuid.UUID, bundles: BundleServiceDep) -> RedirectResponse:
+    """Redirects to the newest audit bundle, which then never changes."""
+    url = bundle_url(event_id, await bundles.latest(event_id))
+    return RedirectResponse(url, status_code=307, headers={"Cache-Control": REVALIDATE})
+
+
+@router.get(f"{PUBLIC_PREFIX}/{{event_id}}/bundles/{{upto}}")
+async def bundle(event_id: uuid.UUID, upto: int, bundles: BundleServiceDep) -> Response:
+    """Everything needed to verify the event's draws offline, up to audit record ``upto``:
+    the frozen list (IDs and hashes), draw events, batches with beacons, and the audit chain."""
+    body = await bundles.bundle(event_id, upto)
+    headers = {
+        "Cache-Control": FOREVER,
+        "Content-Disposition": f'inline; filename="glassbowl-{event_id}-{upto}.json"',
+    }
+    return Response(body, media_type="application/json", headers=headers)
 
 
 @router.get("/events/{event_id}/stream")

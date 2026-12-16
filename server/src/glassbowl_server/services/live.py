@@ -17,6 +17,7 @@ from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from glassbowl_draw.raffle import Batch
 from glassbowl_server.audit.chain import AuditRecord
 from glassbowl_server.draws.log import replay_draws, replay_entries
 from glassbowl_server.errors import NotFoundError
@@ -100,23 +101,27 @@ class VersionCache:
             self._versions[event_id] = (time.monotonic() + self.ttl, version)
 
 
-class ResultCache:
-    """Rendered public results. They never change, so the only limit is memory."""
+class ResultCache[V]:
+    """Rendered public views, least recently used first out. They never change, so the only
+    limit is memory."""
 
     def __init__(self, size: int = 256) -> None:
         self.size = size
-        self._results: OrderedDict[tuple[uuid.UUID, int], bytes] = OrderedDict()
-        self.flights: SingleFlight[bytes] = SingleFlight()
+        self._results: OrderedDict[tuple[uuid.UUID, int], V] = OrderedDict()
+        self.flights: SingleFlight[V] = SingleFlight()
 
-    def get(self, key: tuple[uuid.UUID, int]) -> bytes | None:
+    def get(self, key: tuple[uuid.UUID, int]) -> V | None:
         if key in self._results:
             self._results.move_to_end(key)
         return self._results.get(key)
 
-    def put(self, key: tuple[uuid.UUID, int], body: bytes) -> None:
-        self._results[key] = body
+    def put(self, key: tuple[uuid.UUID, int], value: V) -> None:
+        self._results[key] = value
         if len(self._results) > self.size:
             self._results.popitem(last=False)
+
+    def clear(self) -> None:
+        self._results.clear()
 
 
 @dataclass(frozen=True)
@@ -135,6 +140,36 @@ def _payload(record: AuditRecord) -> dict[str, Any]:
     return cast(dict[str, Any], record.payload)
 
 
+def beacon_json(
+    commitment: Commitment, records: Mapping[int, AuditRecord], upto: int
+) -> dict[str, Any] | None:
+    """The beacon a commitment was revealed with, as logged by ``upto``: round, randomness and
+    drand's signature, which anyone can check against drand's public key."""
+    for seq in commitment.records:
+        if seq <= upto and records[seq].type == "draw.reveal":
+            reveal = _payload(records[seq])
+            return {**reveal["beacon"], "randomness": reveal["event"]["beaconRandomness"]}
+    return None
+
+
+def batch_json(batch: Batch, beacon: dict[str, Any] | None) -> dict[str, Any]:
+    """A batch for public views: no pool or sequence, just what was committed and drawn."""
+    return {
+        "round": batch.round,
+        "batch": batch.batch,
+        "status": str(batch.status),
+        "commitment": dict(batch.commitment),
+        "commitmentHash": batch.commitment_hash.hex(),
+        "beacon": beacon,
+        "winners": batch.winners,
+        "replacements": [
+            {"entryId": r.entry_id, "replacedBy": r.replaced_by, "reason": r.reason}
+            for r in batch.replacements
+        ],
+        "voidReason": batch.void_reason,
+    }
+
+
 def _status(commitment: Commitment, records: Mapping[int, AuditRecord], upto: int) -> str:
     kinds = {_payload(records[s])["event"]["type"] for s in commitment.records if s <= upto}
     if "void" in kinds:
@@ -143,7 +178,9 @@ def _status(commitment: Commitment, records: Mapping[int, AuditRecord], upto: in
 
 
 class LiveService:
-    def __init__(self, session: AsyncSession, versions: VersionCache, results: ResultCache) -> None:
+    def __init__(
+        self, session: AsyncSession, versions: VersionCache, results: ResultCache[bytes]
+    ) -> None:
         self.session = session
         self.versions = versions
         self.results = results
@@ -212,38 +249,9 @@ class LiveService:
         entries = replay_entries(await EntryRepository(self.session, event_id).for_replay())
         # Up to 20,000 entries and a Merkle tree per commitment: not on the event loop.
         batches = await asyncio.to_thread(replay_draws, event_id, entries, events)
-        batch = batches[commitment.index]
-        reveal = next(
-            (
-                _payload(log.records[s])
-                for s in commitment.records
-                if s <= seq and log.records[s].type == "draw.reveal"
-            ),
-            None,
-        )
-        beacon = None
-        if reveal is not None:
-            beacon = {
-                **reveal["beacon"],
-                "randomness": reveal["event"]["beaconRandomness"],
-            }
+        beacon = beacon_json(commitment, log.records, seq)
         body = stable_json(
-            {
-                "event": str(event_id),
-                "seq": seq,
-                "round": batch.round,
-                "batch": batch.batch,
-                "status": str(batch.status),
-                "commitment": dict(batch.commitment),
-                "commitmentHash": batch.commitment_hash.hex(),
-                "beacon": beacon,
-                "winners": batch.winners,
-                "replacements": [
-                    {"entryId": r.entry_id, "replacedBy": r.replaced_by, "reason": r.reason}
-                    for r in batch.replacements
-                ],
-                "voidReason": batch.void_reason,
-            }
+            {"event": str(event_id), "seq": seq, **batch_json(batches[commitment.index], beacon)}
         )
         self.results.put((event_id, seq), body)
         return body

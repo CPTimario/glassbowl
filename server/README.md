@@ -58,6 +58,23 @@ The owner imports the list as CSV, Excel (.xlsx, choosing the sheet), TXT, or a 
 - **When the version moves,** clients fetch its index, `GET /public/events/{id}/versions/{v}` (round settings, and each batch's status and latest result URL), then any result they haven't seen, `GET /public/events/{id}/results/{seq}`: the batch as it stood once audit record `seq` was logged (commitment and hash, beacon with its signature, winners and redraws, void reason). Both are a pure function of the append-only log, so they never change and are served with `Cache-Control: public, max-age=31536000, immutable` for Cloudflare to keep. A redraw or void doesn't change an existing URL; it adds a new one. Errors are `no-store`, so a URL that isn't public yet is never cached. Public views hold entry IDs only, never labels.
 - **Publishing rule** (`live/publication.py`): round settings and commitments are public as soon as they're logged. Reveals, redraws and voids are public at once in a live round. With live view off, they're logged as usual but published only when the round has all its winners, all together. Publication never goes back, even if a void later reopens the round. Live view off keeps results off the projector and phones; it doesn't make them secret. The draw stays verifiable, so once a batch's beacon is out, anyone with the entry list can compute its winners from its public commitment.
 
+## Audit bundle
+
+`GET /public/events/{id}/bundle` (no account) redirects (`307`, `no-cache`) to the newest bundle, `GET /public/events/{id}/bundles/{upto}`: one JSON file with everything needed to verify the event offline, up to audit record `upto`.
+
+- **`entries`:** the frozen list as the pool commits to it, each entry's `id`, `privateHash` and Merkle `leafHash`, with `poolRoot` (`null` before the freeze). Never private column values or labels.
+- **`draws`:** the draw engine's events. `glassbowl_draw.raffle.replay_json(raffleId, entries, draws)` gives `batches`.
+- **`batches`:** each batch's commitment and hash, beacon (round, randomness, drand's signature), winners, redraws and void reason.
+- **`audit`:** the hash-chained audit records, which `verify_chain` checks back to the event's published head.
+
+A bundle is a pure function of the append-only log, so it never changes and is served `immutable` for Cloudflare to keep. The newest stops just before the first draw record that isn't public yet (a reveal held back in a live-off round), because the chain and the draw log must be contiguous to verify and replay.
+
+Building replays every batch over the frozen list, and anyone can ask for any `upto`. So the list's JSON is rendered once per event, replayed batches are kept per draw prefix, only one bundle is built at a time, and the newest `upto` is held for a second. Asking for many different `upto` values can still cost CPU; a Cloudflare rate-limiting rule on `/public/*/bundles/*` is the backstop.
+
+What the bundle makes public, beyond the views above:
+- **Live-off rounds:** the bundle carries the ordered frozen list next to each commitment, so a held batch's winners can be computed once its beacon is out (see the publishing rule).
+- **Guessable private columns:** `privateHash` is an unsalted hash of the private columns. Anyone who guesses an entry's exact values (a pasted list holds only a name) can confirm the guess. Salting it would be a new algorithm version.
+
 ## Audit log
 
 Every change to an event is appended to its audit chain (`audit_events`) in the same transaction: `hash = SHA-256(prevHash ‖ JCS(record))`, with the record format in `audit/chain.py` and `verify_chain` to check a whole chain. Appends to one event are serialised by locking the event row. `GET /events/{id}/audit/head` gives the latest `seq` and hash. Payloads hold account IDs, never emails, because the log is permanent and becomes public.
