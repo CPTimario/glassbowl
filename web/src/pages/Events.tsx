@@ -5,6 +5,7 @@ import { type EventSummary, listEvents } from '../api'
 import { PlusIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
+import { formatDay } from '../dates'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
@@ -64,9 +65,13 @@ export function Events() {
 
 function EventCard({ event }: { event: EventSummary }) {
   const locked = event.frozen_at !== null
+  const settingUp = !locked && event.role === 'owner'
   return (
     <li className="event-card">
-      <h2 className="heading-3">{event.name}</h2>
+      <div className="event-card__title">
+        <h2 className="heading-3">{event.name}</h2>
+        {event.date && <p className="small muted">{formatDay(event.date)}</p>}
+      </div>
       <div className="event-card__status">
         <span className="small muted">{ROLE_LABEL[event.role]}</span>
         {locked ? (
@@ -76,15 +81,12 @@ function EventCard({ event }: { event: EventSummary }) {
             Setting up
           </Badge>
         )}
-        {locked ? (
-          <Link to={`/events/${event.id}`} className={buttonClass('primary', 'small')}>
-            Open console
-          </Link>
-        ) : (
-          <Link to={`/events/${event.id}`} className={buttonClass('secondary', 'small')}>
-            Continue setup
-          </Link>
-        )}
+        <Link
+          to={`/events/${event.id}`}
+          className={buttonClass(locked ? 'primary' : 'secondary', 'small')}
+        >
+          {locked ? 'Open console' : settingUp ? 'Continue setup' : 'View'}
+        </Link>
       </div>
     </li>
   )

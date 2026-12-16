@@ -152,6 +152,24 @@ def test_a_new_import_replaces_the_list_until_it_is_frozen(sign_in: SignIn) -> N
     assert [e["label"] for e in _entries(ada, event_id)] == ["Cy"]
 
 
+def test_entries_can_be_searched_by_id_or_label(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _event(ada)
+    ada.post(f"/events/{event_id}/entries/paste", json={"text": "Ana Reyes\nBen Cruz\n50%_off"})
+
+    def search(q: str) -> tuple[int, list[str]]:
+        page = ada.get(f"/events/{event_id}/entries", params={"q": q}).json()
+        return page["total"], [e["label"] for e in page["entries"]]
+
+    assert search("reyes") == (1, ["Ana Reyes"])
+    assert search("E-0002") == (1, ["Ben Cruz"])
+    assert search("e-000") == (3, ["Ana Reyes", "Ben Cruz", "50%_off"])
+    assert search("%") == (1, ["50%_off"])  # wildcards are matched literally
+    assert search("_") == (1, ["50%_off"])
+    assert search("  ") == (3, ["Ana Reyes", "Ben Cruz", "50%_off"])  # blank is no filter
+    assert search("zz") == (0, [])
+
+
 def test_the_id_to_row_export_is_spreadsheet_safe(sign_in: SignIn) -> None:
     ada = sign_in("ada@example.com")
     event_id = _event(ada)

@@ -188,7 +188,7 @@ async def _invite_and_rename_concurrently(url: str) -> uuid.UUID:
     async def rename(n: int) -> None:
         async with make_session() as session:
             service = EventService(session, owner, Outbox(), "http://app", FakeClock())
-            await service.rename(event_id, f"Fair {n}")
+            await service.update(event_id, name=f"Fair {n}")
 
     await asyncio.gather(*(invite(n) for n in range(6)), *(rename(n) for n in range(4)))
     await engine.dispose()

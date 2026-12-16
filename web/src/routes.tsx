@@ -1,4 +1,6 @@
-import type { RouteObject } from 'react-router'
+import { Navigate, type RouteObject } from 'react-router'
+
+import { EventPage } from './events/EventPage'
 
 import { AppLayout } from './layouts/AppLayout'
 import { RequireAccount } from './layouts/RequireAccount'
@@ -6,6 +8,13 @@ import { Root } from './layouts/Root'
 import { Events } from './pages/Events'
 import { NotFound } from './pages/NotFound'
 import { SignIn } from './pages/SignIn'
+import { CheckStep } from './setup/CheckStep'
+import { ColumnsStep } from './setup/ColumnsStep'
+import { DetailsStep, NewEvent } from './setup/DetailsStep'
+import { EntriesStep } from './setup/EntriesStep'
+import { LockStep } from './setup/LockStep'
+import { RoundsStep } from './setup/RoundsStep'
+import { SetupLayout } from './setup/SetupLayout'
 
 export const routes: RouteObject[] = [
   // Internal: needs no account or server, so it sits outside the wake gate; rarely opened, so
@@ -20,7 +29,29 @@ export const routes: RouteObject[] = [
       { path: '/sign-in', element: <SignIn /> },
       {
         element: <RequireAccount />,
-        children: [{ element: <AppLayout />, children: [{ path: '/', element: <Events /> }] }],
+        children: [
+          {
+            element: <AppLayout />,
+            children: [
+              { path: '/', element: <Events /> },
+              { path: '/events/new', element: <NewEvent /> },
+              { path: '/events/:eventId', element: <EventPage /> },
+              {
+                path: '/events/:eventId/setup',
+                element: <SetupLayout />,
+                children: [
+                  { index: true, element: <Navigate to="details" replace /> },
+                  { path: 'details', element: <DetailsStep /> },
+                  { path: 'entries', element: <EntriesStep /> },
+                  { path: 'columns', element: <ColumnsStep /> },
+                  { path: 'check', element: <CheckStep /> },
+                  { path: 'rounds', element: <RoundsStep /> },
+                  { path: 'lock', element: <LockStep /> },
+                ],
+              },
+            ],
+          },
+        ],
       },
       { path: '*', element: <NotFound /> },
     ],

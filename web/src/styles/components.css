@@ -42,7 +42,7 @@
   justify-content: center;
   gap: var(--space-8);
   min-height: var(--target-min);
-  padding: 10px 20px;
+  padding: 9px 19px; /* 44 px with the 1 px border, as on the boards */
   border: var(--border-default) solid transparent;
   border-radius: var(--radius-sm);
   font: inherit;
@@ -60,7 +60,7 @@
 
 .button--small {
   min-height: 0;
-  padding: 6px 14px;
+  padding: 5px 13px;
   font-size: 14px;
 }
 
@@ -152,7 +152,9 @@
 /* Fields */
 .field {
   display: grid;
-  gap: var(--space-8);
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
 }
 
 .field label {
@@ -162,9 +164,10 @@
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   min-height: var(--target-min);
-  padding: 12px 14px;
+  padding: 9px 13px;
   border: var(--border-default) solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -172,8 +175,59 @@
   font: inherit;
 }
 
+/* One height for every single-line control, the date picker included; the field sets the width. */
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  height: var(--target-min);
+}
+
 .field textarea {
   resize: vertical;
+}
+
+/* Native select with the design's chevron: drawn with a mask so it takes the text colour. */
+.field select {
+  appearance: none;
+  padding-right: 44px;
+  background-color: var(--bg);
+  background-image: none;
+}
+
+.field__select {
+  position: relative;
+}
+
+.field__select select {
+  width: 100%;
+}
+
+.field__select svg {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  translate: 0 -50%;
+  pointer-events: none;
+  color: var(--text);
+}
+
+.field__search {
+  position: relative;
+}
+
+.field__search input {
+  width: 100%;
+  padding-left: 41px;
+}
+
+.field__search svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  translate: 0 -50%;
+  color: var(--muted);
+  pointer-events: none;
 }
 
 .field input::placeholder,
@@ -183,7 +237,8 @@
 
 /* Focus and error draw a 2 px edge without moving the text: 1 px border plus 1 px shadow. */
 .field input:focus,
-.field textarea:focus {
+.field textarea:focus,
+.field select:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);
@@ -247,7 +302,8 @@
 }
 
 .badge--live,
-.badge--locked {
+.badge--locked,
+.badge--shown {
   background: var(--primary-tint);
   color: var(--primary);
 }
@@ -492,4 +548,325 @@
 
 .result-card__row {
   display: contents;
+}
+
+/* Toggle switch (a checkbox underneath) */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-12);
+  cursor: pointer;
+}
+
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toggle__track {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--border-strong);
+  transition: background-color var(--duration-fast);
+}
+
+.toggle__track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg);
+  transition: translate var(--duration-fast);
+}
+
+.toggle input:checked + .toggle__track {
+  background: var(--primary);
+}
+
+.toggle input:checked + .toggle__track::after {
+  translate: 16px 0;
+}
+
+.toggle input:focus-visible + .toggle__track,
+.checkbox input:focus-visible + .checkbox__box {
+  outline: var(--border-focus) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Checkbox */
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-12);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.checkbox input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.checkbox__box {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  border: var(--border-default) solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: transparent;
+}
+
+.checkbox input:checked + .checkbox__box {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Callout: a note on a tinted panel */
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.callout svg {
+  flex: none;
+}
+
+/* Stepper */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.stepper__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--muted);
+}
+
+.stepper__step a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: inherit;
+  text-decoration: none;
+}
+
+.stepper__step a:hover .stepper__name {
+  text-decoration: underline;
+}
+
+.stepper__marker {
+  display: grid;
+  place-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stepper__step--done .stepper__marker {
+  padding: 0;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.stepper__step--current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.stepper__step--current .stepper__marker {
+  border-color: var(--primary);
+  background: var(--bg);
+  color: var(--primary);
+}
+
+.stepper__line {
+  color: var(--border);
+  font-weight: 400;
+}
+
+.stepper__step--done .stepper__line {
+  color: var(--primary);
+}
+
+/* Stat card */
+.stat {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.stat__value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.stat__value--verified {
+  color: var(--verified);
+}
+
+.stat__note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Data table */
+.table {
+  overflow-x: auto;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  padding: 10px 16px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: top;
+}
+
+.table td {
+  padding: 12px 16px;
+  color: var(--muted);
+}
+
+.table td:first-child,
+.table td.table__strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.table td.table__text {
+  color: var(--text);
+}
+
+.table__footer {
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.table__role {
+  display: block;
+  margin-top: var(--space-4);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Small role badges in table headers */
+.badge--tiny {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.badge--tiny.badge--neutral,
+.badge--tiny.badge--free {
+  padding: 1px 7px;
+}
+
+.badge--outline {
+  padding: 1px 7px;
+  border: var(--border-default) solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.badge--private {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+/* Drop zone for a file */
+.dropzone {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-16);
+  padding: var(--space-48) var(--space-32);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--primary);
+  text-align: center;
+}
+
+.dropzone--over {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+}
+
+.dropzone__title {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.dropzone__note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.dropzone label:has(input:focus-visible) {
+  outline: var(--border-focus) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }

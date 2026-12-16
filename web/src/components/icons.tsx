@@ -112,3 +112,68 @@ export function TicketIcon({ size }: IconProps) {
     </Icon>
   )
 }
+
+export function ChevronDownIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M5 7.917L10 12.917L15 7.917" />
+    </Icon>
+  )
+}
+
+export function InfoIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M10 9.167V13.75" />
+      <path d="M10 6.25V6.26" />
+    </Icon>
+  )
+}
+
+/** The tick in checkboxes and done steps. */
+export function TickIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={16} strokeWidth={2}>
+      <path d="M3.333 8.333L6.667 11.333L12.667 5" />
+    </Icon>
+  )
+}
+
+export function UploadIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={32} strokeWidth={2}>
+      <path d="M16 20V5.333" />
+      <path d="M9.333 12L16 5.333L22.667 12" />
+      <path d="M6.667 26.667H25.333" />
+    </Icon>
+  )
+}
+
+export function FileIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M5.833 3H11.667L15.833 7.167V17.167C15.833 17.667 15.5 18 15 18H5.833C5.333 18 5 17.667 5 17.167V3.833C5 3.333 5.333 3 5.833 3Z" />
+      <path d="M11.667 3V7.167H15.833" />
+    </Icon>
+  )
+}
+
+export function SearchIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <circle cx="9.167" cy="9.167" r="5.833" />
+      <path d="M13.333 13.333L17.083 17.083" />
+    </Icon>
+  )
+}
+
+export function DownloadIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M10 3.333V12.5" />
+      <path d="M5.833 8.333L10 12.5L14.167 8.333" />
+      <path d="M4.167 16.667H15.833" />
+    </Icon>
+  )
+}

@@ -89,11 +89,15 @@ class EntryService:
         await self.session.commit()
         return ImportSummary(source, count, prepared.auto_ids)
 
-    async def page(self, event_id: uuid.UUID, offset: int, limit: int) -> EntryPage:
+    async def page(
+        self, event_id: uuid.UUID, offset: int, limit: int, search: str | None = None
+    ) -> EntryPage:
+        """A page of the list in order; with ``search``, of the entries whose ID or label
+        contains it, and ``total`` counts only those."""
         view = await self.events.authorize(event_id, Action.VIEW)
         repository = self._entries(event_id)
-        total = await repository.count()
-        entries = await repository.page(offset, limit)
+        total = await repository.count(search)
+        entries = await repository.page(offset, limit, search)
         return EntryPage(total, view.event.frozen_at is not None, entries)
 
     async def id_to_row(self, event_id: uuid.UUID) -> list[Entry]:

@@ -135,8 +135,10 @@ async def list_entries(
     entries: EntryServiceDep,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> EntryPageOut:
-    page = await entries.page(event_id, offset, limit)
+    """Entries in list order. ``q`` keeps those whose ID or display label contains it."""
+    page = await entries.page(event_id, offset, limit, (q or "").strip() or None)
     return EntryPageOut(
         total=page.total, frozen=page.frozen, entries=[EntryOut.of(e) for e in page.entries]
     )

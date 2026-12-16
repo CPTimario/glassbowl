@@ -5,6 +5,7 @@ joins on that account's memberships. Another tenant's event behaves as if it doe
 return nothing and writes change nothing. There is deliberately no unscoped way in.
 """
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 
@@ -13,6 +14,15 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.models import Account, Event, EventMember, Role
+
+
+@dataclass(frozen=True)
+class EventDetails:
+    """What an event says about itself besides its name; each may be unset."""
+
+    date: dt.date | None = None
+    time_zone: str | None = None
+    organiser: str | None = None
 
 
 @dataclass(frozen=True)
@@ -53,9 +63,16 @@ class EventRepository:
         row = (await self.session.execute(self._mine().where(Event.id == event_id))).first()
         return EventView(*row) if row else None
 
-    async def create(self, name: str) -> EventView:
+    async def create(self, name: str, details: EventDetails | None = None) -> EventView:
         """A new event, owned by this account."""
-        event = Event(id=uuid.uuid4(), name=name)
+        details = details or EventDetails()
+        event = Event(
+            id=uuid.uuid4(),
+            name=name,
+            date=details.date,
+            time_zone=details.time_zone,
+            organiser=details.organiser,
+        )
         self.session.add(event)
         await self.session.flush()
         self.session.add(
@@ -64,11 +81,13 @@ class EventRepository:
         await self.session.flush()
         return EventView(event, Role.OWNER)
 
-    async def rename(self, event_id: uuid.UUID, name: str) -> bool:
+    async def update(self, event_id: uuid.UUID, values: dict[str, object]) -> bool:
+        """Set the given columns (name, date, time_zone, organiser) of one of this account's
+        events."""
         result = await self.session.execute(
             update(Event)
             .where(Event.id == event_id, Event.id.in_(self._my_event_ids()))
-            .values(name=name)
+            .values(**values)
             .returning(Event.id)
         )
         return result.scalar_one_or_none() is not None

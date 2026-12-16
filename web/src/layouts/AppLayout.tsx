@@ -5,12 +5,15 @@ import { useAuth } from '../auth/context'
 import { Lockup } from '../components/Logo'
 import { Button } from '../components/ui/Button'
 import { initials } from '../initials'
+
+import { CrumbContext } from './crumb'
 import './AppLayout.css'
 
-/** Signed-in pages: the top bar (lockup, account menu) over the page. */
+/** Signed-in pages: the top bar (lockup, the open event's name, account menu) over the page. */
 export function AppLayout() {
   const { account, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [crumb, setCrumb] = useState<string | null>(null)
   const [signOutFailed, setSignOutFailed] = useState(false)
   const email = account?.email ?? ''
   const accountRef = useRef<HTMLDivElement>(null)
@@ -34,7 +37,17 @@ export function AppLayout() {
   return (
     <>
       <header className="topbar">
-        <Lockup small />
+        <div className="topbar__place">
+          <Lockup small />
+          {crumb && (
+            <>
+              <span className="topbar__slash" aria-hidden="true">
+                /
+              </span>
+              <span className="topbar__crumb">{crumb}</span>
+            </>
+          )}
+        </div>
         <div className="topbar__account" ref={accountRef}>
           <button
             type="button"
@@ -69,7 +82,9 @@ export function AppLayout() {
           )}
         </div>
       </header>
-      <Outlet />
+      <CrumbContext value={setCrumb}>
+        <Outlet />
+      </CrumbContext>
     </>
   )
 }

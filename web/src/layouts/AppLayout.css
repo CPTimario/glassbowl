@@ -8,6 +8,25 @@
   background: var(--surface);
 }
 
+.topbar__place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.topbar__slash {
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.topbar__crumb {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .topbar__account {
   position: relative;
 }
