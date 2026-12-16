@@ -28,6 +28,8 @@ PUBLIC_KEY = bytes.fromhex(
 GENESIS_TIME = 1692803367
 PERIOD_SECONDS = 3
 DST = b"BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_"
+MAX_ROUND = 2**64
+"""Rounds are signed as a u64: anything at or past this isn't a round."""
 RELAYS = ("api.drand.sh", "api2.drand.sh", "api3.drand.sh", "drand.cloudflare.com")
 
 type Transport = Callable[[str, float], bytes]
@@ -68,6 +70,8 @@ def round_time(round_: int) -> int:
 
 def signature_is_valid(round_: int, signature: bytes) -> bool:
     """Check a round's BLS signature against the pinned quicknet public key."""
+    if not 1 <= round_ < MAX_ROUND:
+        return False
     try:
         sig = bls.G1Point.from_compressed_bytes(signature)  # rejects off-curve / off-subgroup
         public_key = bls.G2Point.from_compressed_bytes(PUBLIC_KEY)
@@ -97,11 +101,15 @@ def parse_beacon(body: bytes, expected_round: int | None) -> Beacon:
     """
     try:
         data = json.loads(body)
-        round_ = int(data["round"])
+        round_ = data["round"]
         signature = bytes.fromhex(data["signature"])
         randomness = bytes.fromhex(data["randomness"])
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
         raise ValueError(f"malformed beacon response: {error}") from error
+    # A JSON integer that fits the u64 the signed message holds: not "1000", 1000.5 or true, and
+    # nothing that would wrap around to another round's message.
+    if not isinstance(round_, int) or isinstance(round_, bool) or not 1 <= round_ < MAX_ROUND:
+        raise ValueError(f"malformed beacon response: round {round_!r}")
     if expected_round is not None and round_ != expected_round:
         raise ValueError(f"asked for round {expected_round}, got round {round_}")
     return verify_beacon(round_, signature, randomness)

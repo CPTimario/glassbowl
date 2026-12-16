@@ -197,7 +197,7 @@ def parse_event(data: object) -> Event:
     if not isinstance(data, Mapping):
         raise _invalid(f"an event must be a JSON object, got {type(data).__name__}")
     kind = data.get("type")
-    if kind not in _FIELDS:
+    if not isinstance(kind, str) or kind not in _FIELDS:
         raise _invalid(f"unknown event type {kind!r}")
     required, optional = _FIELDS[kind]
     keys = set(data) - {"type"}
@@ -211,7 +211,7 @@ def parse_event(data: object) -> Event:
         case "commit":
             batch_size = _int(data, "batchSize")
             prior = data.get("priorWinners", PriorWinners.EXCLUDE.value)
-            if prior not in {p.value for p in PriorWinners}:
+            if not isinstance(prior, str) or prior not in {p.value for p in PriorWinners}:
                 raise _invalid(f"priorWinners must be EXCLUDE or INCLUDE, got {prior!r}")
             event = Commit(
                 round=_int(data, "round"),

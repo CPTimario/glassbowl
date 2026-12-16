@@ -75,9 +75,27 @@ def test_randomness_must_be_the_hash_of_the_signature() -> None:
         verify_beacon(1000, signature, bytes(32))
 
 
-@pytest.mark.parametrize("signature", [b"", b"\x00" * 48, b"\xc0" + b"\x00" * 47, b"\x01" * 96])
+# x = 4 is on the curve but outside the G1 subgroup: a signature there must fail (spec §6).
+OFF_SUBGROUP = b"\x80" + b"\x00" * 46 + b"\x04"
+
+
+@pytest.mark.parametrize(
+    "signature", [b"", b"\x00" * 48, b"\xc0" + b"\x00" * 47, b"\x01" * 96, OFF_SUBGROUP]
+)
 def test_malformed_signatures_are_invalid(signature: bytes) -> None:
     assert not signature_is_valid(1000, signature)
+
+
+@pytest.mark.parametrize("round_", ["1000", 1000.5, True, 0, -1, 2**64 + 1000])
+def test_a_relay_round_must_be_a_u64_json_integer(round_: object) -> None:
+    with pytest.raises(ValueError, match="malformed"):
+        parse_beacon(json.dumps({**ROUND_1000, "round": round_}).encode(), None)
+
+
+def test_rounds_outside_a_u64_never_verify() -> None:
+    signature = bytes.fromhex(ROUND_1000["signature"])
+    assert not signature_is_valid(2**64 + 1000, signature)
+    assert not signature_is_valid(0, signature)
 
 
 @pytest.mark.slow

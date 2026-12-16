@@ -29,7 +29,7 @@ Early development. Nothing is deployed yet.
 | Path | What it holds |
 |---|---|
 | `packages/glassbowl-draw/` | The draw engine in Python (`glassbowl_draw`). |
-| `packages/glassbowl-draw-ts/` | The TypeScript port for the browser verifier (later). |
+| `packages/glassbowl-draw-ts/` | The TypeScript port, for the browser verifier. |
 | `spec/` | The `glassbowl-draw/v1` specification, for anyone writing their own verifier. |
 | `vectors/` | Shared test vectors both implementations must pass, with their JSON schemas. |
 | `server/` | The API: FastAPI, Postgres and Alembic migrations. See [`server/README.md`](server/README.md). |

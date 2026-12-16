@@ -1470,6 +1470,15 @@
       }
     },
     {
+      "name": "type not a string",
+      "event": {
+        "type": [
+          "commit"
+        ],
+        "round": 1
+      }
+    },
+    {
       "name": "missing field",
       "event": {
         "type": "commit",
@@ -1569,6 +1578,19 @@
         "batchSize": 2,
         "beaconRound": 9,
         "priorWinners": "exclude"
+      }
+    },
+    {
+      "name": "priorWinners not a string",
+      "event": {
+        "type": "commit",
+        "round": 1,
+        "batch": 1,
+        "batchSize": 2,
+        "beaconRound": 9,
+        "priorWinners": [
+          "EXCLUDE"
+        ]
       }
     },
     {
