@@ -1,0 +1,414 @@
+/* The presenter window, from the "5 · Presenter window" boards: a 1920 × 1080 stage, scaled to
+   the window by --px (see .projector in components.css), centred, letterboxed when the window
+   isn't 16:9. Positions are the boards' own, in stage pixels. */
+
+.present {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  user-select: none;
+}
+
+:root:fullscreen .present {
+  cursor: none;
+}
+
+.present__stage {
+  --u: var(--px);
+  position: relative;
+  width: calc(1920 * var(--u));
+  height: calc(1080 * var(--u));
+  overflow: hidden;
+}
+
+.present__head {
+  position: absolute;
+  top: calc(68 * var(--u));
+  right: calc(96 * var(--u));
+  left: calc(96 * var(--u));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(48 * var(--u));
+  height: calc(61 * var(--u));
+}
+
+.present__event {
+  display: flex;
+  align-items: center;
+  gap: calc(24 * var(--u));
+  min-width: 0;
+}
+
+.present__event img {
+  flex: none;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+}
+
+.present__name {
+  overflow: hidden;
+  font-size: calc(48 * var(--u));
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.present__live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(13 * var(--u));
+  padding: calc(8 * var(--u)) calc(24 * var(--u));
+  border-radius: var(--radius-full);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: calc(32 * var(--u));
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.present__live--lost {
+  background: var(--pending-tint);
+  color: var(--pending);
+}
+
+.present__dot {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.present__main {
+  position: absolute;
+  top: calc(216 * var(--u));
+  right: calc(96 * var(--u));
+  bottom: calc(96 * var(--u));
+  left: calc(96 * var(--u));
+  z-index: 1;
+}
+
+.present-pool {
+  position: absolute;
+  left: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: calc(352 * var(--u));
+}
+
+.present-pool--between {
+  top: calc(760 * var(--u));
+}
+
+.present-pool--countdown {
+  top: calc(740 * var(--u));
+}
+
+.present-pool--void {
+  top: calc(780 * var(--u));
+}
+
+.present-pool--winners {
+  top: calc(868 * var(--u));
+}
+
+.present__stage .proof-strip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  height: calc(96 * var(--u));
+}
+
+/* Type shared by the screens */
+.present-eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(32 * var(--u));
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.present-headline {
+  margin: 0;
+  font-size: calc(120 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: calc(-2.4 * var(--u));
+}
+
+.present-sub {
+  max-width: calc(1300 * var(--u));
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(48 * var(--u));
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* 5.1 · Between draws */
+.present-between {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(64 * var(--u));
+  padding-top: calc(32 * var(--u));
+}
+
+.present-between__round {
+  margin: calc(16 * var(--u)) 0 calc(35 * var(--u));
+  color: var(--muted);
+  font-size: calc(48 * var(--u));
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.present-between__scan {
+  margin: calc(48 * var(--u)) 0 0;
+  color: var(--primary);
+  font-size: calc(40 * var(--u));
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.present-between__url {
+  margin: calc(8 * var(--u)) 0 0;
+  color: var(--muted);
+  font-size: calc(32 * var(--u));
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* The quiet zone round the code is the card's padding: four modules or more. */
+.present-qr {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(314 * var(--u));
+  height: calc(314 * var(--u));
+  padding: calc(32 * var(--u));
+  border-radius: var(--radius-lg);
+  background: var(--slate-0);
+}
+
+.qr-code {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--slate-900);
+}
+
+/* 5.2 · Locked in, counting down; 5.6 · Batch void */
+.present-locked,
+.present-void {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  margin: calc(59 * var(--u)) 0 calc(35 * var(--u));
+  color: var(--primary);
+  font-size: calc(48 * var(--u));
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.present-void {
+  color: var(--void);
+}
+
+.present-locked svg,
+.present-void svg {
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+}
+
+.present-countdown {
+  margin: 0 0 calc(32 * var(--u));
+  font-size: calc(160 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: calc(-3.2 * var(--u));
+}
+
+.present-countdown__clock {
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.present-void + .present-headline {
+  margin-bottom: calc(40 * var(--u));
+}
+
+/* 5.3–5.5 · Winners */
+.present-winners {
+  margin-top: calc(83 * var(--u));
+}
+
+.present-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, calc(560 * var(--u)));
+  justify-content: center;
+  margin: calc(16 * var(--u)) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.present-row .projector-winner {
+  gap: calc(24 * var(--u));
+}
+
+.present-row .projector-winner__id {
+  font-size: calc(120 * var(--u));
+  letter-spacing: calc(-2.4 * var(--u));
+}
+
+.present-row .projector-winner__label {
+  font-size: calc(40 * var(--u));
+  overflow-wrap: anywhere;
+}
+
+.present-one {
+  margin-top: calc(-16 * var(--u));
+  text-align: center;
+}
+
+.present-one .projector-winner {
+  gap: calc(20 * var(--u));
+}
+
+.present-one .projector-winner__label {
+  overflow-wrap: anywhere;
+}
+
+.present-ball {
+  display: block;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  margin: 0 auto calc(40 * var(--u));
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.present-one .present-ball {
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+  margin-bottom: calc(32 * var(--u));
+}
+
+.present-winners .projector-grid {
+  row-gap: calc(95 * var(--u));
+}
+
+.present-meta {
+  position: absolute;
+  top: calc(576 * var(--u));
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(32 * var(--u));
+  color: var(--muted);
+  font-size: calc(32 * var(--u));
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.present-pager,
+.present-proof {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  margin: 0;
+}
+
+.present-proof {
+  font-family: var(--font-mono);
+}
+
+.present-pager__dot {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.present-pager__dot--on {
+  background: var(--primary);
+}
+
+/* The reveal: each winner's gold ball lifts out of the pool, then the winner rises in, in the
+   locked-in order. Cosmetic only: the result was public before this frame. */
+@keyframes present-lift {
+  from {
+    opacity: 0;
+    transform: translateY(calc(400 * var(--px)));
+  }
+}
+
+@keyframes present-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(24 * var(--px)));
+  }
+}
+
+.present-ball {
+  animation: present-lift 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.present-winners .projector-winner {
+  animation: present-rise var(--duration-slow) ease-out 300ms both;
+}
+
+.present-winners li:nth-child(2) .present-ball {
+  animation-delay: 150ms;
+}
+
+.present-winners li:nth-child(2) .projector-winner {
+  animation-delay: 450ms;
+}
+
+.present-winners li:nth-child(3) .present-ball {
+  animation-delay: 300ms;
+}
+
+.present-winners li:nth-child(3) .projector-winner {
+  animation-delay: 600ms;
+}
+
+.present-winners .projector-grid .projector-winner {
+  animation-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .present-ball,
+  .present-winners .projector-winner {
+    animation: none;
+  }
+}
+
+/* The keyboard hint, between the header and the eyebrow, for the first seconds. */
+.present-hint {
+  position: fixed;
+  top: calc(50% - 390 * var(--px));
+  left: 50%;
+  z-index: 3;
+  margin: 0;
+  padding: calc(8 * var(--px)) calc(24 * var(--px));
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: calc(32 * var(--px));
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}

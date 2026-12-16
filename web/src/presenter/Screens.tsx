@@ -1,0 +1,170 @@
+import type { ReactNode } from 'react'
+
+import { LockIcon, VoidIcon } from '../components/icons'
+import { Symbol } from '../components/Logo'
+import { ProjectorWinner, ProjectorWinnerGrid, type ProofKind, ProofStrip } from '../components/presenter/Projector'
+import { ProjectorPool } from '../components/presenter/ProjectorPool'
+import type { Winner } from '../components/ui/cards'
+import { clock } from '../console/time'
+import { QrCode } from './QrCode'
+
+/** The presenter window's screens, 5.1–5.6 on the "5 · Presenter window" boards: a 1920 × 1080
+ * stage scaled to the window (``.projector``), always dark. */
+
+/** Where the pool starts on each screen, in the stage's pixels: clear of what's above it. */
+type PoolAt = 'between' | 'countdown' | 'winners' | 'void'
+
+export function Stage(props: {
+  name: string | null
+  online: boolean
+  pool: PoolAt
+  /** Between draws, the gold balls rest in the pool. */
+  resting?: boolean
+  strip?: { kind: ProofKind; fingerprint?: string }
+  checkUrl: string
+  children: ReactNode
+}) {
+  return (
+    <div className="present projector">
+      <div className="present__stage">
+        <header className="present__head">
+          <span className="present__event">
+            <Symbol size={56} />
+            {props.name && <span className="present__name">{props.name}</span>}
+          </span>
+          <span className={props.online ? 'present__live' : 'present__live present__live--lost'} role="status">
+            <span className="present__dot" />
+            {props.online ? 'Live' : 'Reconnecting…'}
+          </span>
+        </header>
+        <main className="present__main">{props.children}</main>
+        <ProjectorPool className={`present-pool present-pool--${props.pool}`} resting={props.resting} />
+        {props.strip && <ProofStrip checkUrl={props.checkUrl} {...props.strip} />}
+      </div>
+    </div>
+  )
+}
+
+/** 5.1: before a round starts, or once every winner is drawn. */
+export function BetweenScreen({ eyebrow, headline, checkUrl }: { eyebrow: string; headline: string; checkUrl: string }) {
+  return (
+    <div className="present-between">
+      <div>
+        {eyebrow && <p className="present-between__round">{eyebrow}</p>}
+        <h1 className="present-headline">{headline}</h1>
+        <p className="present-between__scan">Scan to check any draw on your phone</p>
+        <p className="present-between__url">{checkUrl.replace(/^https?:\/\//, '')}</p>
+      </div>
+      <div className="present-qr">
+        <QrCode value={checkUrl} label="QR code for the audit page" />
+      </div>
+    </div>
+  )
+}
+
+/** 5.2: locked in, counting down to the random number. ``left`` is in seconds. */
+export function CountdownScreen(props: { eyebrow: string; beaconRound: string; left: number; held: boolean; round: number }) {
+  const due = props.left <= 0
+  return (
+    <>
+      <p className="present-eyebrow">{props.eyebrow}</p>
+      <p className="present-locked">
+        <LockIcon />
+        Locked in · random number {props.beaconRound}
+      </p>
+      {!due && (
+        <>
+          <p className="present-countdown" aria-live="off">
+            Drawing in <span className="present-countdown__clock">{clock(props.left)}</span>
+          </p>
+          <p className="present-sub">Nobody knows the result yet, not even us.</p>
+        </>
+      )}
+      {due && !props.held && (
+        <>
+          <p className="present-countdown">Drawing now…</p>
+          <p className="present-sub">Checking the random number.</p>
+        </>
+      )}
+      {due && props.held && (
+        <>
+          <p className="present-countdown">Drawn.</p>
+          <p className="present-sub">The winners go up when round {props.round} is complete.</p>
+        </>
+      )}
+    </>
+  )
+}
+
+/** 5.3–5.5: one screen of a revealed batch. Up to three winners stand large in a row; more go in
+ * the 5 × 2 grid; one at a time shows a single winner, bigger. ``replay`` restarts the reveal
+ * animation when it changes. */
+export function WinnersScreen(props: {
+  eyebrow: string
+  winners: Winner[]
+  one: boolean
+  replay: string
+  page: { at: number; of: number } | null
+  proof: string
+}) {
+  const { winners } = props
+  return (
+    <>
+      <p className="present-eyebrow">{props.eyebrow}</p>
+      <div className="present-winners" key={props.replay}>
+        {props.one && winners[0] && (
+          <div className="present-one">
+            <span className="present-ball" aria-hidden="true" />
+            <ProjectorWinner winner={winners[0]} />
+          </div>
+        )}
+        {!props.one && winners.length <= 3 && (
+          <ol className="present-row">
+            {winners.map((winner) => (
+              <li key={winner.id}>
+                <span className="present-ball" aria-hidden="true" />
+                <ProjectorWinner winner={winner} />
+              </li>
+            ))}
+          </ol>
+        )}
+        {!props.one && winners.length > 3 && <ProjectorWinnerGrid winners={winners} />}
+      </div>
+      <div className="present-meta">
+        {props.page && props.page.of > 1 ? (
+          <p className="present-pager">
+            {Array.from({ length: Math.min(props.page.of, 12) }, (_, i) => (
+              <span key={i} className={i === props.page?.at ? 'present-pager__dot present-pager__dot--on' : 'present-pager__dot'} />
+            ))}
+            Screen {props.page.at + 1} of {props.page.of}
+          </p>
+        ) : (
+          <span />
+        )}
+        <p className="present-proof">{props.proof}</p>
+      </div>
+    </>
+  )
+}
+
+/** 5.6: the batch was voided; it's locked in again and redrawn. */
+export function VoidScreen({ eyebrow, batch, why }: { eyebrow: string; batch: number; why: string | null }) {
+  return (
+    <>
+      <p className="present-eyebrow">{eyebrow}</p>
+      <p className="present-void">
+        <VoidIcon />
+        Batch {batch} is void
+      </p>
+      <h1 className="present-headline">Nothing was drawn.</h1>
+      <p className="present-sub">
+        {why && `${why} `}
+        We’ll lock in batch {batch} again and draw in a moment.
+      </p>
+    </>
+  )
+}
+
+export function Message({ children }: { children: ReactNode }) {
+  return <p className="present-sub">{children}</p>
+}
