@@ -24,7 +24,13 @@ class Settings(BaseSettings):
     needs a session-level connection, so with Neon this is the direct endpoint, not the pooler."""
 
     app_url: str = "http://localhost:5173"
-    """Where the web app runs: sign-in links point at ``{app_url}/sign-in?token=...``."""
+    """Where the web app runs: sign-in links point at ``{app_url}/sign-in?token=...``, and its
+    origin is the one CORS lets call the API with the session cookie."""
+
+    extra_cors_origins: list[str] = []
+    """More origins allowed to call the API with credentials, beyond ``app_url``'s. Empty in
+    production: ``www.glassbowl.app`` redirects to the app, and preview deployments on
+    ``pages.dev`` are cross-site, so the session cookie wouldn't reach the API from them."""
 
     sign_in_link_lifetime: timedelta = timedelta(minutes=15)
     session_lifetime: timedelta = timedelta(days=30)

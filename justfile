@@ -5,12 +5,16 @@ set dotenv-load
 default:
     @just --list
 
-# Install the packages and dev tools into .venv
+# Install the packages and dev tools into .venv, and the web app's into web/node_modules
 sync:
     uv sync
+    cd web && pnpm install --frozen-lockfile
 
-# Lint, formatting, types and tests: what CI runs
-check: lint format-check typecheck test
+# Everything CI runs: the Python checks and the web app's
+check: check-python check-web
+
+# Lint, formatting, types and tests for the Python packages and the server
+check-python: lint format-check typecheck test
 
 # Lint with ruff
 lint:
@@ -65,3 +69,11 @@ serve:
 # Run the server tests against the Docker database
 test-server *args:
     GLASSBOWL_REQUIRE_DB=1 uv run pytest server/tests {{ args }}
+
+# Lint, type check, test and build the web app
+check-web:
+    cd web && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+
+# Run the web app on http://localhost:5173 against the local API (`just serve`)
+web:
+    cd web && pnpm dev

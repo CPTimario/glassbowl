@@ -9,6 +9,10 @@ from glassbowl_server.db import SessionDep
 
 router = APIRouter()
 
+PUBLIC = {"Access-Control-Allow-Origin": "*"}
+"""Any page may read whether the API is up: the web app's wake screen needs it on preview
+deployments too, which CORS otherwise refuses. No cookie is read, so ``*`` gives nothing away."""
+
 
 @router.get("/health")
 async def health(session: SessionDep) -> JSONResponse:
@@ -16,5 +20,7 @@ async def health(session: SessionDep) -> JSONResponse:
     try:
         await session.execute(text("SELECT 1"))
     except (SQLAlchemyError, OSError):
-        return JSONResponse({"status": "unavailable", "database": "unreachable"}, status_code=503)
-    return JSONResponse({"status": "ok", "database": "ok"})
+        return JSONResponse(
+            {"status": "unavailable", "database": "unreachable"}, status_code=503, headers=PUBLIC
+        )
+    return JSONResponse({"status": "ok", "database": "ok"}, headers=PUBLIC)

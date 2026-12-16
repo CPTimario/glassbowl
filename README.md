@@ -33,21 +33,21 @@ Early development. Nothing is deployed yet.
 | `spec/` | The `glassbowl-draw/v1` specification, for anyone writing their own verifier. |
 | `vectors/` | Shared test vectors both implementations must pass, with their JSON schemas. |
 | `server/` | The API: FastAPI, Postgres and Alembic migrations. See [`server/README.md`](server/README.md). |
-| `web/` | React app (later). |
+| `web/` | The React web app (Cloudflare Pages); see `web/README.md`. |
 
 The Python side is a [uv](https://docs.astral.sh/uv/) workspace: the root `pyproject.toml` holds the shared dev tools and their settings.
 
 ## Running the checks
 
-Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 if you don't have it) and [just](https://just.systems).
+Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 if you don't have it), [just](https://just.systems), and for the web app Node 24 with [pnpm](https://pnpm.io) (`corepack enable` gives you the version `web/package.json` asks for).
 
 ```sh
-just sync       # create .venv with the packages and dev tools
-just check      # lint, format check, type check (strict) and tests
+just sync       # create .venv with the packages and dev tools, and install the web app's
+just check      # everything CI runs: Python (lint, format, strict types, tests) and web (lint, types, tests, build)
 just fix        # apply lint fixes and formatting
 just test-fast  # tests without the slow statistical ones
 ```
 
 The server's database tests need Postgres: copy `.env.example` to `.env` once, then `just db-up` starts it in Docker. With a `.env`, `just check` runs those tests too, so start the database first; without one (as for the draw engine alone) they're skipped.
 
-Run `just` to list every recipe. CI runs `just check` on every pull request and on pushes to `main`.
+Run `just` to list every recipe; `just check-python` and `just check-web` run each half. CI runs both, as separate jobs, on every pull request and on pushes to `main`.
