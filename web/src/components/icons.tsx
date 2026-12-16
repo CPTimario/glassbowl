@@ -237,3 +237,24 @@ export function CopyIcon({ size }: IconProps) {
     </Icon>
   )
 }
+
+/** An arrow out of a tray: sharing a result. */
+export function ShareIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M10 2.5V12.5" />
+      <path d="M6.667 5.833L10 2.5L13.333 5.833" />
+      <path d="M4.167 10V15.833C4.167 16.333 4.5 16.667 5 16.667H15C15.5 16.667 15.833 16.333 15.833 15.833V10" />
+    </Icon>
+  )
+}
+
+/** A ball dropping into a bowl: a draw being re-run. */
+export function DrawIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M2.917 9.167H4.583C4.583 13.75 7 16.667 10 16.667C13 16.667 15.417 13.75 15.417 9.167H17.083" />
+      <circle cx="10" cy="5.833" r="2.5" />
+    </Icon>
+  )
+}

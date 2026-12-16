@@ -1,0 +1,8 @@
+{
+  "name": "glassbowl",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24"
+  }
+}

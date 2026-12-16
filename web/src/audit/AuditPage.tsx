@@ -1,15 +1,14 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 
-import { DownloadIcon, InfoIcon, VoidIcon } from '../components/icons'
+import { InfoIcon, VoidIcon } from '../components/icons'
 import { Symbol } from '../components/Logo'
 import { Badge } from '../components/ui/Badge'
-import { Button } from '../components/ui/Button'
 import { shortHash } from '../components/ui/shortHash'
 import { useNow } from '../console/time'
 import { formatDay } from '../dates'
 import { beaconUrl } from '../public/drand'
-import { PublicError, type PublicEvent, publicBundle, publicEvent } from '../public/publicApi'
+import { PublicError, type PublicEvent, type PublicResult, publicEvent } from '../public/publicApi'
 import { usePublicState } from '../public/usePublicState'
 import { EntryList } from './EntryList'
 import {
@@ -24,7 +23,10 @@ import {
   voidWords,
   waitingWords,
 } from './record'
-import { saveFile } from './save'
+import { changedSince, stillChecked } from './checked'
+import { CheckPanel } from './CheckPanel'
+import { type CheckState, useCheck } from './useCheck'
+import type { BatchCheck } from './verify'
 import './audit.css'
 
 /** The public audit page (issue #22, boards 6.1–6.2): every round, batch, commitment, random
@@ -34,6 +36,11 @@ import './audit.css'
  * uses the page. IDs and fingerprints only, never names. */
 export function AuditPage() {
   const { eventId = '' } = useParams()
+  // A new event starts from scratch: no check, details or results carried over from the last one.
+  return <AuditEvent key={eventId} eventId={eventId} />
+}
+
+function AuditEvent({ eventId }: { eventId: string }) {
   const live = usePublicState(eventId, { every: true, sleeps: true })
   const [about, setAbout] = useState<PublicEvent | null>(null)
   const [missing, setMissing] = useState(false)
@@ -66,6 +73,15 @@ export function AuditPage() {
   const { setFast } = live
   useEffect(() => setFast(due), [due, setFast])
 
+  // The results the page shows, by place in the index (a gap where one isn't loaded yet): the
+  // check compares each with the bundle's batch in the same place.
+  const { index, results } = live
+  const published = useCallback(
+    (): (PublicResult | undefined)[] => (index ? index.batches.map((b) => results[b.result]) : []),
+    [index, results],
+  )
+  const check = useCheck(eventId, published)
+
   return (
     <div className="audit">
       <header className="audit-top">
@@ -86,20 +102,31 @@ export function AuditPage() {
         {live.missing || missing ? (
           <p className="lead">There’s no public record at this address. Check the link or scan the code again.</p>
         ) : (
-          <Record eventId={eventId} about={about} record={record} online={live.online} asleep={live.asleep} now={now} />
+          <Record
+            eventId={eventId}
+            about={about}
+            record={record}
+            online={live.online}
+            asleep={live.asleep}
+            now={now}
+            check={check.state}
+            onCheck={() => void check.start()}
+          />
         )}
       </main>
     </div>
   )
 }
 
-function Record({ eventId, about, record, online, asleep, now }: {
+function Record({ eventId, about, record, online, asleep, now, check, onCheck }: {
   eventId: string
   about: PublicEvent | null
   record: EventRecord | null
   online: boolean
   asleep: boolean
   now: number
+  check: CheckState
+  onCheck: () => void
 }) {
   const facts = [
     about?.date ? formatDay(about.date) : null,
@@ -108,6 +135,8 @@ function Record({ eventId, about, record, online, asleep, now }: {
     record ? (record.rounds.length === 1 ? '1 round' : `${record.rounds.length} rounds`) : null,
     'updated after every batch',
   ].filter(Boolean)
+  const allRows = (record?.rounds.flatMap((round) => round.rows) ?? []).toSorted((a, b) => a.index - b.index)
+  const checks = check.phase === 'done' ? check.verdict.batches : null
   const drawn = record?.rounds.filter((round) => round.rows.length > 0) ?? []
   const later = record?.rounds.filter((round) => round.rows.length === 0) ?? []
 
@@ -141,10 +170,24 @@ function Record({ eventId, about, record, online, asleep, now }: {
           </p>
         </div>
       </div>
-      <FullRecord eventId={eventId} />
+      <CheckPanel
+        eventId={eventId}
+        eventName={about?.name ?? 'this raffle'}
+        rows={allRows}
+        state={check}
+        stale={check.phase === 'done' && changedSince(allRows, check.verdict.batches)}
+        onStart={onCheck}
+        onFindId={findId}
+      />
       {record === null && <p className="muted">Loading the record…</p>}
       {drawn.map((round) => (
-        <RoundSection key={round.round.round} record={round} first={round.round.round === record?.rounds[0]?.round.round} now={now} />
+        <RoundSection
+          key={round.round.round}
+          record={round}
+          first={round.round.round === record?.rounds[0]?.round.round}
+          now={now}
+          checks={checks}
+        />
       ))}
       {later.map((round) => (
         <p key={round.round.round} className="muted">
@@ -157,38 +200,11 @@ function Record({ eventId, about, record, online, asleep, now }: {
   )
 }
 
-/** The audit bundle, saved as a file: fetched, since the API is another origin and a plain link
- * would open the JSON on a phone instead of saving it. */
-function FullRecord({ eventId }: { eventId: string }) {
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const download = async () => {
-    setBusy(true)
-    setFailed(false)
-    try {
-      const { blob, name } = await publicBundle(eventId)
-      saveFile(blob, name)
-    } catch {
-      setFailed(true)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="audit-check">
-      <Button variant="secondary" disabled={busy} onClick={() => void download()}>
-        <DownloadIcon />
-        {busy ? 'Preparing the record…' : 'Download the full record'}
-      </Button>
-      <p className="muted">
-        Everything needed to re-run every draw yourself: the entry list’s fingerprints, each random number, and the audit
-        log. One file, in JSON.
-      </p>
-      <p role="status" className="audit-check__answer">
-        {failed && 'The record couldn’t be downloaded. Check your connection and try again.'}
-      </p>
-    </div>
-  )
+/** "Find your ID" from the check's result: to the search field, ready to type. */
+function findId() {
+  const field = document.getElementById('find-id')
+  field?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }) // not in every test DOM
+  field?.focus({ preventScroll: true })
 }
 
 function Stats({ record }: { record: EventRecord }) {
@@ -220,7 +236,13 @@ function Stats({ record }: { record: EventRecord }) {
 
 const short = (text: string) => (text.length > 24 ? `${text.slice(0, 23).trimEnd()}…` : text)
 
-function RoundSection({ record, first, now }: { record: RoundRecord; first: boolean; now: number }) {
+function RoundSection({ record, first, now, checks }: {
+  record: RoundRecord
+  first: boolean
+  now: number
+  /** The last check's result per batch, by index; ``null`` before one has run. */
+  checks: BatchCheck[] | null
+}) {
   const { round, rows } = record
   const title = round.prize ? `Round ${round.round} · ${round.prize}` : `Round ${round.round}`
   const notes = rows.flatMap((row) => notesOf(row))
@@ -259,7 +281,7 @@ function RoundSection({ record, first, now }: { record: RoundRecord; first: bool
                   <Winners row={row} />
                 </td>
                 <td role="cell" data-label="Status">
-                  <Status row={row} now={now} round={record} />
+                  <Status row={row} now={now} round={record} check={checks?.[row.index]} />
                 </td>
               </tr>
             ))}
@@ -322,13 +344,21 @@ function Winners({ row }: { row: Row }) {
   )
 }
 
-function Status({ row, now, round }: { row: Row; now: number; round: RoundRecord }) {
+function Status({ row, now, round, check }: {
+  row: Row
+  now: number
+  round: RoundRecord
+  check: BatchCheck | undefined
+}) {
+  if (check?.state === 'mismatch' && check.commitmentHash === row.commitmentHash) return <Badge kind="void">Doesn’t match</Badge>
   if (row.status === 'VOIDED') return <Badge kind="void">Void · {short(voidWords(row.voidReason).text)}</Badge>
   if (row.status === 'COMMITTED') return <Badge kind="pending">{waitingWords(row, round.round, now)}</Badge>
   const redraws = row.replacements
   if (redraws.length > 1) return <Badge kind="redraw">{redraws.length} redraws · reasons below</Badge>
   if (redraws.length === 1) return <Badge kind="redraw">Redraw · {short(redraws[0].reason)}</Badge>
-  return <Badge kind="verified">Checked</Badge>
+  // "Checked" only once this device has re-run the batch; until then it's just drawn.
+  if (stillChecked(row, check)) return <Badge kind="verified">Checked</Badge>
+  return <Badge kind="neutral">Drawn</Badge>
 }
 
 /** The reasons under a round's table: each redraw and void, in plain words. */

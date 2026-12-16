@@ -129,6 +129,11 @@ export async function publicEvent(eventId: string, { fresh = false }: { fresh?: 
 export const publicEntries = (eventId: string) =>
   publicView<PublicEntry[]>(`/public/events/${encodeURIComponent(eventId)}/entries`)
 
+/** Where the bundle up to audit record ``upto`` lives: it never changes, so anyone can fetch the
+ * exact record a check ran on. */
+export const bundleAt = (eventId: string, upto: number) =>
+  `${API_URL}/public/events/${encodeURIComponent(eventId)}/bundles/${upto}`
+
 /** The latest audit bundle, everything needed to re-run every draw offline, as a file to save. It's
  * fetched rather than linked: the API is another origin, where browsers ignore ``download``. */
 export async function publicBundle(eventId: string): Promise<{ blob: Blob; name: string }> {

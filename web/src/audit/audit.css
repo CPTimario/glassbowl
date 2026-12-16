@@ -143,6 +143,198 @@
   font-size: 15px;
 }
 
+/* The check on this device (boards 6.2–6.4). */
+.audit-verify {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 560px;
+}
+
+.audit-verify > p {
+  margin: 0;
+}
+
+.audit-verify__progress {
+  display: grid;
+  gap: var(--space-8);
+  font-size: 14px;
+}
+
+.audit-verify__bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+
+.audit-verify__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-verify__bar span {
+    transition: none;
+  }
+}
+
+.audit-verify__steps {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-verify__step {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--space-12);
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.audit-verify__step svg {
+  margin-top: 1px;
+}
+
+.audit-verify__step--done svg {
+  color: var(--verified);
+}
+
+.audit-verify__step--now {
+  font-weight: 600;
+}
+
+.audit-verify__step--now svg {
+  color: var(--primary);
+}
+
+.audit-verify__step--todo {
+  color: var(--muted);
+}
+
+.audit-verify__todo {
+  width: 20px;
+  height: 20px;
+  border: var(--border-default) solid var(--border-strong);
+  border-radius: var(--radius-full);
+}
+
+.audit-verify__result {
+  display: grid;
+  gap: var(--space-12);
+  padding: 20px;
+  border-radius: 16px;
+}
+
+.audit-verify__result h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.audit-verify__result p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.audit-verify__result--ok {
+  background: var(--verified-tint);
+}
+
+.audit-verify__result--ok svg,
+.audit-verify__result--ok h2 {
+  color: var(--verified);
+}
+
+.audit-verify__result--bad {
+  background: var(--void-tint);
+}
+
+.audit-verify__result--bad svg,
+.audit-verify__result--bad h2 {
+  color: var(--void);
+}
+
+.audit-verify__difference {
+  display: grid;
+  gap: 10px;
+  padding: var(--space-16);
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.audit-verify__difference p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.audit-verify__label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.audit-verify__difference dl,
+.audit-verify__details dl {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.audit-verify__difference dl div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: var(--space-8);
+}
+
+.audit-verify__difference dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.audit-verify__actions,
+.audit-verify__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.audit-verify__stale p {
+  margin: 0;
+}
+
+.audit-verify__details summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.audit-verify__details dl {
+  margin-top: var(--space-12);
+  font-size: 14px;
+}
+
+.audit-verify__details dt {
+  color: var(--muted);
+}
+
+.audit-verify__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* A round: heading, the batch table, then the reasons for any redraw or void. */
 .audit-round {
   display: grid;
@@ -340,4 +532,8 @@
   .audit-find .field {
     flex-basis: 100%;
   }
+}
+
+.audit-verify__hash {
+  font-family: var(--font-mono);
 }
