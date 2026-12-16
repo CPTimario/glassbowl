@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from glassbowl_server import health
+from glassbowl_server import cpu, health
 from glassbowl_server.api import auth, entries, events, live, rounds
 from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
@@ -15,6 +15,7 @@ from glassbowl_server.config import Settings
 from glassbowl_server.csrf import require_client_header
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource
+from glassbowl_server.draws.replays import Replays
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.email import EmailSender, LogEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
@@ -38,11 +39,16 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        cpu.warm_up()
         engine = create_engine(str(settings.database_url))
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.resolver = Resolver(
-            app.state.sessionmaker, beacon_source or DrandBeaconSource(), clock, settings
+            app.state.sessionmaker,
+            beacon_source or DrandBeaconSource(),
+            clock,
+            settings,
+            app.state.replays,
         )
         listen_url = settings.listen_database_url or settings.database_url
         app.state.broker = Broker(connect_args(str(listen_url)))
@@ -61,6 +67,7 @@ def create_app(
     app.state.clock = clock
     app.state.versions = VersionCache(settings.version_cache_ttl.total_seconds())
     app.state.results = ResultCache[bytes]()
+    app.state.replays = Replays()
     app.state.bundles = BundleCaches(latest_ttl=settings.version_cache_ttl.total_seconds())
     install_error_handlers(app)
     app.middleware("http")(require_client_header)

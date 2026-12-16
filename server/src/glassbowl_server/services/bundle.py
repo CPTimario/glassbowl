@@ -27,7 +27,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from glassbowl_draw import ALGORITHM
 from glassbowl_draw.merkle import entry_leaf_from_hash, leaf_hash
 from glassbowl_server.audit.chain import AuditRecord, format_time
-from glassbowl_server.draws.log import replay_draws, replay_entries
+from glassbowl_server.cpu import in_thread
+from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
 from glassbowl_server.live.publication import (
     DRAW_PREFIX,
@@ -89,9 +90,10 @@ def _public_prefix(records: list[AuditRecord], publication: Publication) -> int:
 
 
 class BundleService:
-    def __init__(self, session: AsyncSession, caches: BundleCaches) -> None:
+    def __init__(self, session: AsyncSession, caches: BundleCaches, replays: Replays) -> None:
         self.session = session
         self.caches = caches
+        self.replays = replays
 
     async def latest(self, event_id: uuid.UUID) -> int:
         """The newest bundle's ``upto``, held for a second like the public version."""
@@ -122,7 +124,7 @@ class BundleService:
         async with self.caches.building:
             entries = await self._entries(event_id) if frozen is not None else None
             batches = await self._batches(event_id, draws, publication)
-            body = await asyncio.to_thread(
+            body = await in_thread(
                 _render, event_id, upto, included, draws, frozen, entries, batches
             )
         self.caches.bundles.put((event_id, upto), body)
@@ -132,7 +134,7 @@ class BundleService:
         cached = self.caches.entries.get((event_id, 0))
         if cached is None:
             rows = await EntryRepository(self.session, event_id).for_replay()
-            cached = await asyncio.to_thread(_entries_json, rows)
+            cached = await in_thread(_entries_json, rows)
             self.caches.entries.put((event_id, 0), cached)
         return cached
 
@@ -146,9 +148,9 @@ class BundleService:
         last = draws[-1].seq
         cached = self.caches.batches.get((event_id, last))
         if cached is None:
-            rows = await EntryRepository(self.session, event_id).for_replay()
+            entries = EntryRepository(self.session, event_id)
             events = [_event(r) for r in draws]
-            replayed = await asyncio.to_thread(replay_draws, event_id, replay_entries(rows), events)
+            replayed = await self.replays.batches(event_id, events, entries.for_replay)
             by_record = {r.seq: r for r in draws}
             commitments = publication.commitments[: len(replayed)]
             cached = [

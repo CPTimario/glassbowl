@@ -33,7 +33,8 @@ from glassbowl_draw.raffle import Event, Reveal, Void
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
-from glassbowl_server.draws.log import draw_events, event_json, replay_draws, replay_entries
+from glassbowl_server.draws.log import draw_events, event_json
+from glassbowl_server.draws.replays import Replays
 from glassbowl_server.models import PendingBatch
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import PendingBatchRepository
@@ -55,11 +56,13 @@ class Resolver:
         beacons: BeaconSource,
         clock: Clock,
         settings: Settings,
+        replays: Replays,
     ) -> None:
         self.sessionmaker = sessionmaker
         self.beacons = beacons
         self.clock = clock
         self.settings = settings
+        self.replays = replays
         self._wake = asyncio.Event()
         self._slots = asyncio.Semaphore(CONCURRENCY)
 
@@ -156,8 +159,8 @@ class Resolver:
             audit = AuditRepository(session, event_id)
             logged = await draw_events(audit)
             # Replaying with the new event checks it against the engine's rules before logging.
-            replay_draws(
-                event_id, replay_entries(await entries.for_replay()), [*logged, event_json(event)]
+            await self.replays.batches(
+                event_id, [*logged, event_json(event)], entries.for_replay, keep=False
             )
             kind = "draw.reveal" if isinstance(event, Reveal) else "draw.void"
             await audit.append(kind, payload, self.clock())

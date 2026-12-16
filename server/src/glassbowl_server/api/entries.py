@@ -12,9 +12,10 @@ from pydantic import BaseModel
 from glassbowl_server.api.deps import ClockDep, EventServiceDep
 from glassbowl_server.db import SessionDep
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES, SourceFormat
+from glassbowl_server.entries.preparing import ColumnChoice
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Entry
-from glassbowl_server.services.entries import ColumnChoice, EntryService
+from glassbowl_server.services.entries import EntryService
 
 router = APIRouter(tags=["entries"])
 

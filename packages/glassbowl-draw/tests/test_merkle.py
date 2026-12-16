@@ -11,6 +11,7 @@ from glassbowl_draw.merkle import (
     entry_leaf_from_hash,
     leaf_hash,
     merkle_root,
+    merkle_root_from_hashes,
     node_hash,
     private_columns_hash,
 )
@@ -132,3 +133,24 @@ def test_a_leaf_can_be_rebuilt_from_the_stored_private_hash() -> None:
 def test_a_stored_private_hash_must_be_lowercase_hex() -> None:
     with pytest.raises(ValueError, match="hex"):
         entry_leaf_from_hash("E-0001", "AB" * 32)
+
+
+def _recursive_root(leaves: list[bytes]) -> bytes:
+    """RFC 9162 §2.1.1 as written: split at the largest power of two below the size."""
+    if len(leaves) == 1:
+        return leaf_hash(leaves[0])
+    split = 1 << ((len(leaves) - 1).bit_length() - 1)
+    return node_hash(_recursive_root(leaves[:split]), _recursive_root(leaves[split:]))
+
+
+def test_root_matches_the_recursive_definition_at_every_size() -> None:
+    leaves = [i.to_bytes(2, "big") for i in range(300)]
+    for size in range(1, len(leaves) + 1):
+        assert merkle_root(leaves[:size]) == _recursive_root(leaves[:size]), size
+
+
+def test_root_from_leaf_hashes_is_the_same_root() -> None:
+    leaves = [bytes([i]) for i in range(13)]
+    assert merkle_root_from_hashes([leaf_hash(leaf) for leaf in leaves]) == merkle_root(leaves)
+    with pytest.raises(EmptyPoolError):
+        merkle_root_from_hashes([])

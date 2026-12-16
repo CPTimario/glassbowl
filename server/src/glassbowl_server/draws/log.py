@@ -6,12 +6,11 @@ always ``glassbowl_draw.raffle.replay_json`` over those records: the server and 
 the same code on the same log. The raffle ID in commitments is the event's UUID.
 """
 
-import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_draw.raffle import Batch, Commit, Entry, Event, Redraw, Reveal, Void, replay_json
+from glassbowl_draw.raffle import Commit, Entry, Event, Redraw, Reveal, Void
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.entries import ReplayRow
 
@@ -70,9 +69,3 @@ async def draw_events(audit: AuditRepository) -> list[dict[str, Any]]:
             assert isinstance(event, Mapping)
             events.append(dict(event))
     return events
-
-
-def replay_draws(
-    event_id: uuid.UUID, entries: list[Entry], events: list[dict[str, Any]]
-) -> list[Batch]:
-    return replay_json(str(event_id), entries, events)

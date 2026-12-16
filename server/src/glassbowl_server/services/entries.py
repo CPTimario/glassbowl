@@ -6,39 +6,16 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_draw.merkle import entry_leaf_from_hash, merkle_root
 from glassbowl_server.clock import Clock
-from glassbowl_server.entries import parsing
-from glassbowl_server.entries.parsing import ParsedEntry, SourceFormat, Table
+from glassbowl_server.cpu import in_process
+from glassbowl_server.entries import parsing, preparing
+from glassbowl_server.entries.parsing import SourceFormat
+from glassbowl_server.entries.preparing import ColumnChoice, Inspection, Prepared
 from glassbowl_server.errors import ConflictError
 from glassbowl_server.models import Entry
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
-
-PREVIEW_ROWS = 5
-
-
-@dataclass(frozen=True)
-class Inspection:
-    """What an upload holds, so the organiser can pick the sheet and the ID and label columns."""
-
-    format: SourceFormat
-    rows: int
-    headers: list[str]
-    preview: list[list[str]]
-    sheets: list[str]
-    sheet: str | None
-
-
-@dataclass(frozen=True)
-class ColumnChoice:
-    """For CSV and Excel: which sheet, which column holds public IDs (none: assign them) and which
-    holds display labels (none: show the ID). Ignored for TXT."""
-
-    id_column: str | None = None
-    label_column: str | None = None
-    sheet: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,16 +52,7 @@ class EntryService:
     ) -> Inspection:
         """Read an upload without storing anything."""
         await self.events.authorize(event_id, Action.EDIT_EVENT)
-        source = parsing.format_for(filename)
-        if source is SourceFormat.TXT:
-            lines = parsing.read_txt(data)
-            preview = [[line] for _, line in lines[:PREVIEW_ROWS]]
-            return Inspection(source, len(lines), [], preview, [], None)
-        table = self._read_table(source, data, sheet)
-        preview = [cells for _, cells in table.rows[:PREVIEW_ROWS]]
-        return Inspection(
-            source, len(table.rows), table.headers, preview, table.sheets, table.sheet
-        )
+        return await in_process(preparing.inspect, parsing.format_for(filename), data, sheet)
 
     async def import_file(
         self,
@@ -95,51 +63,31 @@ class EntryService:
     ) -> ImportSummary:
         await self.events.authorize(event_id, Action.EDIT_EVENT)
         source = parsing.format_for(filename)
-        if source is SourceFormat.TXT:
-            entries = parsing.entries_from_lines(parsing.read_txt(data))
-            auto_ids = True
-        else:
-            table = self._read_table(source, data, choice.sheet)
-            entries = parsing.entries_from_table(
-                table, id_column=choice.id_column, label_column=choice.label_column
-            )
-            auto_ids = choice.id_column is None
-        return await self._replace(event_id, source, entries, auto_ids)
+        prepared = await in_process(preparing.prepare_file, source, data, choice)
+        return await self._replace(event_id, source, prepared)
 
     async def import_paste(self, event_id: uuid.UUID, text: str) -> ImportSummary:
         await self.events.authorize(event_id, Action.EDIT_EVENT)
-        lines = parsing.read_lines(text, limit=parsing.PASTE_LINE_LIMIT)
-        entries = parsing.entries_from_lines(lines)
-        return await self._replace(event_id, SourceFormat.PASTE, entries, auto_ids=True)
-
-    @staticmethod
-    def _read_table(source: SourceFormat, data: bytes, sheet: str | None) -> Table:
-        return (
-            parsing.read_xlsx(data, sheet)
-            if source is SourceFormat.XLSX
-            else parsing.read_csv(data)
-        )
+        prepared = await in_process(preparing.prepare_paste, text)
+        return await self._replace(event_id, SourceFormat.PASTE, prepared)
 
     async def _replace(
-        self,
-        event_id: uuid.UUID,
-        source: SourceFormat,
-        entries: list[ParsedEntry],
-        auto_ids: bool,
+        self, event_id: uuid.UUID, source: SourceFormat, prepared: Prepared
     ) -> ImportSummary:
         repository = self._entries(event_id)
         event = await repository.lock_event()
         if event.frozen_at is not None:
             raise ConflictError("the entry list is frozen and can't be replaced")
-        await repository.replace(entries)
+        await repository.replace(prepared.entries, prepared.private_hashes)
+        count = len(prepared.entries)
         payload: dict[str, CanonicalValue] = {
             "source": source.value,
-            "count": len(entries),
-            "autoIds": auto_ids,
+            "count": count,
+            "autoIds": prepared.auto_ids,
         }
         await self.events.audit(event_id).append("entries.imported", payload, self.clock())
         await self.session.commit()
-        return ImportSummary(source, len(entries), auto_ids)
+        return ImportSummary(source, count, prepared.auto_ids)
 
     async def page(self, event_id: uuid.UUID, offset: int, limit: int) -> EntryPage:
         view = await self.events.authorize(event_id, Action.VIEW)
@@ -160,10 +108,12 @@ class EntryService:
         event = await repository.lock_event()
         if event.frozen_at is not None:
             raise ConflictError("the entry list is already frozen")
-        entries = await repository.all()
+        entries = await repository.for_replay()  # IDs and hashes only, not 20,000 ORM objects
         if not entries:
             raise ConflictError("there are no entries to freeze; import a list first")
-        root = merkle_root([entry_leaf_from_hash(e.public_id, e.private_hash) for e in entries])
+        root = await in_process(
+            preparing.pool_root, [(e.public_id, e.private_hash) for e in entries]
+        )
         now = self.clock()
         await repository.freeze(now, root)
         payload: dict[str, CanonicalValue] = {"count": len(entries), "poolRoot": root.hex()}

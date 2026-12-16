@@ -27,7 +27,8 @@ def get_draw_service(
     settings: SettingsDep,
 ) -> DrawService:
     resolver: Resolver = request.app.state.resolver
-    return DrawService(session, events, clock, settings, Drand(resolver.beacons, resolver.notify))
+    drand = Drand(resolver.beacons, resolver.notify)
+    return DrawService(session, events, clock, settings, drand, request.app.state.replays)
 
 
 DrawServiceDep = Annotated[DrawService, Depends(get_draw_service)]

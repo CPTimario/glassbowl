@@ -20,6 +20,10 @@ class DomainError(Exception):
         self.message = message
         self.details = details
 
+    def __reduce__(self) -> tuple[type["DomainError"], tuple[str, dict[str, Any] | None]]:
+        # Raised in the CPU worker process and pickled back: keep the details too.
+        return type(self), (self.message, self.details)
+
 
 class UnauthenticatedError(DomainError):
     """No valid session: the caller has to sign in."""
@@ -111,6 +115,20 @@ class BeaconUnavailableError(DomainError):
     code = "beacon_unavailable"
 
 
+class BeaconLeadTooShortError(DomainError):
+    """The commitment would be logged too close to its beacon (the server was slow): refused, so
+    nobody can know the randomness before the commitment is public. Drawing again picks a later
+    round."""
+
+    code = "beacon_lead_too_short"
+
+
+class WorkerUnavailableError(DomainError):
+    """The CPU worker process died during the job (most likely out of memory)."""
+
+    code = "worker_unavailable"
+
+
 STATUS_CODES: dict[type[DomainError], int] = {
     UnauthenticatedError: 401,
     InvalidInputError: 422,
@@ -118,6 +136,8 @@ STATUS_CODES: dict[type[DomainError], int] = {
     ForbiddenError: 403,
     ConflictError: 409,
     BeaconUnavailableError: 503,
+    BeaconLeadTooShortError: 503,
+    WorkerUnavailableError: 503,
 }
 
 

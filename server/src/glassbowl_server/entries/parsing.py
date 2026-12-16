@@ -8,6 +8,7 @@ them in their file: the header is row 1 of a CSV or sheet, and line 1 is the fir
 import codecs
 import csv
 import io
+import re
 import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
@@ -169,9 +170,39 @@ def _check_unzipped_size(data: bytes) -> None:
         raise InvalidInputError("the workbook is too large once unpacked")
 
 
+_FORMULA = re.compile(rb"<(?:[\w.-]+:)?f[\s>/]")
+"""A formula element in worksheet XML (``<f>``, ``<f t="shared" .../>``, or with a prefix)."""
+_NOT_SHEETS = ("xl/sharedStrings.xml", "xl/styles.xml", "xl/theme/")
+
+
+def _has_formulas(data: bytes) -> bool:
+    """Whether the workbook may hold a formula. Most uploads are exports with none, and then one
+    pass over it is enough. Every XML part is scanned, not just ``xl/worksheets/``, because a
+    workbook may keep its sheets anywhere its relationships say; a false alarm only costs the
+    second pass."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for info in archive.infolist():
+            name = info.filename
+            if name.endswith(".xml") and not name.startswith(_NOT_SHEETS):
+                with archive.open(info) as part:
+                    if _FORMULA.search(part.read()):
+                        return True
+    return False
+
+
 def _sheet_rows(data: bytes, name: str) -> Iterator[tuple[int, list[str]]]:
     """Rows of cell texts. A formula without a saved result (a workbook written by a program,
-    never opened and saved in Excel) is refused rather than read as blank."""
+    never opened and saved in Excel) is refused rather than read as blank. Checking that needs
+    the formulas as well as the saved values, a second pass, so it's done only for workbooks
+    that have formulas."""
+    if not _has_formulas(data):
+        values = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        try:
+            for number, cached in enumerate(values[name].iter_rows(values_only=True), start=1):
+                yield number, [_cell_text(value) for value in cached]
+        finally:
+            values.close()
+        return
     values = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     formulas = load_workbook(io.BytesIO(data), read_only=True, data_only=False)
     try:

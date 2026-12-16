@@ -30,14 +30,15 @@ PING_SECONDS = 15
 
 
 def get_live_service(request: Request, session: SessionDep) -> LiveService:
-    return LiveService(session, request.app.state.versions, request.app.state.results)
+    state = request.app.state
+    return LiveService(session, state.versions, state.results, state.replays)
 
 
 LiveServiceDep = Annotated[LiveService, Depends(get_live_service)]
 
 
 def get_bundle_service(request: Request, session: SessionDep) -> BundleService:
-    return BundleService(session, request.app.state.bundles)
+    return BundleService(session, request.app.state.bundles, request.app.state.replays)
 
 
 BundleServiceDep = Annotated[BundleService, Depends(get_bundle_service)]
