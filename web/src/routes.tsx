@@ -8,6 +8,12 @@ import { NotFound } from './pages/NotFound'
 import { SignIn } from './pages/SignIn'
 
 export const routes: RouteObject[] = [
+  // Internal: needs no account or server, so it sits outside the wake gate; rarely opened, so
+  // loaded on demand, out of the main bundle.
+  {
+    path: '/design',
+    lazy: async () => ({ Component: (await import('./pages/DesignPreview')).DesignPreview }),
+  },
   {
     element: <Root />,
     children: [

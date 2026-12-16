@@ -1,0 +1,96 @@
+import { type InputHTMLAttributes, type TextareaHTMLAttributes, useId } from 'react'
+
+import { PASTE_MAX_LINES, pastedLines } from './pasted'
+
+type FieldText = {
+  label: string
+  /** Shown under the field in red, and announced; marks the field invalid. */
+  error?: string
+  helper?: string
+}
+
+function Messages({ id, error, helper }: { id: string; error?: string; helper?: string }) {
+  return (
+    <>
+      {helper && (
+        <p id={`${id}-helper`} className="field__helper">
+          {helper}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="field__error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+function describedBy(id: string, { error, helper }: FieldText, own?: string): string | undefined {
+  return [own, helper && `${id}-helper`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+}
+
+/** A labelled text input with optional helper text and error. */
+export function TextField({
+  label,
+  error,
+  helper,
+  id: givenId,
+  'aria-describedby': own,
+  ...input
+}: FieldText & InputHTMLAttributes<HTMLInputElement>) {
+  const generated = useId()
+  const id = givenId ?? generated
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        {...input}
+        id={id}
+        aria-invalid={error ? true : input['aria-invalid']}
+        aria-describedby={describedBy(id, { label, error, helper }, own)}
+      />
+      <Messages id={id} error={error} helper={helper} />
+    </div>
+  )
+}
+
+/** The paste box for a short entry list: one entry per line, up to ``maxLines``. It counts the
+ * lines as you type and says when there are too many. */
+export function PasteBox({
+  label,
+  helper,
+  error,
+  value,
+  maxLines = PASTE_MAX_LINES,
+  id: givenId,
+  'aria-describedby': own,
+  ...textarea
+}: FieldText & {
+  value: string
+  maxLines?: number
+} & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'>) {
+  const generated = useId()
+  const id = givenId ?? generated
+  const count = pastedLines(value).length
+  const tooMany = count > maxLines
+  // Fixed text: the count is in the helper, so the alert isn't re-announced on every keystroke.
+  const shownError =
+    error ?? (tooMany ? `More than ${maxLines} lines: paste up to ${maxLines}, or upload a file.` : undefined)
+  const counter = `${count} / ${maxLines} lines`
+  const shownHelper = helper ? `${counter} · ${helper}` : counter
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <textarea
+        rows={4}
+        {...textarea}
+        id={id}
+        value={value}
+        aria-invalid={shownError ? true : textarea['aria-invalid']}
+        aria-describedby={describedBy(id, { label, error: shownError, helper: shownHelper }, own)}
+      />
+      <Messages id={id} error={shownError} helper={shownHelper} />
+    </div>
+  )
+}

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { type EventSummary, listEvents } from '../api'
-import { LockIcon, PlusIcon } from '../components/icons'
+import { PlusIcon } from '../components/icons'
+import { Badge } from '../components/ui/Badge'
+import { buttonClass } from '../components/ui/buttonClass'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
@@ -31,7 +33,7 @@ export function Events() {
             Events you own or help run. Owners set up and void; operators run the draw.
           </p>
         </div>
-        <Link to="/events/new" className="button button--primary">
+        <Link to="/events/new" className={buttonClass()}>
           <PlusIcon />
           New event
         </Link>
@@ -68,19 +70,18 @@ function EventCard({ event }: { event: EventSummary }) {
       <div className="event-card__status">
         <span className="small muted">{ROLE_LABEL[event.role]}</span>
         {locked ? (
-          <span className="badge badge--locked">
-            <LockIcon />
-            List locked in
-          </span>
+          <Badge kind="locked" size="small" />
         ) : (
-          <span className="badge badge--neutral">Setting up</span>
+          <Badge kind="neutral" size="small">
+            Setting up
+          </Badge>
         )}
         {locked ? (
-          <Link to={`/events/${event.id}`} className="button button--primary button--small">
+          <Link to={`/events/${event.id}`} className={buttonClass('primary', 'small')}>
             Open console
           </Link>
         ) : (
-          <Link to={`/events/${event.id}`} className="button button--secondary button--small">
+          <Link to={`/events/${event.id}`} className={buttonClass('secondary', 'small')}>
             Continue setup
           </Link>
         )}

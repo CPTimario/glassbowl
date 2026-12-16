@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <title>Glassbowl</title>
+  <path d="M4 12C4 21.5 9.25 28 16 28C22.75 28 28 21.5 28 12Z" fill="#E0F4F2"/>
+  <g fill="#FFFFFF" stroke="#0A6F6A" stroke-width="1">
+    <circle cx="11.25" cy="22.25" r="2.1"/>
+    <circle cx="16" cy="24" r="2.1"/>
+    <circle cx="20.75" cy="22" r="2.1"/>
+  </g>
+  <path d="M7 15C7.2 16.75 7.65 18.25 8.4 19.5" stroke="#FFFFFF" stroke-width="1.25" stroke-linecap="round"/>
+  <path d="M1.75 12H4C4 21.5 9.25 28 16 28C22.75 28 28 21.5 28 12H30.25" stroke="#0A6F6A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="16" cy="9.5" r="4.25" fill="#F2B33D" stroke="#A86A00" stroke-width="0.6"/>
+</svg>

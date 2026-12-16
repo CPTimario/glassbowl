@@ -13,7 +13,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <Lockup />
         <div className="auth__content">{children}</div>
       </main>
-      <aside className="auth__brand" aria-label="About Glassbowl">
+      <aside className="auth__brand theme-dark" aria-label="About Glassbowl">
         <p className="auth__headline">
           The raffle draw
           <br />

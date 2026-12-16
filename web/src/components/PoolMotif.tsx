@@ -1,6 +1,7 @@
 /** The "pool" motif under the sign-in headline: a field of entries (rings) with one winner
  * (the gold ball) lifted out, leaving its dot behind. Coordinates are from the Penpot board,
- * in the brand panel's 720 × 900 frame; the motif shows its bottom 380 px. */
+ * in the brand panel's 720 × 900 frame; the motif shows its bottom 380 px. Colours come from
+ * the theme (components.css), so it sits on any dark surface. */
 
 const RINGS = [
   [160, 660], [187, 731], [262, 711], [39, 809], [350, 823], [653, 867], [204, 786], [211, 641],
@@ -23,18 +24,18 @@ const RINGS = [
 export function PoolMotif({ className }: { className?: string }) {
   return (
     <svg
-      className={className}
+      className={className ? `pool ${className}` : 'pool'}
       viewBox="0 520 720 380"
       preserveAspectRatio="xMidYMax slice"
       aria-hidden="true"
     >
-      <g fill="none" stroke="var(--brand-line)" strokeWidth="2.8">
+      <g className="pool__rings">
         {RINGS.map(([x, y]) => (
           <circle key={`${x},${y}`} cx={x} cy={y} r="14" />
         ))}
       </g>
-      <circle cx="430.4" cy="623.7" r="4.9" fill="var(--brand-line)" />
-      <circle cx="430.4" cy="567.7" r="16.8" fill="var(--brand-ball)" />
+      <circle className="pool__dot" cx="430.4" cy="623.7" r="4.9" />
+      <circle className="pool__ball" cx="430.4" cy="567.7" r="16.8" />
     </svg>
   )
 }

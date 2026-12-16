@@ -4,6 +4,9 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, completeSignIn, requestSignIn } from '../api'
 import { useAuth } from '../auth/context'
 import { ArrowLeftIcon, MailIcon, RedrawIcon } from '../components/icons'
+import { Button } from '../components/ui/Button'
+import { buttonClass } from '../components/ui/buttonClass'
+import { TextField } from '../components/ui/TextField'
 import { AuthLayout } from '../layouts/AuthLayout'
 
 /** ``/sign-in``: ask for a sign-in link; ``/sign-in?token=…`` (the link) completes sign-in. */
@@ -47,25 +50,19 @@ function RequestLink() {
         <p className="lead">We’ll email you a link. No password to remember.</p>
       </div>
       <form className="auth__form" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.org"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </div>
-        <button
-          type="submit"
-          className="button button--primary auth__primary"
-          disabled={state === 'sending'}
-        >
+        <TextField
+          label="Email"
+          id="email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.org"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <Button type="submit" className="auth__primary" disabled={state === 'sending'}>
           Email me a sign-in link
-        </button>
+        </Button>
         {state === 'failed' && (
           <p role="alert" className="alert">
             {TRY_AGAIN}
@@ -106,19 +103,14 @@ function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: ()
         </p>
       </div>
       <div className="auth__actions">
-        <button type="button" className="button button--secondary" onClick={onChangeEmail}>
+        <Button variant="secondary" onClick={onChangeEmail}>
           <ArrowLeftIcon />
           Use a different email
-        </button>
-        <button
-          type="button"
-          className="button button--ghost"
-          disabled={resend === 'sending'}
-          onClick={() => void sendAgain()}
-        >
+        </Button>
+        <Button variant="ghost" disabled={resend === 'sending'} onClick={() => void sendAgain()}>
           <RedrawIcon />
           Send it again
-        </button>
+        </Button>
       </div>
       <p role="status" className={resend === 'failed' ? 'alert' : 'small muted'}>
         {resend === 'sent' && 'Sent again. The newest link is the one to use.'}
@@ -167,7 +159,7 @@ function CompleteSignIn({ token }: { token: string }) {
         </p>
       </div>
       <div className="auth__actions">
-        <Link to="/sign-in" replace className="button button--primary">
+        <Link to="/sign-in" replace className={buttonClass()}>
           Get a new link
         </Link>
       </div>

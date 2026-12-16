@@ -66,69 +66,48 @@
   --duration-base: 200ms;
   --duration-slow: 400ms;
 
-  /* The brand panel beside sign-in is dark in both themes. */
-  --brand-bg: var(--slate-900);
-  --brand-text: var(--slate-100);
-  --brand-muted: var(--slate-300);
-  --brand-line: var(--slate-700);
-  --brand-ball: var(--gold-300);
-
-  /* Light theme */
+  /* Themes: each semantic colour is light-dark(light, dark). It follows the system setting, live,
+     because :root's color-scheme is "light dark"; .theme-dark (the presenter, previews) forces
+     dark for its subtree. */
   color-scheme: light dark;
-  --bg: var(--slate-0);
-  --surface: var(--slate-50);
-  --border: var(--slate-200);
-  --border-strong: var(--slate-400);
-  --text: var(--slate-900);
-  --muted: var(--slate-600);
-  --primary: var(--teal-600);
-  --primary-hover: var(--teal-700);
-  --primary-pressed: var(--teal-800);
-  --on-primary: var(--slate-0);
-  --primary-tint: var(--teal-50);
-  --accent: var(--gold-400);
+  --bg: light-dark(var(--slate-0), var(--slate-900));
+  --surface: light-dark(var(--slate-50), var(--slate-800));
+  --border: light-dark(var(--slate-200), var(--slate-700));
+  --border-strong: light-dark(var(--slate-400), var(--slate-500));
+  --text: light-dark(var(--slate-900), var(--slate-100));
+  --muted: light-dark(var(--slate-600), var(--slate-300));
+  --primary: light-dark(var(--teal-600), var(--teal-300));
+  --primary-hover: light-dark(var(--teal-700), var(--teal-200));
+  --primary-pressed: light-dark(var(--teal-800), var(--teal-100));
+  --on-primary: light-dark(var(--slate-0), var(--slate-900));
+  --primary-tint: light-dark(var(--teal-50), var(--teal-900));
+  --accent: light-dark(var(--gold-400), var(--gold-300));
   --on-accent: var(--slate-900);
-  --accent-strong: var(--gold-600);
-  --disabled-bg: var(--slate-50);
-  --disabled-text: var(--slate-400);
-  --focus-ring: var(--teal-600);
-  --scrim: rgb(11 29 42 / 0.6);
-  --verified: #12703a;
-  --verified-tint: #e3f5e9;
-  --void: #b42318;
-  --void-tint: #fde8e6;
-  --pending: #9a5b00;
-  --pending-tint: #fff3d6;
-  --info: #1f5fbf;
-  --info-tint: #e3edfb;
+  --accent-strong: light-dark(var(--gold-600), var(--gold-300));
+  --disabled-bg: light-dark(var(--slate-50), var(--slate-800));
+  --disabled-text: light-dark(var(--slate-400), var(--slate-500));
+  --focus-ring: light-dark(var(--teal-600), var(--teal-300));
+  --scrim: light-dark(rgb(11 29 42 / 0.6), rgb(0 0 0 / 0.6));
+  --verified: light-dark(#12703a, #5bd68a);
+  --verified-tint: light-dark(#e3f5e9, #123828);
+  --void: light-dark(#b42318, #ff8a80);
+  --void-tint: light-dark(#fde8e6, #3d1a1a);
+  --pending: light-dark(#9a5b00, #f7c35c);
+  --pending-tint: light-dark(#fff3d6, #3a2d10);
+  --info: light-dark(#1f5fbf, #7db3ff);
+  --info-tint: light-dark(#e3edfb, #15294a);
+  --on-void: light-dark(var(--slate-0), var(--slate-900));
+  --danger-hover: light-dark(#a0221a, #fd978e); /* void, 12% toward text */
+  --card: light-dark(var(--bg), var(--surface));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--slate-900);
-    --surface: var(--slate-800);
-    --border: var(--slate-700);
-    --border-strong: var(--slate-500);
-    --text: var(--slate-100);
-    --muted: var(--slate-300);
-    --primary: var(--teal-300);
-    --primary-hover: var(--teal-200);
-    --primary-pressed: var(--teal-100);
-    --on-primary: var(--slate-900);
-    --primary-tint: var(--teal-900);
-    --accent: var(--gold-300);
-    --accent-strong: var(--gold-300);
-    --disabled-bg: var(--slate-800);
-    --disabled-text: var(--slate-500);
-    --focus-ring: var(--teal-300);
-    --scrim: rgb(0 0 0 / 0.6);
-    --verified: #5bd68a;
-    --verified-tint: #123828;
-    --void: #ff8a80;
-    --void-tint: #3d1a1a;
-    --pending: #f7c35c;
-    --pending-tint: #3a2d10;
-    --info: #7db3ff;
-    --info-tint: #15294a;
-  }
+/* Set color as well: the inherited text colour was resolved for the parent's theme. */
+.theme-dark {
+  color-scheme: dark;
+  color: var(--text);
+}
+
+.theme-light {
+  color-scheme: light;
+  color: var(--text);
 }
