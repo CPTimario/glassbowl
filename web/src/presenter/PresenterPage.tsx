@@ -1,4 +1,4 @@
-import { type MouseEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 
 import type { RevealMode } from '../api'
@@ -68,7 +68,8 @@ export function PresenterPage() {
   // Next and Back name the batch they're for, so a quick double press can't skip one.
   const onScreen = show.current
   const pressing = useRef({ key: onScreen, screens: shown.screens })
-  useEffect(() => {
+  // A layout effect: set while committing, before any key or message can arrive for the screen.
+  useLayoutEffect(() => {
     pressing.current = { key: onScreen, screens: shown.screens }
   }, [onScreen, shown.screens])
   const next = useCallback(() => dispatch({ type: 'next', ...pressing.current }), [])
