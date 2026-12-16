@@ -92,6 +92,7 @@ export function EntryList({ eventId, entries, timeZone, record }: {
       </div>
       <form className="audit-find" onSubmit={(event) => void find(event)}>
         <SearchField
+          id="find-id"
           label="Find your ID"
           value={query}
           onChange={(event) => {

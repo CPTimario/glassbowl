@@ -3,6 +3,10 @@
  * in ``vectors/``. */
 
 export { ALGORITHM } from './algorithm.ts'
+// The hashing the engine itself uses, for callers that check hashes of their own (the audit
+// chain), so an app doesn't bundle a second copy.
+export { sha256 } from '@noble/hashes/sha2.js'
+export { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js'
 export { CanonicalJSONError, type CanonicalValue, canonicalJson, MAX_SAFE_INTEGER } from './canonical.ts'
 export {
   type Beacon,

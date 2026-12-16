@@ -5,6 +5,8 @@ import type { PublicBatchStatus, PublicIndex, PublicReplacement, PublicResult, P
  * ones included, round by round, worked out from the public index and its results. */
 
 export type Row = {
+  /** Its place in the public index: the order commitments were made, the bundle's order too. */
+  index: number
   round: number
   batch: number
   status: PublicBatchStatus
@@ -35,10 +37,11 @@ export type EventRecord = { rounds: RoundRecord[]; stats: Stats }
 
 export function recordOf(index: PublicIndex, results: Record<string, PublicResult>): EventRecord {
   const rows: Row[] = []
-  for (const entry of index.batches) {
+  for (const [i, entry] of index.batches.entries()) {
     const result = results[entry.result]
     if (!result) continue
     rows.push({
+      index: i,
       round: result.round,
       batch: result.batch,
       status: result.status,

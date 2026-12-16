@@ -8,8 +8,7 @@ default:
 # Install the packages and dev tools into .venv, and the Node packages' into their node_modules
 sync:
     uv sync
-    cd packages/glassbowl-draw-ts && pnpm install --frozen-lockfile
-    cd web && pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile
 
 # Everything CI runs: the Python checks, the TypeScript draw engine's and the web app's
 check: check-python check-draw-ts check-web
