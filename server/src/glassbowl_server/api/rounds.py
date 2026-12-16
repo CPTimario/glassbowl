@@ -99,6 +99,14 @@ class RoundOut(BaseModel):
         )
 
 
+class DrawCheckOut(BaseModel):
+    beacon_reachable: bool
+    latest_round: int | None
+    """The newest drand round this server could fetch."""
+    latest_at: datetime | None
+    """When that round was published."""
+
+
 class WinnerOut(BaseModel):
     id: str
     label: str
@@ -200,6 +208,18 @@ async def update_round(
 @router.get("/events/{event_id}/rounds/{number}")
 async def round_state(event_id: uuid.UUID, number: int, draws: DrawServiceDep) -> RoundStateOut:
     return RoundStateOut.of_state(await draws.round_state(event_id, number))
+
+
+@router.get("/events/{event_id}/draw-check")
+async def draw_check(event_id: uuid.UUID, draws: DrawServiceDep) -> DrawCheckOut:
+    """The pre-draw check's server side: can this server reach drand right now? A draw needs it
+    to commit a batch, and the resolver to reveal one."""
+    check = await draws.draw_check(event_id)
+    return DrawCheckOut(
+        beacon_reachable=check.latest_round is not None,
+        latest_round=check.latest_round,
+        latest_at=check.latest_at,
+    )
 
 
 @router.post("/events/{event_id}/rounds/{number}/batches", status_code=status.HTTP_201_CREATED)

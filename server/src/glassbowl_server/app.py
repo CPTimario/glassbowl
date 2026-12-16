@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,7 +16,7 @@ from glassbowl_server.config import Settings
 from glassbowl_server.cors import install_cors
 from glassbowl_server.csrf import require_client_header
 from glassbowl_server.db import create_engine, create_sessionmaker
-from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource
+from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource, FixtureBeaconSource
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.email import EmailSender, LogEmailSender
@@ -24,6 +25,8 @@ from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.live.broker import Broker, connect_args
 from glassbowl_server.services.bundle import BundleCaches
 from glassbowl_server.services.live import ResultCache, VersionCache
+
+logger = logging.getLogger(__name__)
 
 MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
 """The largest upload plus room for the multipart framing and form fields."""
@@ -46,7 +49,7 @@ def create_app(
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.resolver = Resolver(
             app.state.sessionmaker,
-            beacon_source or DrandBeaconSource(),
+            beacon_source or _default_beacon_source(settings, clock),
             clock,
             settings,
             app.state.replays,
@@ -90,3 +93,10 @@ def _default_email_sender(settings: Settings) -> EmailSender:
     raise RuntimeError(
         "no email provider is configured; set GLASSBOWL_LOG_EMAILS=true for local development"
     )
+
+
+def _default_beacon_source(settings: Settings, clock: Clock) -> BeaconSource:
+    if settings.fixture_beacons:
+        logger.warning("drawing against FIXTURE beacons: predictable, for local development only")
+        return FixtureBeaconSource(clock)
+    return DrandBeaconSource()

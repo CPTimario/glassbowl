@@ -229,3 +229,52 @@ export const addRound = (id: string, fields: RoundFields) =>
   request<Round>('POST', `${event(id)}/rounds`, { json: fields })
 export const updateRound = (id: string, number: number, fields: RoundFields) =>
   request<Round>('PUT', `${event(id)}/rounds/${number}`, { json: fields })
+
+// --- drawing ---------------------------------------------------------------------------
+
+export type Winner = { id: string; label: string }
+
+export type BatchStatus = 'COMMITTED' | 'REVEALED' | 'VOIDED'
+
+export type Batch = {
+  round: number
+  batch: number
+  status: BatchStatus
+  batch_size: number
+  /** The drand round the batch is locked in to. */
+  beacon_round: number
+  /** When that drand round comes out; the batch is revealed just after. */
+  reveal_at: string
+  commitment_hash: string
+  /** The winners as they stand, after any redraws. */
+  winners: Winner[]
+  /** Single-winner redraws, in order. */
+  replacements: { entry: Winner; replaced_by: Winner; reason: string }[]
+  void_reason: string | null
+}
+
+export type RoundState = Round & { drawn: number; batches: Batch[] }
+
+export type DrawCheck = { beacon_reachable: boolean; latest_round: number | null; latest_at: string | null }
+
+const round = (id: string, number: number) => `${event(id)}/rounds/${number}`
+
+export const getRoundState = (id: string, number: number) => request<RoundState>('GET', round(id, number))
+
+/** Locks in the round's next batch; its winners come with the beacon, over the stream. */
+export const drawBatch = (id: string, number: number) => request<Batch>('POST', `${round(id, number)}/batches`)
+
+export const redrawWinner = (id: string, number: number, batch: number, entryId: string, reason: string) =>
+  request<RoundState>('POST', `${round(id, number)}/batches/${batch}/redraws`, {
+    json: { entry_id: entryId, reason },
+  })
+
+export const voidBatch = (id: string, number: number, batch: number, reason: string) =>
+  request<RoundState>('POST', `${round(id, number)}/batches/${batch}/void`, { json: { reason } })
+
+export const drawCheck = (id: string) => request<DrawCheck>('GET', `${event(id)}/draw-check`)
+
+export const auditHead = (id: string) => request<{ seq: number; hash: string }>('GET', `${event(id)}/audit/head`)
+
+/** The console's stream of the event's audit records, from just after record ``after``. */
+export const streamUrl = (id: string, after: number) => `${API_URL}${event(id)}/stream?after=${after}`

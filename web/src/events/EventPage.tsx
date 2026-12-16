@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 
 import { entriesExportUrl, type EventSummary, getEvent, listEntries, listRounds, type Round } from '../api'
 import { DownloadIcon } from '../components/icons'
@@ -77,6 +77,13 @@ export function EventPage() {
           )}
           {event.pool_root && <FingerprintChip value={event.pool_root} label="list fingerprint" />}
         </div>
+        {frozen && (
+          <div>
+            <Link to={`/events/${encodeURIComponent(event.id)}/console`} className={buttonClass()}>
+              Open console
+            </Link>
+          </div>
+        )}
         {!frozen && (
           <p className="callout">The owner is still setting this event up, so the list can still change.</p>
         )}

@@ -117,6 +117,18 @@ def _shown(batches: list[Batch]) -> set[str]:
 
 
 @dataclass(frozen=True)
+class DrawCheck:
+    """Whether this server can reach drand right now, for the console's pre-draw check."""
+
+    latest_round: int | None
+    """The newest round drand has published, or ``None`` if it couldn't be reached."""
+
+    @property
+    def latest_at(self) -> datetime | None:
+        return None if self.latest_round is None else _due_at(self.latest_round)
+
+
+@dataclass(frozen=True)
 class Drand:
     """drand as the draw service needs it: where beacons come from, and who to tell that a batch
     is waiting for one (the resolver, which is otherwise idle)."""
@@ -420,6 +432,14 @@ class DrawService:
                 f"drand round {beacon_round} may be out within {max(lead, 0):.0f} s, too soon to"
                 " commit to safely; draw again"
             )
+
+    async def draw_check(self, event_id: uuid.UUID) -> DrawCheck:
+        """Ask drand for its newest round, as a draw would, without committing anything."""
+        await self.events.authorize(event_id, Action.DRAW)
+        try:
+            return DrawCheck(await self.drand.beacons.latest_round())
+        except DrandError:
+            return DrawCheck(None)
 
     async def _latest_beacon_round(self) -> int:
         try:

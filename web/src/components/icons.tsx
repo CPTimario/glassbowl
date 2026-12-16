@@ -177,3 +177,53 @@ export function DownloadIcon({ size }: IconProps) {
     </Icon>
   )
 }
+
+/** A warning triangle, for a check that needs attention. */
+export function WarningIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={24} strokeWidth={2}>
+      <path d="M10.3 4.5C11 3.2 13 3.2 13.7 4.5L20.7 17C21.4 18.3 20.5 20 19 20H5C3.5 20 2.6 18.3 3.3 17L10.3 4.5Z" />
+      <path d="M12 9V13" />
+      <path d="M12 16.5V16.51" />
+    </Icon>
+  )
+}
+
+/** A screen on a stand: the presenter window on the projector. */
+export function ProjectorIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <rect x="2.5" y="3.333" width="15" height="10" rx="1.667" />
+      <path d="M10 13.333V16.667" />
+      <path d="M6.667 16.667H13.333" />
+    </Icon>
+  )
+}
+
+/** A medal, marking a winner. */
+export function WinnerIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <circle cx="10" cy="7.5" r="4.167" />
+      <path d="M7.5 10.833L6.667 17.5L10 15.833L13.333 17.5L12.5 10.833" />
+    </Icon>
+  )
+}
+
+/** A tick in a button (``TickIcon`` is the 16 px one in checkboxes and the stepper). */
+export function CheckIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M4.167 10.833L7.5 14.167L15.833 5.833" />
+    </Icon>
+  )
+}
+
+export function CloseIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M5 5L15 15" />
+      <path d="M15 5L5 15" />
+    </Icon>
+  )
+}

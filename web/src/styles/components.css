@@ -102,6 +102,16 @@
   background: var(--danger-hover);
 }
 
+/* A destructive action that isn't the main one on screen: red text, no fill. */
+.button--danger-ghost {
+  background: none;
+  color: var(--void);
+}
+
+.button--danger-ghost:hover {
+  background: var(--void-tint);
+}
+
 .button:disabled,
 .button[aria-disabled='true'] {
   background: var(--disabled-bg);
@@ -869,4 +879,82 @@
   width: 1px;
   height: 1px;
   opacity: 0;
+}
+
+/* Dialog */
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: var(--space-32);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--elevation-2);
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+.dialog > * + * {
+  margin-top: var(--space-24);
+}
+
+.dialog__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--primary);
+}
+
+.dialog--danger .dialog__head {
+  color: var(--void);
+}
+
+.dialog__title {
+  flex: 1;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.dialog__close {
+  display: grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dialog__close:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+
+.dialog__form {
+  display: grid;
+  gap: var(--space-24);
+}
+
+.callout--stack {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.callout__strong {
+  color: var(--text);
+  font-weight: 600;
 }

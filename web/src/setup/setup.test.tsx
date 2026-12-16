@@ -4,32 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { API_URL } from '../api'
 import { routes } from '../routes'
+import { fakeApi, ok } from '../test/fakeApi'
 
-type Call = { method: string; path: string; body: unknown }
-type Reply = { status: number; body?: unknown }
-type Replies = Record<string, Reply | ((call: Call) => Reply)>
-
-/** A fake API. A reply is looked up by "METHOD /path?query", then by "METHOD /path". */
-function fakeApi(replies: Replies): Call[] {
-  const calls: Call[] = []
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const method = init.method ?? 'GET'
-    const path = url.replace(API_URL, '')
-    const body =
-      init.body instanceof FormData ? Object.fromEntries(init.body) : init.body ? JSON.parse(String(init.body)) : undefined
-    const call = { method, path, body }
-    calls.push(call)
-    const found = replies[`${method} ${path}`] ?? replies[`${method} ${path.split('?')[0]}`]
-    const reply = (typeof found === 'function' ? found(call) : found) ?? {
-      status: 404,
-      body: { error: { code: 'not_found', message: 'no such thing' } },
-    }
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status })
-  })
-  return calls
-}
-
-const ok = (body?: unknown): Reply => ({ status: 200, body })
 const SIGNED_IN = { 'GET /health': ok({ status: 'ok' }), 'GET /me': ok({ id: 'a1', email: 'jo@example.com' }) }
 const EVENT = {
   id: 'e1',

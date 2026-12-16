@@ -82,7 +82,7 @@ function EventCard({ event }: { event: EventSummary }) {
           </Badge>
         )}
         <Link
-          to={`/events/${event.id}`}
+          to={locked ? `/events/${event.id}/console` : `/events/${event.id}`}
           className={buttonClass(locked ? 'primary' : 'secondary', 'small')}
         >
           {locked ? 'Open console' : settingUp ? 'Continue setup' : 'View'}

@@ -1,0 +1,359 @@
+/* The operator console (screens 4.1–4.5). */
+.console {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: calc(100vh - 56px);
+}
+
+.console__rounds {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-32) var(--space-24);
+  background: var(--surface);
+}
+
+.console__rounds ul {
+  display: grid;
+  gap: var(--space-8);
+  align-self: stretch;
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+.round-link {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-12);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.round-link:hover {
+  background: var(--bg);
+}
+
+.round-link[aria-current='true'] {
+  background: var(--primary-tint);
+}
+
+.round-link__name {
+  font-weight: 500;
+}
+
+.round-link[aria-current='true'] .round-link__name {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.round-link__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.round-link__status--done {
+  color: var(--verified);
+}
+
+.round-link__status--active {
+  color: var(--primary);
+}
+
+.console__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  max-width: 1160px;
+  padding: var(--space-48);
+}
+
+.console__heading {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.console__heading p {
+  max-width: var(--measure-max);
+}
+
+.console__offline {
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-sm);
+  background: var(--pending-tint);
+  color: var(--pending);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.console__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.console__done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--verified);
+  font-weight: 600;
+}
+
+.console__empty {
+  display: grid;
+  gap: var(--space-8);
+}
+
+/* Reveal mode */
+.reveal-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12) var(--space-16);
+}
+
+.reveal-mode__label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reveal-mode .segmented__option {
+  padding: 6px 14px;
+  font-size: 14px;
+}
+
+/* Pre-draw check */
+.checks {
+  margin: 0;
+  padding: 0;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  list-style: none;
+}
+
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+  padding: 20px;
+}
+
+.check + .check {
+  border-top: var(--border-default) solid var(--border);
+}
+
+.check__icon {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.check--ok .check__icon {
+  color: var(--verified);
+}
+
+.check--warning .check__icon {
+  color: var(--pending);
+}
+
+.check--checking .check__icon::after {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check--checking .check__icon::after {
+    animation: none;
+  }
+}
+
+.check__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 220px;
+}
+
+.check__title {
+  font-weight: 600;
+}
+
+/* Countdown while a batch waits for its random number */
+.batch-countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+  padding: var(--space-24);
+  border-radius: var(--radius-md);
+  background: var(--pending-tint);
+  color: var(--pending);
+}
+
+.batch-countdown__text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-4);
+  min-width: 260px;
+}
+
+.batch-countdown__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.batch-countdown__time {
+  padding-inline: var(--space-48);
+  color: var(--text);
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* A drawn batch */
+.batch-result {
+  display: grid;
+  gap: var(--space-16);
+  justify-items: start;
+  padding: var(--space-24);
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.batch-result__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.batch-result__title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.batch-result__beacon,
+.batches__beacon {
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.batch-result__winners {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: var(--space-8) var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 18px;
+}
+
+.batch-result__winners li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid; /* IDs and names line up across winners */
+  align-items: center;
+}
+
+.batch-result__winners svg {
+  color: var(--accent-strong);
+}
+
+.batch-result__id {
+  font-weight: 700;
+}
+
+.batch-result__presenter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.batch-result__presenter svg {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The round's batches */
+.batches {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.batches__void td {
+  text-decoration: line-through;
+}
+
+.batches__void td:nth-child(3) {
+  text-decoration: none;
+}
+
+@media (max-width: 900px) {
+  .console {
+    grid-template-columns: 1fr;
+  }
+
+  .console__main {
+    padding: var(--space-32) var(--space-16);
+  }
+}
+
+/* The round editor inside the "Add a round" dialog: the dialog is the card. */
+.dialog .round-editor {
+  margin-top: var(--space-24);
+  padding: 0;
+  border: 0;
+}
+
+.dialog .round-editor__title {
+  display: none; /* the dialog's title says it */
+}
+
+.dialog .round-editor__numbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dialog .round-editor__numbers > :first-child {
+  grid-column: 1 / -1;
+}
