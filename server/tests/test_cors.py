@@ -83,6 +83,8 @@ def test_a_signed_out_me_from_the_app_is_readable() -> None:
     assert response.status_code == 401
     assert response.headers["access-control-allow-origin"] == APP
     assert response.headers["access-control-allow-credentials"] == "true"
+    exposed = response.headers["access-control-expose-headers"].lower()
+    assert {"etag", "date"} <= {h.strip() for h in exposed.split(",")}
 
 
 def test_health_is_readable_from_any_origin() -> None:

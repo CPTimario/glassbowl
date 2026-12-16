@@ -1,6 +1,7 @@
 import type { Batch } from '../api'
 import { LockIcon, ProjectorIcon, WinnerIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
 import type { PresenterStatus } from '../presenter/channel'
 
 import { formatRound } from './progress'
@@ -33,8 +34,14 @@ export function CountdownCard({ batch, lockedAt, now }: { batch: Batch; lockedAt
   )
 }
 
-/** Screen 4.3's result: the batch's winners in the locked-in order. */
-export function ResultCard({ batch, presenter }: { batch: Batch; presenter: PresenterStatus | null }) {
+/** Screen 4.3's result: the batch's winners in the locked-in order. While the presenter window has
+ * more to show (more screens of winners, or batches waiting their turn), Next there moves it on. */
+export function ResultCard({ batch, presenter, onPresenterNext }: {
+  batch: Batch
+  presenter: PresenterStatus | null
+  onPresenterNext: () => void
+}) {
+  const more = presenter?.online === true && presenter.more
   return (
     <section className="batch-result" aria-labelledby={`batch-${batch.round}-${batch.batch}`}>
       <div className="batch-result__head">
@@ -56,6 +63,11 @@ export function ResultCard({ batch, presenter }: { batch: Batch; presenter: Pres
       <p className="batch-result__presenter">
         <ProjectorIcon />
         {presenterNote(batch, presenter)}
+        {more && (
+          <Button variant="secondary" size="small" onClick={onPresenterNext}>
+            Next on projector
+          </Button>
+        )}
       </p>
     </section>
   )

@@ -11,7 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from glassbowl_server.config import Settings
 
 ALLOWED_HEADERS = ["Content-Type", "X-Glassbowl-Client", "If-None-Match", "Last-Event-ID"]
-EXPOSED_HEADERS = ["ETag", "Content-Disposition"]
+EXPOSED_HEADERS = ["ETag", "Content-Disposition", "Date"]
+"""``Date`` lets the presenter window count down by the server's clock, not the projector PC's."""
 PREFLIGHT_MAX_AGE = 600
 
 

@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import type { Batch, RoundState } from '../api'
+import { channelName, type PresenterMessage } from '../presenter/channel'
 import { routes } from '../routes'
 import { fakeApi, ok, type Reply } from '../test/fakeApi'
 
@@ -345,4 +346,34 @@ test('void isn’t offered once the random number is due', async () => {
   open()
   await screen.findByRole('button', { name: 'Drawing batch 1…' })
   expect(screen.queryByRole('button', { name: /Void/ })).toBeNull()
+})
+
+test('while the projector is partway through a batch, Next there moves it on', async () => {
+  consoleApi(() => ({ ...ROUND, drawn: 3, batches: [REVEALED] }))
+  const presenter = new BroadcastChannel(channelName('e1'))
+  const heard: PresenterMessage[] = []
+  const status = (shown: number) =>
+    ({ type: 'status', online: true, showing: { round: 1, batch: 1, shown, total: 3 }, more: shown < 3 }) satisfies PresenterMessage
+  presenter.onmessage = ({ data }: MessageEvent<PresenterMessage>) => {
+    heard.push(data)
+    if (data.type === 'ping') presenter.postMessage(status(1))
+  }
+  try {
+    open()
+    await screen.findByText('On the projector: 1 of 3 winners shown.')
+    // A window that appears learns the reveal modes picked here (none yet).
+    await vi.waitFor(() => expect(heard).toContainEqual({ type: 'reveal-modes', modes: {} }))
+    await press('Next on projector')
+    await vi.waitFor(() => expect(heard).toContainEqual({ type: 'next' }))
+    presenter.postMessage({ ...status(3), more: false })
+    await screen.findByText('On the projector: all 3 winners shown.')
+    expect(screen.queryByRole('button', { name: 'Next on projector' })).toBeNull()
+
+    // News on the console's stream nudges the window to look now.
+    await streamOpened()
+    act(() => stream().send(9, 'draw.commit', { event: { round: 1, batch: 2 } }))
+    await vi.waitFor(() => expect(heard).toContainEqual({ type: 'nudge' }))
+  } finally {
+    presenter.close()
+  }
 })

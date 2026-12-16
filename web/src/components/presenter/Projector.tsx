@@ -1,4 +1,4 @@
-import { VerifiedIcon } from '../icons'
+import { InfoIcon, LockIcon, VerifiedIcon } from '../icons'
 import type { Winner } from '../ui/cards'
 
 /** The large-display pieces of the presenter window (#21). They size with the viewport (see
@@ -32,17 +32,41 @@ export function ProjectorWinnerGrid({ winners }: { winners: readonly Winner[] })
   )
 }
 
-/** The strip along the bottom: what was proved, and where anyone can check it. */
-export function ProofStrip({ checkUrl }: { checkUrl: string }) {
+export type ProofKind = 'verified' | 'locked' | 'void'
+
+/** The strip along the bottom: what was proved, and where anyone can check it. ``locked`` is
+ * for a batch still counting down, with its fingerprint; ``void`` for a batch that was voided. */
+export function ProofStrip({ checkUrl, kind = 'verified', fingerprint }: {
+  checkUrl: string
+  kind?: ProofKind
+  fingerprint?: string
+}) {
   const shown = checkUrl.replace(/^https?:\/\//, '')
   return (
     <footer className="proof-strip">
-      <span className="proof-strip__claim">
-        <VerifiedIcon />
-        Locked in before the random number existed
+      <span className={`proof-strip__claim proof-strip__claim--${kind}`}>
+        {kind === 'verified' && (
+          <>
+            <VerifiedIcon />
+            Locked in before the random number existed
+          </>
+        )}
+        {kind === 'locked' && (
+          <>
+            <LockIcon />
+            Locked in{fingerprint && ` · fingerprint ${fingerprint}`}
+          </>
+        )}
+        {kind === 'void' && (
+          <>
+            <InfoIcon />
+            The void stays in the public record
+          </>
+        )}
       </span>
-      <a className="proof-strip__link" href={checkUrl}>
-        Check it yourself: {shown}
+      <a className="proof-strip__link" href={checkUrl} target="_blank" rel="noreferrer">
+        <span className="visually-hidden">Check it yourself: </span>
+        {shown}
       </a>
     </footer>
   )

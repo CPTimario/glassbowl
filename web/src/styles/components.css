@@ -473,10 +473,11 @@
 }
 
 /* Large display (the presenter window, #21): sized for a projector at 1920 × 1080 and scaled
-   with the viewport, so the same layout fills any screen. Always dark, as the room is. */
+   with the viewport, so the same layout fills any screen (4K included) and fits one that isn't
+   16:9. Always dark, as the room is. */
 .projector {
   color-scheme: dark;
-  --px: calc(100vw / 1920);
+  --px: min(100vw / 1920, 100vh / 1080);
   color: var(--text);
   background: var(--bg);
 }
@@ -525,6 +526,16 @@
   overflow-wrap: anywhere;
 }
 
+.projector-pool__rings {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 3.2;
+}
+
+.projector-pool__ball {
+  fill: var(--accent);
+}
+
 .proof-strip {
   display: flex;
   align-items: center;
@@ -539,10 +550,15 @@
 
 .proof-strip__claim {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: calc(16 * var(--px));
-  color: var(--verified);
+  color: var(--muted);
   font-weight: 500;
+}
+
+.proof-strip__claim--verified {
+  color: var(--verified);
 }
 
 .proof-strip__claim svg {
@@ -551,9 +567,12 @@
 }
 
 .proof-strip__link {
+  overflow: hidden;
   color: var(--primary);
   font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
+  text-overflow: ellipsis;
 }
 
 .result-card__row {

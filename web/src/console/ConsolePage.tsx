@@ -106,6 +106,7 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
     () => (currentRound(initial.rounds) ?? initial.rounds.at(-1))?.number ?? null,
   )
   const [modes, setModes] = useState<Record<number, RevealMode>>({})
+  const modesRef = useRef(modes)
   const [lockedAt, setLockedAt] = useState<Record<string, number>>({})
   const [presenter, setPresenter] = useState<PresenterStatus | null>(null)
   const [dialog, setDialog] = useState<'redraw' | 'void' | 'add' | null>(null)
@@ -182,6 +183,8 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
       }
       if (record.type.startsWith('draw.') && typeof changed === 'number') void reloadRound(changed)
       else void reloadAll()
+      // The presenter window polls the public views; tell it to look now rather than later.
+      channel.current?.postMessage({ type: 'nudge' } satisfies PresenterMessage)
     },
     [reloadRound, reloadAll],
   )
@@ -192,9 +195,17 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
     const opened = presenterChannel(eventId)
     channel.current = opened
     if (!opened) return
+    let open = false
     opened.onmessage = ({ data }: MessageEvent<PresenterMessage>) => {
-      if (data.type === 'status') setPresenter(data)
-      else if (data.type === 'closed') setPresenter(null)
+      if (data.type === 'status') {
+        // A window that just appeared (or this console just loaded) learns the modes picked here.
+        if (!open) opened.postMessage({ type: 'reveal-modes', modes: modesRef.current } satisfies PresenterMessage)
+        open = true
+        setPresenter(data)
+      } else if (data.type === 'closed') {
+        open = false
+        setPresenter(null)
+      }
     }
     opened.postMessage({ type: 'ping' } satisfies PresenterMessage)
     return () => {
@@ -235,9 +246,13 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
     }
   }
 
+  const presenterNext = () => channel.current?.postMessage({ type: 'next' } satisfies PresenterMessage)
+
   const changeMode = (round: number, mode: RevealMode) => {
-    setModes((all) => ({ ...all, [round]: mode }))
-    channel.current?.postMessage({ type: 'reveal-mode', round, mode } satisfies PresenterMessage)
+    const next = { ...modes, [round]: mode }
+    setModes(next)
+    modesRef.current = next
+    channel.current?.postMessage({ type: 'reveal-modes', modes: next } satisfies PresenterMessage)
   }
 
   // Redraws and voids apply to the event's newest batch only: once the next one is locked in,
@@ -308,6 +323,7 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
             lockedAt={latest ? lockedAt[`${latest.round}/${latest.batch}`] : undefined}
             now={now}
             presenter={presenter}
+            onPresenterNext={presenterNext}
             drawing={drawing}
             failure={failure}
             onDraw={() => void draw(shown)}
@@ -414,6 +430,7 @@ type PanelProps = {
   lockedAt: number | undefined
   now: number
   presenter: PresenterStatus | null
+  onPresenterNext: () => void
   drawing: boolean
   failure: string | null
   onDraw: () => void
@@ -556,7 +573,7 @@ function Drawing(props: PanelProps) {
         )}
       </div>
       {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} />}
-      {revealed && <ResultCard batch={revealed} presenter={presenter} />}
+      {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
       {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
       {round.batches.length > 0 && <BatchTable batches={round.batches} now={now} />}
     </>

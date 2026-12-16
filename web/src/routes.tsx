@@ -8,6 +8,7 @@ import { RequireAccount } from './layouts/RequireAccount'
 import { Root } from './layouts/Root'
 import { Events } from './pages/Events'
 import { NotFound } from './pages/NotFound'
+import { PresenterPage } from './presenter/PresenterPage'
 import { SignIn } from './pages/SignIn'
 import { CheckStep } from './setup/CheckStep'
 import { ColumnsStep } from './setup/ColumnsStep'
@@ -28,6 +29,8 @@ export const routes: RouteObject[] = [
     element: <Root />,
     children: [
       { path: '/sign-in', element: <SignIn /> },
+      // The projector: public views, plus the operator's labels when signed in (see #21).
+      { path: '/events/:eventId/present', element: <PresenterPage /> },
       {
         element: <RequireAccount />,
         children: [
