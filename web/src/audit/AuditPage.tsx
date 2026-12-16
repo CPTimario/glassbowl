@@ -1,0 +1,348 @@
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useParams } from 'react-router'
+
+import { DownloadIcon, InfoIcon, VoidIcon } from '../components/icons'
+import { Symbol } from '../components/Logo'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import { shortHash } from '../components/ui/shortHash'
+import { useNow } from '../console/time'
+import { formatDay } from '../dates'
+import { beaconUrl } from '../public/drand'
+import { PublicError, type PublicEvent, publicBundle, publicEvent } from '../public/publicApi'
+import { usePublicState } from '../public/usePublicState'
+import { EntryList } from './EntryList'
+import {
+  type EventRecord,
+  formatBeacon,
+  isDue,
+  type RoundRecord,
+  type Row,
+  recordOf,
+  replacedBefore,
+  roundSummary,
+  voidWords,
+  waitingWords,
+} from './record'
+import { saveFile } from './save'
+import './audit.css'
+
+/** The public audit page (issue #22, boards 6.1–6.2): every round, batch, commitment, random
+ * number, winner, redraw and void of an event, for anyone, phones first. It polls the public
+ * version and loads the immutable results it points to, so a crowd costs the server almost
+ * nothing; it updates after every batch, and stops asking after a long quiet spell until someone
+ * uses the page. IDs and fingerprints only, never names. */
+export function AuditPage() {
+  const { eventId = '' } = useParams()
+  const live = usePublicState(eventId, { every: true, sleeps: true })
+  const [about, setAbout] = useState<PublicEvent | null>(null)
+  const [missing, setMissing] = useState(false)
+
+  // The details are asked for again until the list is locked in: after a failed load, when the
+  // connection comes back, and when the record moves (the list may have been locked in since).
+  const version = live.index?.version ?? null
+  const settled = about?.entries != null
+  const { online } = live
+  useEffect(() => {
+    if (settled || !online) return
+    let current = true
+    publicEvent(eventId, { fresh: version !== null })
+      .then((found) => current && setAbout(found))
+      .catch((error: unknown) => {
+        // Anything but a 404 leaves the details as they were, until the next try.
+        if (current && error instanceof PublicError && error.status === 404) setMissing(true)
+      })
+    return () => {
+      current = false
+    }
+  }, [eventId, version, settled, online])
+
+  const record = useMemo(() => (live.index ? recordOf(live.index, live.results) : null), [live.index, live.results])
+  const rows = record?.rounds.flatMap((round) => round.rows) ?? []
+  const now = useNow(rows.some((row) => row.status === 'COMMITTED')) + live.skew
+  // Ask often only while a batch is about to be revealed: one held until its round ends, or
+  // locked in and left, would otherwise keep every open phone polling the server for hours.
+  const due = rows.some((row) => isDue(row, now))
+  const { setFast } = live
+  useEffect(() => setFast(due), [due, setFast])
+
+  return (
+    <div className="audit">
+      <header className="audit-top">
+        <span className="audit-top__place">
+          <Symbol size={24} />
+          <span className="audit-top__word">glassbowl</span>
+          {about && (
+            <>
+              <span className="audit-top__slash" aria-hidden="true">
+                /
+              </span>
+              <span className="audit-top__event">{about.name}</span>
+            </>
+          )}
+        </span>
+      </header>
+      <main className="audit__content">
+        {live.missing || missing ? (
+          <p className="lead">There’s no public record at this address. Check the link or scan the code again.</p>
+        ) : (
+          <Record eventId={eventId} about={about} record={record} online={live.online} asleep={live.asleep} now={now} />
+        )}
+      </main>
+    </div>
+  )
+}
+
+function Record({ eventId, about, record, online, asleep, now }: {
+  eventId: string
+  about: PublicEvent | null
+  record: EventRecord | null
+  online: boolean
+  asleep: boolean
+  now: number
+}) {
+  const facts = [
+    about?.date ? formatDay(about.date) : null,
+    about?.organiser ? `run by ${about.organiser}` : null,
+    about?.entries ? `${about.entries.count.toLocaleString('en-US')} entries` : null,
+    record ? (record.rounds.length === 1 ? '1 round' : `${record.rounds.length} rounds`) : null,
+    'updated after every batch',
+  ].filter(Boolean)
+  const drawn = record?.rounds.filter((round) => round.rows.length > 0) ?? []
+  const later = record?.rounds.filter((round) => round.rows.length === 0) ?? []
+
+  return (
+    <>
+      <div className="audit-head">
+        <p className="audit-eyebrow">Public record</p>
+        <h1 className="audit-title">{about?.name ?? 'Raffle record'}</h1>
+        <p className="audit-facts">{facts.join(' · ')}</p>
+      </div>
+      {/* Always in the page, so screen readers announce what appears in it. */}
+      <div role="status" className="audit-status">
+        {!online && (
+          <p className="alert">
+            Glassbowl can’t be reached right now. This is the record as last loaded; it updates when the connection is back.
+          </p>
+        )}
+        {online && asleep && (
+          <p className="muted">Nothing has happened for a while, so updates are paused. Tap the page to check for new draws.</p>
+        )}
+      </div>
+      {record && <Stats record={record} />}
+      <div className="callout audit-statement">
+        <InfoIcon />
+        <div>
+          <p className="callout__strong">Who decides disqualifications</p>
+          <p>
+            The organiser decides who is disqualified, for example someone who isn’t there when called. Glassbowl doesn’t.
+            Every redraw and void is listed below with its reason, and a replacement is always the next in the locked-in
+            order, so nobody picks it.
+          </p>
+        </div>
+      </div>
+      <FullRecord eventId={eventId} />
+      {record === null && <p className="muted">Loading the record…</p>}
+      {drawn.map((round) => (
+        <RoundSection key={round.round.round} record={round} first={round.round.round === record?.rounds[0]?.round.round} now={now} />
+      ))}
+      {later.map((round) => (
+        <p key={round.round.round} className="muted">
+          Round {round.round.round}
+          {round.round.prize && ` · ${round.round.prize}`} — not drawn yet.
+        </p>
+      ))}
+      {about && <EntryList eventId={eventId} entries={about.entries} timeZone={about.timeZone} record={record} />}
+    </>
+  )
+}
+
+/** The audit bundle, saved as a file: fetched, since the API is another origin and a plain link
+ * would open the JSON on a phone instead of saving it. */
+function FullRecord({ eventId }: { eventId: string }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      const { blob, name } = await publicBundle(eventId)
+      saveFile(blob, name)
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="audit-check">
+      <Button variant="secondary" disabled={busy} onClick={() => void download()}>
+        <DownloadIcon />
+        {busy ? 'Preparing the record…' : 'Download the full record'}
+      </Button>
+      <p className="muted">
+        Everything needed to re-run every draw yourself: the entry list’s fingerprints, each random number, and the audit
+        log. One file, in JSON.
+      </p>
+      <p role="status" className="audit-check__answer">
+        {failed && 'The record couldn’t be downloaded. Check your connection and try again.'}
+      </p>
+    </div>
+  )
+}
+
+function Stats({ record }: { record: EventRecord }) {
+  const { batches, winners, redraws, voids } = record.stats
+  return (
+    <dl className="audit-stats">
+      <div className="audit-stat">
+        <dt>{batches === 1 ? 'batch drawn' : 'batches drawn'}</dt>
+        <dd>{batches}</dd>
+      </div>
+      <div className="audit-stat">
+        <dt>{winners === 1 ? 'winner' : 'winners'}</dt>
+        <dd>{winners}</dd>
+      </div>
+      <div className="audit-stat">
+        <dt>{redraws === 1 ? 'redraw, with its reason' : 'redraws, with their reasons'}</dt>
+        <dd>{redraws}</dd>
+      </div>
+      <div className={voids > 0 ? 'audit-stat audit-stat--void' : 'audit-stat'}>
+        <dt>{voids === 1 ? 'voided batch' : 'voided batches'}</dt>
+        <dd>
+          {voids > 0 && <VoidIcon size={24} />}
+          {voids}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
+const short = (text: string) => (text.length > 24 ? `${text.slice(0, 23).trimEnd()}…` : text)
+
+function RoundSection({ record, first, now }: { record: RoundRecord; first: boolean; now: number }) {
+  const { round, rows } = record
+  const title = round.prize ? `Round ${round.round} · ${round.prize}` : `Round ${round.round}`
+  const notes = rows.flatMap((row) => notesOf(row))
+  return (
+    <section className="audit-round" aria-labelledby={`round-${round.round}`}>
+      <div>
+        <h2 id={`round-${round.round}`} className="audit-round__title">
+          {title}
+        </h2>
+        <p className="muted">{roundSummary(record, first)}</p>
+      </div>
+      <div className="table audit-table">
+        {/* The roles are spelled out: on phones the rows are restyled as cards (display: block),
+            and Safari then drops the table from what VoiceOver reads. */}
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Batch</th>
+              <th role="columnheader" scope="col">Locked in (commitment)</th>
+              <th role="columnheader" scope="col">Random number (drand)</th>
+              <th role="columnheader" scope="col">Winners</th>
+              <th role="columnheader" scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {rows.map((row, i) => (
+              <tr role="row" key={i} className={row.status === 'VOIDED' ? 'audit-row--void' : undefined}>
+                <td role="cell" data-label="Batch">Batch {row.batch}</td>
+                <td role="cell" data-label="Locked in" className="audit-mono">
+                  <span title={row.commitmentHash}>sha256 {shortHash(row.commitmentHash, 4, 4)}</span>
+                </td>
+                <td role="cell" data-label="Random number" className="audit-mono">
+                  <Beacon row={row} />
+                </td>
+                <td role="cell" data-label="Winners" className="table__text">
+                  <Winners row={row} />
+                </td>
+                <td role="cell" data-label="Status">
+                  <Status row={row} now={now} round={record} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {notes.length > 0 && (
+        <ul className="audit-notes">
+          {notes.map((note, i) => (
+            <li key={i} className={note.void ? 'audit-notes__void' : undefined}>
+              {note.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** The drand round, linked to drand's own copy of its randomness once the batch has used it. One
+ * element, so it stays a single item of the phone card's grid. */
+function Beacon({ row }: { row: Row }) {
+  const label = `quicknet #${formatBeacon(row.beaconRound)}`
+  if (row.revealed) {
+    return (
+      <a href={beaconUrl(row.beaconRound)} target="_blank" rel="noreferrer" title="drand’s own record of this random number">
+        {label}
+      </a>
+    )
+  }
+  return (
+    <span>
+      {label}
+      {row.status === 'VOIDED' && <span className="muted"> · not used</span>}
+    </span>
+  )
+}
+
+/** Each winner, after the entries redrawn before it in that place: "E-0001 → E-0005 → E-0007". */
+function Winners({ row }: { row: Row }) {
+  if (row.winners.length === 0) return <span className="muted">–</span>
+  return (
+    <span>
+      {row.winners.map((id, i) => (
+        <Fragment key={id}>
+          {i > 0 && ', '}
+          <span className="audit-winner">
+            {replacedBefore(row, id).map((earlier) => (
+              <Fragment key={earlier}>
+                <s>{earlier}</s>
+                <span className="visually-hidden"> replaced by </span>
+                <span aria-hidden="true"> → </span>
+              </Fragment>
+            ))}
+            {id}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+function Status({ row, now, round }: { row: Row; now: number; round: RoundRecord }) {
+  if (row.status === 'VOIDED') return <Badge kind="void">Void · {short(voidWords(row.voidReason).text)}</Badge>
+  if (row.status === 'COMMITTED') return <Badge kind="pending">{waitingWords(row, round.round, now)}</Badge>
+  const redraws = row.replacements
+  if (redraws.length > 1) return <Badge kind="redraw">{redraws.length} redraws · reasons below</Badge>
+  if (redraws.length === 1) return <Badge kind="redraw">Redraw · {short(redraws[0].reason)}</Badge>
+  return <Badge kind="verified">Checked</Badge>
+}
+
+/** The reasons under a round's table: each redraw and void, in plain words. */
+function notesOf(row: Row): { text: string; void: boolean }[] {
+  const notes = row.replacements.map((r) => ({
+    text: `Batch ${row.batch} · Redraw: ${r.entryId} was replaced (the organiser’s reason: “${r.reason}”). ${r.replacedBy} was the next in the locked-in order.`,
+    void: false,
+  }))
+  if (row.status === 'VOIDED') {
+    const why = voidWords(row.voidReason)
+    const reason = why.by === 'owner' ? `the owner’s reason: “${why.text}”` : `${why.text}, so Glassbowl voided it`
+    const kept = row.winners.length > 0 ? ' Its winners stay listed above but don’t count.' : ' Nothing was drawn.'
+    const again = row.lockedInAgain ? ` Batch ${row.batch} was locked in again, with a new random number.` : ''
+    notes.push({ text: `Batch ${row.batch} · Void (${reason}).${kept}${again}`, void: true })
+  }
+  return notes
+}

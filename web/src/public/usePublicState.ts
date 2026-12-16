@@ -10,6 +10,9 @@ const ACTIVE_MS = 60_000
 /** When it's quiet, the wait doubles up to this, so an idle window lets the database sleep. The
  * console nudges the window when its stream brings a record, so a draw is seen at once anyway. */
 const IDLE_MAX_MS = 5 * 60_000
+/** With ``sleeps``, this long without a change stops the timer: a page left open after the event
+ * mustn't keep the database awake. It asks again when someone uses the page. */
+export const SLEEP_AFTER_MS = 20 * 60_000
 /** After a failed poll, wait this long, doubling up to ``MAX_BACKOFF_MS``. */
 const FIRST_BACKOFF_MS = 2000
 const MAX_BACKOFF_MS = 15000
@@ -22,21 +25,28 @@ export type PublicState = {
   /** Whether the last poll reached the server. */
   online: boolean
   index: PublicIndex | null
-  /** The newest result of each batch in the index, by its path. */
+  /** The newest result of each batch in the index (with ``every``, each result), by its path. */
   results: Record<string, PublicResult>
   /** The event has no public view (a wrong link): polling stops. */
   missing: boolean
   /** The server's clock minus this one's, in milliseconds. */
   skew: number
+  /** Polling stopped after a long quiet spell (``sleeps``), until someone uses the page. */
+  asleep: boolean
 }
 
-const EMPTY: PublicState = { online: true, index: null, results: {}, missing: false, skew: 0 }
+const EMPTY: PublicState = { online: true, index: null, results: {}, missing: false, skew: 0, asleep: false }
 
 /** Polls the event's public version and loads the index and results it points to. After lost
  * connections it keeps trying, and the next version it sees has everything that happened in
- * between, so the screen catches up. Polling pauses while the window is hidden. ``setFast`` keeps
- * it polling quickly (during a countdown); ``poke`` asks at once. */
-export function usePublicState(eventId: string): PublicState & { poke: () => void; setFast: (fast: boolean) => void } {
+ * between, so the screen catches up. Polling pauses while the window is hidden. ``every`` loads
+ * the result of every commitment, voided ones too, not only each batch's newest. ``setFast`` keeps
+ * it polling quickly (during a countdown); ``poke`` asks at once. ``sleeps`` stops polling after
+ * ``SLEEP_AFTER_MS`` without a change, for pages the public may leave open for days. */
+export function usePublicState(
+  eventId: string,
+  { every = false, sleeps = false }: { every?: boolean; sleeps?: boolean } = {},
+): PublicState & { poke: () => void; setFast: (fast: boolean) => void } {
   const [state, setState] = useState<PublicState>(EMPTY)
   const fastRef = useRef(false)
   const pokeRef = useRef<() => void>(() => {})
@@ -50,6 +60,7 @@ export function usePublicState(eventId: string): PublicState & { poke: () => voi
     let quiet = 0
     let movedAt = Date.now()
     let polling = false
+    let asleep = false
 
     const poll = async () => {
       timer = undefined
@@ -58,7 +69,8 @@ export function usePublicState(eventId: string): PublicState & { poke: () => voi
         const { moved, skew } = await publicVersion(eventId, known)
         if (moved) {
           const index = await publicView<PublicIndex>(moved.index)
-          const wanted = newestPaths(index).filter((path) => !(path in results))
+          const paths = every ? index.batches.map((b) => b.result) : newestPaths(index)
+          const wanted = paths.filter((path) => !(path in results))
           const loaded = await inBatches(wanted, (path) => publicView<PublicResult>(path))
           if (stopped) return
           results = { ...results, ...Object.fromEntries(wanted.map((path, i) => [path, loaded[i]])) }
@@ -95,6 +107,10 @@ export function usePublicState(eventId: string): PublicState & { poke: () => voi
       } else if (fastRef.current || Date.now() - movedAt < ACTIVE_MS) {
         quiet = 0
         wait = POLL_MS
+      } else if (sleeps && Date.now() - movedAt >= SLEEP_AFTER_MS) {
+        asleep = true
+        setState((was) => (was.asleep ? was : { ...was, asleep: true }))
+        return
       } else {
         quiet += 1
         wait = Math.min(POLL_MS * 2 ** quiet, IDLE_MAX_MS)
@@ -107,24 +123,36 @@ export function usePublicState(eventId: string): PublicState & { poke: () => voi
       if (document.hidden || stopped || polling) return
       clearTimeout(timer)
       quiet = 0
+      if (asleep) {
+        asleep = false
+        movedAt = Date.now() // someone is looking: stay awake a while
+        setState((was) => ({ ...was, asleep: false }))
+      }
       timer = setTimeout(() => void poll(), 0)
     }
     pokeRef.current = () => {
       movedAt = Date.now() // something is happening: poll quickly for a while
       now()
     }
+    // Asleep, any use of the page wakes it; awake, these don't need to ask.
+    const wake = () => {
+      if (asleep) now()
+    }
+    const uses = ['focus', 'pointerdown', 'keydown'] as const
 
     timer = setTimeout(() => void poll(), 0)
     document.addEventListener('visibilitychange', now)
     window.addEventListener('online', now)
+    for (const use of uses) window.addEventListener(use, wake)
     return () => {
       stopped = true
       clearTimeout(timer)
       pokeRef.current = () => {}
       document.removeEventListener('visibilitychange', now)
       window.removeEventListener('online', now)
+      for (const use of uses) window.removeEventListener(use, wake)
     }
-  }, [eventId])
+  }, [eventId, every, sleeps])
 
   const poke = useCallback(() => pokeRef.current(), [])
   const setFast = useCallback((fast: boolean) => {

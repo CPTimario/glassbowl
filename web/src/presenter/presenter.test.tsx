@@ -6,8 +6,8 @@ import type { RoundState } from '../api'
 import { routes } from '../routes'
 import { fakeApi, ok, type Reply } from '../test/fakeApi'
 import { channelName, type PresenterMessage } from './channel'
-import { roundTime } from './drand'
-import type { PublicIndex, PublicResult } from './publicApi'
+import { roundTime } from '../public/drand'
+import type { PublicIndex, PublicResult, PublicRound } from '../public/publicApi'
 import { initialShow, type ShowState, showReducer } from './show'
 import { viewOf } from './view'
 
@@ -27,7 +27,7 @@ const result = (seq: number, overrides: Partial<PublicResult> = {}): PublicResul
   ...overrides,
 })
 
-const index = (version: number, results: PublicResult[], rounds = [{ round: 1, prize: 'Door prizes', winners: 3, batchSize: 3, liveView: true }]): PublicIndex => ({
+const index = (version: number, results: PublicResult[], rounds: PublicRound[] = [{ round: 1, prize: 'Door prizes', winners: 3, batchSize: 3, priorWinners: 'EXCLUDE', liveView: true }]): PublicIndex => ({
   version,
   rounds,
   batches: results.map((r) => ({ round: r.round, batch: r.batch, status: r.status, result: `/public/events/e1/results/${r.seq}` })),
@@ -129,7 +129,7 @@ describe('what goes on screen', () => {
 
   test('the words: round, batch, labels and proof; 10 per screen in whole-batch mode', () => {
     const big = result(9, { winners: ids(24), commitment: { beaconRound: 12483281, batchSize: 24 } })
-    const idx = index(9, [big], [{ round: 1, prize: 'Raffle prizes', winners: 24, batchSize: 24, liveView: true }])
+    const idx = index(9, [big], [{ round: 1, prize: 'Raffle prizes', winners: 24, batchSize: 24, priorWinners: 'EXCLUDE', liveView: true }])
     const results = { [idx.batches[0].result]: big }
     const show: ShowState = { current: '1/1', queue: [], step: 2, known: { '1/1': 'REVEALED' }, results: {} }
     const batchMode = viewOf({ index: idx, results, show, modeOf: () => 'batch', labels: { 'E-0021': 'Santos family' } })
@@ -149,7 +149,7 @@ describe('what goes on screen', () => {
 
   test('a round with live view off is held after its random number is due', () => {
     const committed = result(4, { status: 'COMMITTED', beacon: null, winners: [] })
-    const idx = index(4, [committed], [{ round: 1, prize: '', winners: 3, batchSize: 3, liveView: false }])
+    const idx = index(4, [committed], [{ round: 1, prize: '', winners: 3, batchSize: 3, priorWinners: 'EXCLUDE', liveView: false }])
     const shown = viewOf({
       index: idx,
       results: { [idx.batches[0].result]: committed },
@@ -235,7 +235,7 @@ afterEach(() => {
 })
 
 const twelve = result(3, { winners: ids(12), commitment: { beaconRound: 12483281, batchSize: 12 } })
-const TWELVE = { version: 3, index: index(3, [twelve], [{ round: 1, prize: 'Door prizes', winners: 12, batchSize: 12, liveView: true }]), results: [twelve] }
+const TWELVE = { version: 3, index: index(3, [twelve], [{ round: 1, prize: 'Door prizes', winners: 12, batchSize: 12, priorWinners: 'EXCLUDE', liveView: true }]), results: [twelve] }
 
 test('signed out: public IDs, 10 per screen, Next by keyboard, then between draws with the QR code', async () => {
   publicApi(() => TWELVE, false)

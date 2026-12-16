@@ -1,0 +1,343 @@
+/* The public audit page, from the "6 · Audit page" boards: 6.1 on a desktop, phones first. */
+
+.audit-top {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: var(--space-12) var(--space-32);
+  background: var(--surface);
+}
+
+.audit-top__place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.audit-top__word {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.audit-top__slash {
+  color: var(--border-strong);
+  font-size: 18px;
+}
+
+.audit-top__event {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.audit__content {
+  display: grid;
+  gap: var(--space-32);
+  max-width: 1312px;
+  margin: 0 auto;
+  padding: var(--space-64);
+}
+
+.audit-head {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.audit-eyebrow {
+  margin: 0;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.audit-title {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.2;
+}
+
+.audit-facts {
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+/* The headline numbers; the void count stands out whenever there is one. */
+.audit-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 250px));
+  gap: var(--space-16);
+  margin: 0;
+}
+
+.audit-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  padding: 20px;
+  border: var(--border-default) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.audit-stat dt {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.audit-stat dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.audit-stat--void {
+  border-color: var(--void);
+  background: var(--void-tint);
+  color: var(--void);
+}
+
+.audit-stat--void dt {
+  color: var(--void);
+  font-weight: 600;
+}
+
+.audit-statement {
+  background: var(--info-tint);
+  color: var(--text);
+  font-size: 16px;
+}
+
+.audit-statement svg {
+  color: var(--info);
+}
+
+.audit-statement p {
+  margin: 0;
+}
+
+.audit-statement .callout__strong {
+  margin-bottom: var(--space-4);
+  font-weight: 600;
+}
+
+.audit-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.audit-check p {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 15px;
+}
+
+/* A round: heading, the batch table, then the reasons for any redraw or void. */
+.audit-round {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.audit-round p {
+  margin: 0;
+  font-size: 15px;
+}
+
+.audit-round__title {
+  margin: 0 0 var(--space-4);
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.audit-table td {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.audit-mono {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.audit-winner {
+  white-space: nowrap;
+}
+
+.audit-winner s {
+  color: var(--muted);
+}
+
+.audit-row--void {
+  background: var(--void-tint);
+}
+
+.audit-table .audit-row--void td {
+  color: var(--void);
+}
+
+.audit-notes {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+  list-style: none;
+}
+
+.audit-notes__void {
+  color: var(--void);
+}
+
+/* The entry list */
+.audit-entries {
+  display: grid;
+  gap: var(--space-16);
+  padding: var(--space-24);
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.audit-entries p {
+  margin: 0;
+}
+
+.audit-fingerprint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  font-size: 14px;
+}
+
+.audit-fingerprint__label {
+  font-weight: 600;
+}
+
+.audit-fingerprint code {
+  font-family: var(--font-mono);
+}
+
+.audit-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-12);
+}
+
+.audit-find .field {
+  flex: 0 1 360px;
+}
+
+/* Live regions stay in the page while empty, so their first message is announced; they just take
+   no room. */
+.audit-find__answer:empty,
+.audit-check__answer:empty,
+.audit-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.audit-check .audit-check__answer {
+  flex-basis: 100%;
+  color: var(--void);
+}
+
+/* Phones (board 6.2): narrower padding, stacked numbers, and each batch as a card. */
+@media (width < 720px) {
+  .audit-top {
+    padding: var(--space-12) var(--space-24);
+  }
+
+  .audit__content {
+    gap: var(--space-24);
+    padding: var(--space-24) 20px var(--space-48);
+  }
+
+  .audit-title {
+    font-size: 28px;
+  }
+
+  .audit-facts {
+    font-size: 15px;
+  }
+
+  .audit-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-12);
+  }
+
+  .audit-stat {
+    padding: var(--space-16);
+  }
+
+  .audit-stat dd {
+    font-size: 26px;
+  }
+
+  .audit-table thead {
+    display: none;
+  }
+
+  .audit-table table,
+  .audit-table tbody,
+  .audit-table tr,
+  .audit-table td {
+    display: block;
+  }
+
+  .audit-table tr + tr {
+    border-top: var(--border-default) solid var(--border);
+  }
+
+  .audit-table td {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: var(--space-8);
+    padding: 6px 16px;
+    white-space: normal;
+  }
+
+  .audit-table td:first-child {
+    padding-top: 14px;
+  }
+
+  .audit-table td:last-child {
+    padding-bottom: 14px;
+  }
+
+  .audit-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .audit-table td > * {
+    min-width: 0;
+  }
+
+  .audit-table .badge {
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .audit-find .field {
+    flex-basis: 100%;
+  }
+}

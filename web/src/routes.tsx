@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router'
 
+import { AuditPage } from './audit/AuditPage'
 import { ConsolePage } from './console/ConsolePage'
 import { EventPage } from './events/EventPage'
 
@@ -31,6 +32,8 @@ export const routes: RouteObject[] = [
       { path: '/sign-in', element: <SignIn /> },
       // The projector: public views, plus the operator's labels when signed in (see #21).
       { path: '/events/:eventId/present', element: <PresenterPage /> },
+      // The public record, for anyone: the presenter's QR code and proof strip link here (#22).
+      { path: '/v/:eventId', element: <AuditPage /> },
       {
         element: <RequireAccount />,
         children: [

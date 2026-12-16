@@ -41,10 +41,15 @@ from glassbowl_server.models import Event
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository, ReplayRow
-from glassbowl_server.services.live import ResultCache, batch_json, beacon_json, stable_json
+from glassbowl_server.services.live import (
+    FROZEN,
+    ResultCache,
+    batch_json,
+    beacon_json,
+    stable_json,
+)
 
 FORMAT = "glassbowl-bundle/v1"
-FROZEN = "entries.frozen"
 _ENTRIES_SLOT = "\0entries\0"
 """Stands in for the frozen list while the rest is encoded; the list's JSON is spliced in."""
 
@@ -129,6 +134,14 @@ class BundleService:
             )
         self.caches.bundles.put((event_id, upto), body)
         return body
+
+    async def entries(self, event_id: uuid.UUID) -> bytes:
+        """The frozen list on its own, for the audit page's "find your ID": each public ID with
+        the hash of its private columns and its Merkle leaf hash. Never changes once frozen."""
+        event = await self.session.get(Event, event_id)
+        if event is None or event.frozen_at is None:
+            raise NotFoundError("there's no frozen entry list for this event")
+        return await self._entries(event_id)
 
     async def _entries(self, event_id: uuid.UUID) -> bytes:
         cached = self.caches.entries.get((event_id, 0))

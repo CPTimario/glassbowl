@@ -124,6 +124,16 @@ def test_no_private_column_value_appears_in_the_bundle(
     assert [e["id"] for e in bundle["entries"]["list"]] == [f"E-{n:04}" for n in range(1, 6)]
     assert set(bundle["entries"]["list"][0]) == {"id", "privateHash", "leafHash"}
 
+    # The audit page's list and details carry no private value either, and the list is the
+    # bundle's, byte for byte.
+    listed = client.get(f"/public/events/{event_id}/entries")
+    assert listed.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert listed.json() == bundle["entries"]["list"]
+    about = client.get(f"/public/events/{event_id}").text
+    for value in (v for row in PRIVATE for v in row):
+        assert value not in listed.text
+        assert value not in about
+
 
 def test_a_live_off_round_cuts_the_bundle_until_it_ends(
     sign_in: SignIn, client: TestClient, clock: FakeClock, beacons: FakeBeacons

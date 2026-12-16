@@ -235,3 +235,43 @@ def test_the_version_is_held_in_memory_between_reads() -> None:
     off = VersionCache(ttl=0)
     off.put(event_id, 7)
     assert off.get(event_id) is None
+
+
+def test_the_event_details_are_public_and_briefly_cached(
+    sign_in: SignIn, client: TestClient
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = ada.post("/events", json={"name": "Spring fair"}).json()["id"]
+    details = {"date": "2027-03-14", "time_zone": "Europe/London", "organiser": "PTA"}
+    assert ada.patch(f"/events/{event_id}", json=details).status_code == 200
+
+    before = client.get(f"/public/events/{event_id}")  # no account needed
+    assert before.status_code == 200
+    assert before.headers["cache-control"] == "public, max-age=60"
+    assert before.json() == {
+        "event": event_id,
+        "name": "Spring fair",
+        "date": "2027-03-14",
+        "timeZone": "Europe/London",
+        "organiser": "PTA",
+        "entries": None,
+    }
+    assert client.get(f"/public/events/{event_id}/entries").status_code == 404  # not frozen yet
+
+    response = ada.post(
+        f"/events/{event_id}/entries/import",
+        files={"file": ("list.csv", b"name\nAda\nGrace\nLinus\n")},
+        data={"label_column": "name"},
+    )
+    assert response.status_code == 200, response.text
+    root = ada.post(f"/events/{event_id}/entries/freeze").json()["pool_root"]
+    entries = client.get(f"/public/events/{event_id}").json()["entries"]
+    assert entries["count"] == 3
+    assert entries["poolRoot"] == root
+    assert entries["frozenAt"].endswith("Z")
+    assert [e["id"] for e in client.get(f"/public/events/{event_id}/entries").json()] == [
+        "E-0001",
+        "E-0002",
+        "E-0003",
+    ]
+    assert client.get(f"/public/events/{uuid.uuid4()}").status_code == 404

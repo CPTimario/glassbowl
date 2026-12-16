@@ -12,6 +12,7 @@ export type PublicRound = {
   prize: string
   winners: number
   batchSize: number
+  priorWinners: 'EXCLUDE' | 'INCLUDE'
   liveView: boolean
 }
 
@@ -58,11 +59,15 @@ export class PublicError extends Error {
  * that isn't there yet is an ordinary failure, retried. */
 export class MissingEvent extends Error {}
 
-async function get(path: string, headers: Record<string, string> = {}): Promise<Response> {
+/** How long a whole audit bundle may take: it holds every entry's hashes, megabytes on a big event. */
+const BUNDLE_TIMEOUT_MS = 60_000
+
+type GetOptions = { headers?: Record<string, string>; cache?: RequestCache; timeout?: number }
+
+async function get(path: string, { headers = {}, cache = 'default', timeout = TIMEOUT_MS }: GetOptions = {}): Promise<Response> {
   let response: Response
   try {
-    // The browser's HTTP cache would answer the version poll itself; the ETag is checked here.
-    response = await fetch(`${API_URL}${path}`, { headers, cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) })
+    response = await fetch(`${API_URL}${path}`, { headers, cache, signal: AbortSignal.timeout(timeout) })
   } catch {
     throw new PublicError(0, 'Glassbowl can’t be reached.')
   }
@@ -85,7 +90,8 @@ export async function publicVersion(eventId: string, known: number | null): Prom
   const sent = Date.now()
   let response: Response
   try {
-    response = await get(`/public/events/${encodeURIComponent(eventId)}/version`, headers)
+    // The browser's HTTP cache would answer the version poll itself; the ETag is checked here.
+    response = await get(`/public/events/${encodeURIComponent(eventId)}/version`, { headers, cache: 'no-store' })
   } catch (error) {
     if (error instanceof PublicError && (error.status === 404 || error.status === 422)) throw new MissingEvent()
     throw error
@@ -96,6 +102,40 @@ export async function publicVersion(eventId: string, known: number | null): Prom
   const skew = Number.isNaN(date) ? null : date + 500 - (sent + received) / 2
   const moved = response.status === 304 ? null : ((await response.json()) as PublicVersion)
   return { moved, skew }
+}
+
+/** The event's public details, for the audit page. */
+export type PublicEvent = {
+  name: string
+  /** The event's own calendar day, ``2027-03-14``. */
+  date: string | null
+  timeZone: string | null
+  organiser: string | null
+  /** The frozen list; ``null`` until the organiser locks it in. */
+  entries: { count: number; poolRoot: string; frozenAt: string } | null
+}
+
+/** One entry of the frozen list: its public ID, the hash of its private columns, and its leaf
+ * in the Merkle tree whose root is the list's fingerprint. */
+export type PublicEntry = { id: string; privateHash: string; leafHash: string }
+
+/** ``fresh`` skips the browser's minute-long copy: asked again because the list may have been
+ * locked in since. */
+export async function publicEvent(eventId: string, { fresh = false }: { fresh?: boolean } = {}): Promise<PublicEvent> {
+  const response = await get(`/public/events/${encodeURIComponent(eventId)}`, { cache: fresh ? 'no-cache' : 'default' })
+  return (await response.json()) as PublicEvent
+}
+
+export const publicEntries = (eventId: string) =>
+  publicView<PublicEntry[]>(`/public/events/${encodeURIComponent(eventId)}/entries`)
+
+/** The latest audit bundle, everything needed to re-run every draw offline, as a file to save. It's
+ * fetched rather than linked: the API is another origin, where browsers ignore ``download``. */
+export async function publicBundle(eventId: string): Promise<{ blob: Blob; name: string }> {
+  const response = await get(`/public/events/${encodeURIComponent(eventId)}/bundle`, { timeout: BUNDLE_TIMEOUT_MS })
+  // The redirect lands on ``.../bundles/<upto>``: the file is named after the record it goes up to.
+  const upto = /\/bundles\/(\d+)$/.exec(response.url)?.[1]
+  return { blob: await response.blob(), name: upto ? `glassbowl-${eventId}-${upto}.json` : `glassbowl-${eventId}.json` }
 }
 
 /** An index or result, by the path the server gave for it. */

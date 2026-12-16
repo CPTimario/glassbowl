@@ -18,7 +18,7 @@ from typing import Any, cast
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_draw.raffle import Batch
-from glassbowl_server.audit.chain import AuditRecord
+from glassbowl_server.audit.chain import AuditRecord, format_time
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
 from glassbowl_server.live.broker import Broker
@@ -37,6 +37,7 @@ from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
 
 PUBLIC_PREFIX = "/public/events"
+FROZEN = "entries.frozen"
 
 
 def index_url(event_id: uuid.UUID, version: int) -> str:
@@ -231,6 +232,31 @@ class LiveService:
             "batches": batches,
         }
         return stable_json(body)
+
+    async def about(self, event_id: uuid.UUID) -> dict[str, Any]:
+        """What the audit page says about the event: its name, day and organiser (all shown
+        publicly, as the organiser was told when entering them), and the frozen list's size,
+        fingerprint and when it was locked in. One row and one record: cheap, and cached briefly
+        by the browser and Cloudflare."""
+        event = await self.session.get(Event, event_id)
+        if event is None:
+            raise NotFoundError("there's no such event")
+        entries = None
+        frozen = await AuditRepository(self.session, event_id).records(types=(FROZEN,))
+        if frozen and event.frozen_at is not None:
+            entries = {
+                "count": frozen[-1].payload["count"],
+                "poolRoot": frozen[-1].payload["poolRoot"],
+                "frozenAt": format_time(event.frozen_at),
+            }
+        return {
+            "event": str(event_id),
+            "name": event.name,
+            "date": event.date.isoformat() if event.date else None,
+            "timeZone": event.time_zone,
+            "organiser": event.organiser,
+            "entries": entries,
+        }
 
     async def result(self, event_id: uuid.UUID, seq: int) -> bytes:
         """The batch a draw record is about, as it stood once that record was logged."""
