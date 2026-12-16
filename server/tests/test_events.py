@@ -14,6 +14,7 @@ from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import ConflictError
 from glassbowl_server.models import Account, Role
 from glassbowl_server.repositories.accounts import AccountRepository
+from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.events import EventRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
@@ -35,6 +36,9 @@ def test_the_creator_owns_the_event(sign_in: SignIn) -> None:
         "id": event_id,
         "name": "Spring fair",
         "role": "owner",
+        "date": None,
+        "time_zone": None,
+        "organiser": None,
         "frozen_at": None,
         "pool_root": None,
     }
@@ -77,6 +81,70 @@ def test_the_owner_renames_the_event(sign_in: SignIn) -> None:
     event_id = _create_event(ada)
     response = ada.patch(f"/events/{event_id}", json={"name": "  Summer fair "})
     assert response.json()["name"] == "Summer fair"
+
+
+def test_an_event_has_a_date_time_zone_and_public_organiser(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    body = {
+        "name": "Office party",
+        "date": "2026-12-18",
+        "time_zone": "Asia/Manila",
+        "organiser": " Finance & Admin team ",
+    }
+    created = ada.post("/events", json=body).json()
+    assert (created["date"], created["time_zone"], created["organiser"]) == (
+        "2026-12-18",
+        "Asia/Manila",
+        "Finance & Admin team",
+    )
+
+
+def test_an_unknown_time_zone_is_refused(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    response = ada.post("/events", json={"name": "Fair", "time_zone": "Mars/Olympus"})
+    assert response.status_code == 422
+    event_id = _create_event(ada)
+    assert ada.patch(f"/events/{event_id}", json={"time_zone": "UTC+8"}).status_code == 422
+
+
+def test_patching_changes_only_what_is_sent(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    created = ada.post(
+        "/events", json={"name": "Fair", "date": "2027-04-17", "organiser": "PTA"}
+    ).json()
+    event_id = created["id"]
+    patched = ada.patch(f"/events/{event_id}", json={"time_zone": "Europe/Berlin"}).json()
+    assert (patched["name"], patched["date"], patched["organiser"], patched["time_zone"]) == (
+        "Fair",
+        "2027-04-17",
+        "PTA",
+        "Europe/Berlin",
+    )
+    cleared = ada.patch(f"/events/{event_id}", json={"organiser": None}).json()
+    assert cleared["organiser"] is None and cleared["date"] == "2027-04-17"
+    assert ada.patch(f"/events/{event_id}", json={"name": None}).status_code == 422
+
+
+def test_event_details_go_into_the_audit_log(sign_in: SignIn, database_url: str) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = ada.post("/events", json={"name": "Fair", "organiser": "PTA"}).json()["id"]
+    ada.patch(f"/events/{event_id}", json={"name": "Spring fair", "date": "2027-04-17"})
+    ada.patch(f"/events/{event_id}", json={"organiser": None})
+    records = asyncio.run(_audit(database_url, event_id))
+    assert [(t, {k: v for k, v in p.items() if k != "owner"}) for t, p in records] == [
+        ("event.created", {"name": "Fair", "organiser": "PTA"}),
+        ("event.renamed", {"name": "Spring fair"}),
+        ("event.details", {"date": "2027-04-17"}),
+        ("event.details", {"organiser": ""}),
+    ]
+
+
+async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]:
+    engine = create_engine(url)
+    async with create_sessionmaker(engine)() as session:
+        records = await AuditRepository(session, uuid.UUID(event_id)).records()
+    await engine.dispose()
+    return [(r.type, dict(r.payload)) for r in records]
 
 
 def test_an_invited_operator_sees_the_event_with_the_operator_role(
@@ -188,7 +256,7 @@ async def _repository_probe(url: str, owner_email: str, outsider_email: str) -> 
         assert await theirs.get(event_id) is None
         assert await theirs.visible() == []
         assert await theirs.members(event_id) == []
-        assert await theirs.rename(event_id, "taken over") is False
+        assert await theirs.update(event_id, {"name": "taken over"}) is False
         assert await theirs.add_member(event_id, outsider.id, Role.OWNER) is False
         view = await mine.get(event_id)
         assert view is not None and view.event.name == "Spring fair"

@@ -1,0 +1,396 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+import { API_URL } from '../api'
+import { routes } from '../routes'
+
+type Call = { method: string; path: string; body: unknown }
+type Reply = { status: number; body?: unknown }
+type Replies = Record<string, Reply | ((call: Call) => Reply)>
+
+/** A fake API. A reply is looked up by "METHOD /path?query", then by "METHOD /path". */
+function fakeApi(replies: Replies): Call[] {
+  const calls: Call[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET'
+    const path = url.replace(API_URL, '')
+    const body =
+      init.body instanceof FormData ? Object.fromEntries(init.body) : init.body ? JSON.parse(String(init.body)) : undefined
+    const call = { method, path, body }
+    calls.push(call)
+    const found = replies[`${method} ${path}`] ?? replies[`${method} ${path.split('?')[0]}`]
+    const reply = (typeof found === 'function' ? found(call) : found) ?? {
+      status: 404,
+      body: { error: { code: 'not_found', message: 'no such thing' } },
+    }
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status })
+  })
+  return calls
+}
+
+const ok = (body?: unknown): Reply => ({ status: 200, body })
+const SIGNED_IN = { 'GET /health': ok({ status: 'ok' }), 'GET /me': ok({ id: 'a1', email: 'jo@example.com' }) }
+const EVENT = {
+  id: 'e1',
+  name: 'Spring Fair',
+  role: 'owner',
+  date: '2027-04-12',
+  time_zone: 'Asia/Manila',
+  organiser: 'Parish Council',
+  frozen_at: null,
+  pool_root: null,
+}
+const FROZEN = { ...EVENT, frozen_at: '2027-04-01T10:00:00Z', pool_root: 'ab'.repeat(32) }
+const ENTRIES = {
+  total: 3,
+  frozen: false,
+  entries: [
+    { position: 0, id: 'E-0001', label: 'Ana Cruz', row: 2, private_hash: 'h1' },
+    { position: 1, id: 'E-0002', label: 'Ben Reyes', row: 3, private_hash: 'h2' },
+    { position: 2, id: 'E-0003', label: 'Cara Lim', row: 4, private_hash: 'h3' },
+  ],
+}
+const NO_ENTRIES = { total: 0, frozen: false, entries: [] }
+const ROUND = {
+  number: 1,
+  prize: 'Raffle prizes',
+  winners: 10,
+  batch_size: 5,
+  alternates: 2,
+  prior_winners: 'EXCLUDE',
+  live_view: true,
+  reveal_mode: 'batch',
+}
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+const heading = (name: string) => screen.findByRole('heading', { name, level: 1 })
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })))
+
+beforeEach(() => {
+  vi.unstubAllGlobals()
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+test('a new event is created from its details, then asks for the entries', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'POST /events': ok(EVENT),
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  const router = open('/events/new')
+  await heading('Name your event')
+  expect(screen.getByRole('navigation', { name: 'Setup steps' }).textContent).toContain('Lock in')
+
+  await press('Continue')
+  expect(screen.getByText('Give the event a name.')).toBeDefined()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+  type('Event name', ' Spring Fair ')
+  type('Date', '2027-04-12')
+  type('Time zone', 'Asia/Manila')
+  type('Organiser shown publicly', 'Parish Council')
+  await press('Continue')
+  await heading('Add your entries')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    name: 'Spring Fair',
+    date: '2027-04-12',
+    time_zone: 'Asia/Manila',
+    organiser: 'Parish Council',
+  })
+  expect(screen.getByText('Spring Fair')).toBeDefined() // in the top bar
+})
+
+test('a field the API refuses shows its message on that field', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'POST /events': {
+      status: 422,
+      body: { detail: [{ loc: ['body', 'time_zone'], msg: 'Value error, unknown time zone', type: 'value_error' }] },
+    },
+  })
+  open('/events/new')
+  await heading('Name your event')
+  type('Event name', 'Spring Fair')
+  await press('Continue')
+  const zone = screen.getByLabelText('Time zone')
+  expect(zone.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByText('unknown time zone')).toBeDefined()
+})
+
+test('changing the details sends only what changed', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'PATCH /events/e1': ok({ ...EVENT, organiser: null }),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  open('/events/e1/setup/details')
+  await heading('Name your event')
+  expect(screen.getByLabelText('Event name')).toHaveProperty('value', 'Spring Fair')
+  type('Organiser shown publicly', '')
+  await press('Continue')
+  await heading('Add your entries')
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ organiser: null })
+})
+
+test('pasted lines are checked here and by the API, then lead to the ID check', async () => {
+  let pasted = false
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': () => ok(pasted ? ENTRIES : NO_ENTRIES),
+    'GET /events/e1/entries?offset=2&limit=1': ok({ ...ENTRIES, entries: [ENTRIES.entries[2]] }),
+    'POST /events/e1/entries/paste': ({ body }) => {
+      if ((body as { text: string }).text.includes('bad')) {
+        return { status: 422, body: { error: { code: 'invalid_input', message: 'line 2 is longer than 200 characters' } } }
+      }
+      pasted = true
+      return ok({ format: 'paste', count: 3, auto_ids: true })
+    },
+  })
+  const router = open('/events/e1/setup/entries')
+  await heading('Add your entries')
+
+  await press('Continue')
+  expect(screen.getByText('Add a file or paste your entries first.')).toBeDefined()
+
+  type('Or paste up to 10 lines', Array.from({ length: 11 }, (_, i) => `Person ${i}`).join('\n'))
+  expect(screen.getByText(/More than 10 lines/)).toBeDefined()
+
+  type('Or paste up to 10 lines', 'Ana\nbad')
+  await press('Continue')
+  expect(screen.getByText('Line 2 is longer than 200 characters.')).toBeDefined()
+
+  type('Or paste up to 10 lines', 'Ana Cruz\nBen Reyes\nCara Lim')
+  expect(screen.getByText(/IDs E-0001 to E-0003 are given automatically/)).toBeDefined()
+  await press('Continue')
+  await heading('Check the IDs')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/check')
+  expect(calls.filter((c) => c.path.endsWith('/paste')).at(-1)?.body).toEqual({ text: 'Ana Cruz\nBen Reyes\nCara Lim' })
+
+  await screen.findByText('Ben Reyes')
+  await screen.findByText((_, element) => element?.className === 'stat__value' && element.textContent === 'E-0001 to E-0003')
+  expect(screen.getByText('In file order')).toBeDefined()
+  expect(screen.getByText('Showing 3 of 3')).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Download the ID list' }).getAttribute('href')).toBe(
+    `${API_URL}/events/e1/entries/export.csv`,
+  )
+})
+
+test('an uploaded file has its columns chosen, and duplicate IDs are listed with their rows', async () => {
+  let attempt = 0
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'POST /events/e1/entries/inspect': ok({
+      format: 'csv',
+      rows: 3,
+      headers: ['Ticket', 'Full name', 'Email'],
+      preview: [
+        ['T1', 'Ana Cruz', 'ana@example.com'],
+        ['T2', 'Ben Reyes', 'ben@example.com'],
+        ['T1', 'Cara Lim', 'cara@example.com'],
+      ],
+      sheets: [],
+      sheet: null,
+    }),
+    'POST /events/e1/entries/import': () =>
+      ++attempt === 1
+        ? {
+            status: 422,
+            body: {
+              error: {
+                code: 'duplicate_ids',
+                message: 'duplicate IDs: T1 (rows 2, 4)',
+                details: { duplicates: [{ id: 'T1', rows: [2, 4] }] },
+              },
+            },
+          }
+        : ok({ format: 'csv', count: 3, auto_ids: true }),
+  })
+  open('/events/e1/setup/entries')
+  await heading('Add your entries')
+  await screen.findByText(/3 entries are loaded already/)
+
+  const file = new File(['Ticket,Full name,Email\n'], 'staff.csv', { type: 'text/csv' })
+  await act(async () => fireEvent.change(screen.getByLabelText('Choose a file'), { target: { files: [file] } }))
+  await heading('Choose what people see')
+  const inspected = calls.find((c) => c.path.endsWith('/inspect'))?.body as { file: File } | undefined
+  expect(inspected?.file.name).toBe('staff.csv')
+  expect(screen.getByText(/staff\.csv · 3 rows/)).toBeDefined()
+  expect(screen.getByLabelText('Public ID column')).toHaveProperty('value', 'Ticket')
+  expect(screen.getByLabelText('Name shown on screen')).toHaveProperty('value', 'Full name')
+  const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+  expect(headers).toEqual(['TicketPublic ID', 'Full nameShown', 'EmailPrivate'])
+
+  await press('Continue')
+  const problem = await screen.findByText(/appear more than once/)
+  expect(problem.closest('[role=alert]')?.textContent).toContain('T1 on rows 2, 4')
+
+  type('Public ID column', '')
+  expect(screen.getAllByRole('columnheader')[0].textContent).toBe('ID (new)Public ID')
+  expect(screen.getAllByRole('cell')[0].textContent).toBe('E-0001')
+  await press('Continue')
+  await heading('Check the IDs')
+  expect(calls.filter((c) => c.path.endsWith('/import')).at(-1)?.body).toMatchObject({ label_column: 'Full name' })
+  expect(calls.filter((c) => c.path.endsWith('/import')).at(-1)?.body).not.toHaveProperty('id_column')
+})
+
+test('the columns step without a file goes back to the entries step', async () => {
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(ENTRIES) })
+  const router = open('/events/e1/setup/columns')
+  await heading('Add your entries')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
+})
+
+test('rounds are added and edited, with the API’s field errors shown', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds': ok([]),
+    'POST /events/e1/rounds': ({ body }) =>
+      (body as { batch_size: number }).batch_size > (body as { winners: number }).winners
+        ? {
+            status: 422,
+            body: { detail: [{ loc: ['body', 'batch_size'], msg: "Value error, can't be more than the winners" }] },
+          }
+        : ok({ ...ROUND, ...(body as object), alternates: 2 }),
+    'PUT /events/e1/rounds/1': ({ body }) => ok({ ...ROUND, ...(body as object), alternates: 2 }),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  const router = open('/events/e1/setup/rounds')
+  await heading('Set up the rounds')
+  await screen.findByRole('group', { name: 'Round 1' })
+
+  await press('Continue')
+  expect(screen.getByText('Save or cancel the round you’re editing first.')).toBeDefined()
+
+  type('Prize', 'Raffle prizes')
+  type('Per batch', '20')
+  await press('Save round')
+  expect(screen.getByLabelText('Per batch').getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByText("can't be more than the winners")).toBeDefined()
+
+  // Enter in a field saves the round rather than continuing the step.
+  type('Per batch', '5')
+  type('Alternates', '2')
+  fireEvent.click(screen.getByLabelText('One at a time'))
+  await act(async () => fireEvent.keyDown(screen.getByLabelText('Alternates'), { key: 'Enter' }))
+  expect(screen.queryByText('Save or cancel the round you’re editing first.')).toBeNull()
+  expect(calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({
+    prize: 'Raffle prizes',
+    winners: 10,
+    batch_size: 5,
+    alternates: 2,
+    prior_winners: 'EXCLUDE',
+    live_view: true,
+    reveal_mode: 'one',
+  })
+  await screen.findByText('10 winners · batches of 5 · 2 alternates per batch · one at a time on screen')
+
+  await press('Edit round 1')
+  fireEvent.click(screen.getByRole('switch', { name: 'Leave out winners of earlier rounds' }))
+  await press('Save round')
+  expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ prior_winners: 'INCLUDE' })
+  await screen.findByText(/earlier winners can win again/)
+
+  await press('Continue')
+  await heading('Lock in the list')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/lock')
+})
+
+test('locking in needs the box ticked, then the list is read-only', async () => {
+  let frozen = false
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': () => ok(frozen ? FROZEN : EVENT),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'GET /events/e1/entries?offset=2&limit=1': ok({ ...ENTRIES, entries: [ENTRIES.entries[2]] }),
+    'POST /events/e1/entries/freeze': () => {
+      frozen = true
+      return ok({ count: 3, pool_root: FROZEN.pool_root })
+    },
+  })
+  const router = open('/events/e1/setup/lock')
+  await heading('Lock in the list')
+  await screen.findByText('3 · IDs E-0001 to E-0003 · no duplicates')
+  expect(screen.getByText('Spring Fair · 12 April 2027')).toBeDefined()
+  expect(screen.getByText('Raffle prizes · 10 winners')).toBeDefined()
+
+  const lock = screen.getByRole('button', { name: 'Lock in the list' })
+  expect(lock).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  expect(lock).toHaveProperty('disabled', false)
+  await press('Lock in the list')
+
+  await screen.findByText('List locked in')
+  expect(router.state.location.pathname).toBe('/events/e1')
+  expect(screen.getByText('abababab…abab')).toBeDefined()
+  await screen.findByText('Ben Reyes')
+  expect(screen.queryByRole('button', { name: /Edit|Save|Add/ })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: /paste/i })).toBeNull()
+
+  // The setup steps are closed once it's locked in.
+  cleanup()
+  const again = open('/events/e1/setup/entries')
+  await screen.findByText('List locked in')
+  expect(again.state.location.pathname).toBe('/events/e1')
+})
+
+test('an operator sees the list read-only, without the download or the setup steps', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...EVENT, role: 'operator' }),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  const router = open('/events/e1/setup/rounds')
+  await screen.findByText(/still setting this event up/)
+  expect(router.state.location.pathname).toBe('/events/e1')
+  const rounds = screen.getByRole('region', { name: 'Rounds' })
+  expect(within(rounds).getByText('Round 1 · Raffle prizes')).toBeDefined()
+  expect(screen.queryByRole('link', { name: 'Download the ID list' })).toBeNull()
+})
+
+test('an owner opening an event still being set up goes to the next step to do', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds': ok([]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  const router = open('/events/e1')
+  await heading('Set up the rounds')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
+})
+
+test('searching the list asks the API', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(FROZEN),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ({ path }) =>
+      ok(path.includes('q=ben') ? { ...ENTRIES, total: 1, entries: [ENTRIES.entries[1]] } : ENTRIES),
+  })
+  open('/events/e1')
+  await screen.findByText('Cara Lim')
+  type('Search entries', 'ben')
+  await screen.findByText('Showing 1 of 1 matching “ben”')
+  expect(calls.some((c) => c.path.includes('q=ben'))).toBe(true)
+  expect(screen.queryByText('Cara Lim')).toBeNull()
+})

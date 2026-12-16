@@ -1,4 +1,11 @@
-import { type InputHTMLAttributes, type TextareaHTMLAttributes, useId } from 'react'
+import {
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+  useId,
+} from 'react'
+
+import { ChevronDownIcon, SearchIcon } from '../icons'
 
 import { PASTE_MAX_LINES, pastedLines } from './pasted'
 
@@ -91,6 +98,66 @@ export function PasteBox({
         aria-describedby={describedBy(id, { label, error: shownError, helper: shownHelper }, own)}
       />
       <Messages id={id} error={shownError} helper={shownHelper} />
+    </div>
+  )
+}
+
+type Option = { value: string; label: string }
+
+/** A labelled native select, with the design's chevron. */
+export function SelectField({
+  label,
+  error,
+  helper,
+  options,
+  id: givenId,
+  'aria-describedby': own,
+  ...select
+}: FieldText & { options: readonly Option[] } & SelectHTMLAttributes<HTMLSelectElement>) {
+  const generated = useId()
+  const id = givenId ?? generated
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="field__select">
+        <select
+          {...select}
+          id={id}
+          aria-invalid={error ? true : select['aria-invalid']}
+          aria-describedby={describedBy(id, { label, error, helper }, own)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon />
+      </div>
+      <Messages id={id} error={error} helper={helper} />
+    </div>
+  )
+}
+
+/** A labelled search box with the magnifier inside. ``hideLabel`` keeps the label for screen
+ * readers only, where the placeholder says enough on screen. */
+export function SearchField({
+  label,
+  hideLabel = false,
+  id: givenId,
+  ...input
+}: { label: string; hideLabel?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
+  const generated = useId()
+  const id = givenId ?? generated
+  return (
+    <div className="field">
+      <label htmlFor={id} className={hideLabel ? 'visually-hidden' : undefined}>
+        {label}
+      </label>
+      <div className="field__search">
+        <SearchIcon />
+        <input type="search" {...input} id={id} />
+      </div>
     </div>
   )
 }

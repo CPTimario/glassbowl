@@ -11,11 +11,19 @@ export type Account = { id: string; email: string }
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  readonly details: unknown
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
+  }
+
+  /** The message for one field of a request the API refused as invalid, if it named it. */
+  field(name: string): string | undefined {
+    const fields = (this.details as { fields?: Record<string, string> } | undefined)?.fields
+    return fields?.[name]
   }
 }
 
@@ -27,25 +35,57 @@ export function setSessionEndedHandler(handler: () => void): void {
   onSessionEnded = handler
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+type Body = { json: unknown } | { form: FormData }
+
+async function request<T>(method: string, path: string, body?: Body): Promise<T> {
+  const headers: Record<string, string> = { ...CLIENT_HEADER }
+  let payload: BodyInit | undefined
+  if (body && 'json' in body) {
+    headers['Content-Type'] = 'application/json'
+    payload = JSON.stringify(body.json)
+  } else if (body) {
+    payload = body.form // the browser sets the multipart boundary
+  }
   const response = await fetch(`${API_URL}${path}`, {
     method,
     credentials: 'include',
-    headers: body === undefined ? CLIENT_HEADER : { ...CLIENT_HEADER, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers,
+    body: payload,
   })
   if (!response.ok) {
     if (response.status === 401 && path !== '/me' && !path.startsWith('/auth/')) onSessionEnded()
-    const error = await response.json().catch(() => null)
-    throw new ApiError(
-      response.status,
-      error?.error?.code ?? 'http_error',
-      error?.error?.message ?? `the server answered ${response.status}`,
-    )
+    throw errorFrom(response.status, await response.json().catch(() => null))
   }
   return response.status === 204 || response.status === 202
     ? (undefined as T)
     : ((await response.json()) as T)
+}
+
+type ValidationIssue = { loc?: (string | number)[]; msg?: string }
+
+/** The app's errors are ``{"error": {code, message, details}}``; FastAPI's own request
+ * validation answers ``{"detail": [{loc, msg}]}``, which becomes an ``invalid_input``. */
+function errorFrom(status: number, body: unknown): ApiError {
+  const parsed = body as { error?: { code?: string; message?: string; details?: unknown }; detail?: unknown }
+  if (parsed?.error) {
+    return new ApiError(
+      status,
+      parsed.error.code ?? 'http_error',
+      parsed.error.message ?? `the server answered ${status}`,
+      parsed.error.details,
+    )
+  }
+  if (Array.isArray(parsed?.detail)) {
+    const issues = parsed.detail as ValidationIssue[]
+    const fields: Record<string, string> = {}
+    for (const issue of issues) {
+      const field = issue.loc?.filter((part) => part !== 'body').join('.') ?? ''
+      if (field && issue.msg && !(field in fields)) fields[field] = issue.msg.replace(/^Value error, /, '')
+    }
+    const message = Object.values(fields)[0] ?? issues[0]?.msg?.replace(/^Value error, /, '') ?? 'That isn’t valid.'
+    return new ApiError(status, 'invalid_input', message, { fields })
+  }
+  return new ApiError(status, 'http_error', `the server answered ${status}`)
 }
 
 /** Whether the API is up and answering (it sleeps when idle and takes a while to wake). */
@@ -68,23 +108,124 @@ export async function currentAccount(): Promise<Account | null> {
   }
 }
 
-export const requestSignIn = (email: string) => request<void>('POST', '/auth/sign-in', { email })
+export const requestSignIn = (email: string) =>
+  request<void>('POST', '/auth/sign-in', { json: { email } })
 
 export const completeSignIn = (token: string) =>
-  request<Account>('POST', '/auth/sign-in/complete', { token })
+  request<Account>('POST', '/auth/sign-in/complete', { json: { token } })
 
 export const signOut = () => request<void>('POST', '/auth/sign-out')
 
 export type Role = 'owner' | 'operator'
 
-/** An event the account owns or helps run, as ``GET /events`` lists it. */
+/** An event the account owns or helps run. */
 export type EventSummary = {
   id: string
   name: string
   role: Role
+  /** The day it happens, ``YYYY-MM-DD``, in its time zone. */
+  date: string | null
+  /** IANA name, e.g. ``Asia/Manila``. */
+  time_zone: string | null
+  /** Who runs the draw, shown publicly. */
+  organiser: string | null
   /** When the entry list was locked in, or ``null`` while it's still being set up. */
   frozen_at: string | null
   pool_root: string | null
 }
 
+export type EventFields = {
+  name: string
+  date: string | null
+  time_zone: string | null
+  organiser: string | null
+}
+
+const event = (id: string) => `/events/${encodeURIComponent(id)}`
+
 export const listEvents = () => request<EventSummary[]>('GET', '/events')
+export const getEvent = (id: string) => request<EventSummary>('GET', event(id))
+export const createEvent = (fields: EventFields) =>
+  request<EventSummary>('POST', '/events', { json: fields })
+/** Changes only the fields given; ``null`` clears a detail. */
+export const updateEvent = (id: string, fields: Partial<EventFields>) =>
+  request<EventSummary>('PATCH', event(id), { json: fields })
+
+// --- entries ---------------------------------------------------------------------------
+
+export type SourceFormat = 'csv' | 'xlsx' | 'txt' | 'paste'
+
+/** What's in an uploaded file, before importing it: only the owner sees this. */
+export type Inspection = {
+  format: SourceFormat
+  rows: number
+  headers: string[]
+  /** The first rows, private columns included. */
+  preview: string[][]
+  sheets: string[]
+  sheet: string | null
+}
+
+export type ImportSummary = { format: SourceFormat; count: number; auto_ids: boolean }
+
+export type Columns = { id_column: string | null; label_column: string | null; sheet: string | null }
+
+export type EntryRow = { position: number; id: string; label: string; row: number }
+export type EntryPage = { total: number; frozen: boolean; entries: EntryRow[] }
+
+/** The duplicates a refused import reports: each ID with the rows it's on. */
+export type Duplicate = { id: string; rows: number[] }
+
+function fileForm(file: File, fields: Record<string, string | null>): FormData {
+  const form = new FormData()
+  form.append('file', file)
+  for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value)
+  return form
+}
+
+export const inspectUpload = (id: string, file: File, sheet: string | null = null) =>
+  request<Inspection>('POST', `${event(id)}/entries/inspect`, { form: fileForm(file, { sheet }) })
+
+export const importUpload = (id: string, file: File, columns: Columns) =>
+  request<ImportSummary>('POST', `${event(id)}/entries/import`, { form: fileForm(file, columns) })
+
+export const importPaste = (id: string, text: string) =>
+  request<ImportSummary>('POST', `${event(id)}/entries/paste`, { json: { text } })
+
+export function listEntries(
+  id: string,
+  { offset = 0, limit = 100, q = '' }: { offset?: number; limit?: number; q?: string } = {},
+): Promise<EntryPage> {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (q.trim()) params.set('q', q.trim())
+  return request<EntryPage>('GET', `${event(id)}/entries?${params}`)
+}
+
+/** The ID-to-row CSV: a plain link, so the browser downloads it with the session cookie. */
+export const entriesExportUrl = (id: string) => `${API_URL}${event(id)}/entries/export.csv`
+
+export const freezeEntries = (id: string) =>
+  request<{ count: number; pool_root: string }>('POST', `${event(id)}/entries/freeze`)
+
+// --- rounds ----------------------------------------------------------------------------
+
+export type RevealMode = 'batch' | 'one'
+
+export type RoundFields = {
+  prize: string
+  winners: number
+  batch_size: number
+  /** Fallbacks for redraws in each batch; the API defaults it to the batch size. */
+  alternates: number | null
+  prior_winners: 'EXCLUDE' | 'INCLUDE'
+  live_view: boolean
+  reveal_mode: RevealMode
+}
+
+export type Round = RoundFields & { number: number; alternates: number }
+
+export const listRounds = (id: string) => request<Round[]>('GET', `${event(id)}/rounds`)
+export const addRound = (id: string, fields: RoundFields) =>
+  request<Round>('POST', `${event(id)}/rounds`, { json: fields })
+export const updateRound = (id: string, number: number, fields: RoundFields) =>
+  request<Round>('PUT', `${event(id)}/rounds/${number}`, { json: fields })

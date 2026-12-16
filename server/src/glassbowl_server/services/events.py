@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from glassbowl_draw.canonical import CanonicalValue
 from glassbowl_server.audit.chain import GENESIS_HASH, Head
 from glassbowl_server.clock import Clock
 from glassbowl_server.email import EmailMessage, EmailSender
@@ -11,7 +12,12 @@ from glassbowl_server.errors import ConflictError, NotFoundError
 from glassbowl_server.models import Account, Role
 from glassbowl_server.repositories.accounts import AccountRepository
 from glassbowl_server.repositories.audit import AuditRepository
-from glassbowl_server.repositories.events import EventRepository, EventView, Member
+from glassbowl_server.repositories.events import (
+    EventDetails,
+    EventRepository,
+    EventView,
+    Member,
+)
 from glassbowl_server.services.auth import normalise_email
 from glassbowl_server.services.permissions import Action, require
 
@@ -48,9 +54,11 @@ class EventService:
         """The event's audit chain. Call only after ``authorize``."""
         return AuditRepository(self.session, event_id)
 
-    async def create(self, name: str) -> EventView:
-        view = await self.events.create(name)
-        payload = {"name": name, "owner": str(self.account.id)}
+    async def create(self, name: str, details: EventDetails | None = None) -> EventView:
+        details = details or EventDetails()
+        view = await self.events.create(name, details)
+        payload: dict[str, CanonicalValue] = {"name": name, "owner": str(self.account.id)}
+        payload |= {k: v for k, v in _details_payload(details).items() if v}  # only what's set
         await self.audit(view.event.id).append("event.created", payload, self.clock())
         await self.session.commit()
         return view
@@ -61,10 +69,29 @@ class EventService:
     async def get(self, event_id: uuid.UUID) -> EventView:
         return await self.authorize(event_id, Action.VIEW)
 
-    async def rename(self, event_id: uuid.UUID, name: str) -> EventView:
+    async def update(
+        self,
+        event_id: uuid.UUID,
+        name: str | None = None,
+        details: EventDetails | None = None,
+        changed: frozenset[str] = frozenset(),
+    ) -> EventView:
+        """Rename the event and/or change the details named in ``changed`` (``date``,
+        ``time_zone``, ``organiser``). Each change is logged: the audit page shows them."""
         await self.authorize(event_id, Action.EDIT_EVENT)
-        await self.events.rename(event_id, name)
-        await self.audit(event_id).append("event.renamed", {"name": name}, self.clock())
+        details = details or EventDetails()
+        values: dict[str, object] = {field: getattr(details, field) for field in changed}
+        if name is not None:
+            values["name"] = name
+        if values:
+            await self.events.update(event_id, values)
+        now = self.clock()
+        if name is not None:
+            await self.audit(event_id).append("event.renamed", {"name": name}, now)
+        if changed:
+            # Cleared details are logged as "": canonical JSON has no null.
+            payload = {k: v for k, v in _details_payload(details).items() if k in changed}
+            await self.audit(event_id).append("event.details", payload, now)
         await self.session.commit()
         return await self.authorize(event_id, Action.VIEW)
 
@@ -97,3 +124,12 @@ class EventService:
         await self.authorize(event_id, Action.VIEW)
         last = await self.audit(event_id).head()
         return Head(last.seq, last.hash) if last else Head(0, GENESIS_HASH)
+
+
+def _details_payload(details: EventDetails) -> dict[str, CanonicalValue]:
+    """The details as they're logged: strings, ``""`` when unset."""
+    return {
+        "date": details.date.isoformat() if details.date else "",
+        "time_zone": details.time_zone or "",
+        "organiser": details.organiser or "",
+    }

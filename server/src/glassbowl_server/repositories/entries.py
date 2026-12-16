@@ -6,7 +6,7 @@ from collections.abc import Collection
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.entries.parsing import ParsedEntry
@@ -74,14 +74,28 @@ class EntryRepository:
             Entry.__tablename__, records=records, columns=_COPY_COLUMNS
         )
 
-    async def count(self) -> int:
-        query = select(func.count()).select_from(Entry).where(Entry.event_id == self.event_id)
+    def _matching(self, search: str | None) -> list[ColumnElement[bool]]:
+        """This event's entries, or those whose ID or label contains ``search`` (any case)."""
+        conditions: list[ColumnElement[bool]] = [Entry.event_id == self.event_id]
+        if search:
+            escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            conditions.append(
+                or_(
+                    Entry.public_id.ilike(pattern, escape="\\"),
+                    Entry.label.ilike(pattern, escape="\\"),
+                )
+            )
+        return conditions
+
+    async def count(self, search: str | None = None) -> int:
+        query = select(func.count()).select_from(Entry).where(*self._matching(search))
         return (await self.session.scalar(query)) or 0
 
-    async def page(self, offset: int, limit: int) -> list[Entry]:
+    async def page(self, offset: int, limit: int, search: str | None = None) -> list[Entry]:
         query = (
             select(Entry)
-            .where(Entry.event_id == self.event_id)
+            .where(*self._matching(search))
             .order_by(Entry.position)
             .offset(offset)
             .limit(limit)

@@ -1,29 +1,68 @@
 """Event routes: thin, the service decides what's allowed."""
 
+import datetime as dt
 import uuid
+import zoneinfo
 from datetime import datetime
+from functools import cache
 from typing import Annotated
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel, EmailStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 from glassbowl_server.api.deps import EventServiceDep
+from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Role
-from glassbowl_server.repositories.events import EventView, Member
+from glassbowl_server.repositories.events import EventDetails, EventView, Member
 
 router = APIRouter(tags=["events"])
 
 EventName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
+@cache
+def _zones() -> frozenset[str]:
+    return frozenset(zoneinfo.available_timezones())  # from the tzdata package if the OS has none
+
+
+def _known_zone(name: str) -> str:
+    if name not in _zones():
+        raise ValueError(f"{name!r} isn't a time zone; use an IANA name such as Asia/Manila")
+    return name
+
+
+TimeZone = Annotated[str, AfterValidator(_known_zone)]
+Organiser = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 class EventIn(BaseModel):
     name: EventName
+    date: dt.date | None = None
+    """The day the event happens, in its time zone."""
+    time_zone: TimeZone | None = None
+    organiser: Organiser | None = None
+    """Who runs the draw, shown publicly on the audit page and in the audit log."""
+
+    def details(self) -> EventDetails:
+        return EventDetails(self.date, self.time_zone, self.organiser)
+
+
+class EventPatch(BaseModel):
+    """Only the fields sent change; send ``null`` to clear a detail. The name can't be cleared."""
+
+    name: EventName | None = None
+    date: dt.date | None = None
+    time_zone: TimeZone | None = None
+    organiser: Organiser | None = None
 
 
 class EventOut(BaseModel):
     id: uuid.UUID
     name: str
     role: Role
+    date: dt.date | None
+    time_zone: str | None
+    organiser: str | None
     frozen_at: datetime | None
     pool_root: str | None
     """Merkle root of the frozen entry list, lowercase hex."""
@@ -33,7 +72,14 @@ class EventOut(BaseModel):
         event = view.event
         root = event.pool_root.hex() if event.pool_root else None
         return cls(
-            id=event.id, name=event.name, role=view.role, frozen_at=event.frozen_at, pool_root=root
+            id=event.id,
+            name=event.name,
+            role=view.role,
+            date=event.date,
+            time_zone=event.time_zone,
+            organiser=event.organiser,
+            frozen_at=event.frozen_at,
+            pool_root=root,
         )
 
 
@@ -53,7 +99,7 @@ class MemberOut(BaseModel):
 
 @router.post("/events", status_code=status.HTTP_201_CREATED)
 async def create_event(body: EventIn, events: EventServiceDep) -> EventOut:
-    return EventOut.of(await events.create(body.name))
+    return EventOut.of(await events.create(body.name, body.details()))
 
 
 @router.get("/events")
@@ -67,8 +113,13 @@ async def get_event(event_id: uuid.UUID, events: EventServiceDep) -> EventOut:
 
 
 @router.patch("/events/{event_id}")
-async def rename_event(event_id: uuid.UUID, body: EventIn, events: EventServiceDep) -> EventOut:
-    return EventOut.of(await events.rename(event_id, body.name))
+async def update_event(event_id: uuid.UUID, body: EventPatch, events: EventServiceDep) -> EventOut:
+    sent = body.model_fields_set
+    if "name" in sent and body.name is None:
+        raise InvalidInputError("an event needs a name")
+    changed = frozenset(sent & {"date", "time_zone", "organiser"})
+    details = EventDetails(body.date, body.time_zone, body.organiser)
+    return EventOut.of(await events.update(event_id, body.name, details, changed))
 
 
 @router.get("/events/{event_id}/members")

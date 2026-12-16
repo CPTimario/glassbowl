@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +46,9 @@ from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 
+RevealMode = Literal["batch", "one"]
+"""How the presenter shows a batch: whole (up to 10 a screen) or one winner at a time."""
+
 
 @dataclass(frozen=True)
 class RoundSettings:
@@ -55,6 +58,8 @@ class RoundSettings:
     alternates: int
     prior_winners: PriorWinners
     live_view: bool
+    reveal_mode: RevealMode = "batch"
+    """Presenting only, so not in ``audit_payload``: it doesn't change who wins."""
 
     def audit_payload(self, number: int) -> dict[str, CanonicalValue]:
         return {
@@ -165,9 +170,17 @@ class DrawService:
         events = await draw_events(self.events.audit(event_id))
         if any(e["type"] == "commit" and e["round"] == number for e in events):
             raise ConflictError(f"round {number} has started; its settings are fixed")
-        for column, value in self._columns(settings).items():
+        columns = self._columns(settings)
+        # Reveal mode isn't audited: changing only that adds no record.
+        audited_change = any(
+            getattr(round_, column) != value
+            for column, value in columns.items()
+            if column != "reveal_mode"
+        )
+        for column, value in columns.items():
             setattr(round_, column, value)
-        await self._log("round.configured", event_id, settings.audit_payload(number))
+        if audited_change:
+            await self._log("round.configured", event_id, settings.audit_payload(number))
         await self.session.commit()
         return round_
 
@@ -180,6 +193,7 @@ class DrawService:
             "alternates": settings.alternates,
             "prior_winners": str(settings.prior_winners),
             "live_view": settings.live_view,
+            "reveal_mode": settings.reveal_mode,
         }
 
     async def _round(self, event_id: uuid.UUID, number: int) -> Round:

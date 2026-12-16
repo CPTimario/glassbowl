@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient
 from glassbowl_draw.drand import round_at
 from glassbowl_draw.raffle import Entry, Reveal, replay_json
 from glassbowl_server.csrf import CLIENT_HEADER
+from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.draws.log import event_json
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.models import PendingBatch
@@ -334,6 +335,47 @@ def test_round_settings_are_fixed_once_the_round_starts(sign_in: SignIn) -> None
     assert ada.put(f"/events/{event_id}/rounds/1", json=body).status_code == 409
     bad = ada.post(f"/events/{event_id}/rounds", json={"prize": "x", "winners": 1, "batch_size": 2})
     assert bad.status_code == 422
+    # Names the field, so the setup form can mark it.
+    assert bad.json()["detail"][0]["loc"] == ["body", "batch_size"]
+
+
+def test_a_round_keeps_its_reveal_mode_out_of_the_audit_log(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = ada.post("/events", json={"name": "Fair"}).json()["id"]
+    # Rounds can be set up before the list is locked in, as the setup wizard does.
+    body = {"prize": "Bike", "winners": 1, "batch_size": 1, "reveal_mode": "one"}
+    created = ada.post(f"/events/{event_id}/rounds", json=body)
+    assert created.status_code == 201 and created.json()["reveal_mode"] == "one"
+    default = ada.post(f"/events/{event_id}/rounds", json={**body, "reveal_mode": None})
+    assert default.status_code == 422  # a mode or nothing, not null
+    plain = {k: v for k, v in body.items() if k != "reveal_mode"}
+    assert ada.post(f"/events/{event_id}/rounds", json=plain).json()["reveal_mode"] == "batch"
+    bad = ada.post(f"/events/{event_id}/rounds", json={**body, "reveal_mode": "slow"})
+    assert bad.status_code == 422
+    payloads = [
+        p for t, p in asyncio.run(_audit(database_url, event_id)) if t == "round.configured"
+    ]
+    assert payloads and all("revealMode" not in p and "reveal_mode" not in p for p in payloads)
+
+    # Changing only the reveal mode changes nothing audited, so it adds no record.
+    switched = ada.put(f"/events/{event_id}/rounds/1", json={**body, "reveal_mode": "batch"})
+    assert switched.status_code == 200 and switched.json()["reveal_mode"] == "batch"
+    after = [t for t, _ in asyncio.run(_audit(database_url, event_id)) if t == "round.configured"]
+    assert len(after) == len(payloads)
+    renamed = ada.put(f"/events/{event_id}/rounds/1", json={**body, "prize": "Car"})
+    assert renamed.status_code == 200
+    after = [t for t, _ in asyncio.run(_audit(database_url, event_id)) if t == "round.configured"]
+    assert len(after) == len(payloads) + 1
+
+
+async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]:
+    engine = create_engine(url)
+    async with create_sessionmaker(engine)() as session:
+        records = await AuditRepository(session, uuid.UUID(event_id)).records()
+    await engine.dispose()
+    return [(r.type, dict(r.payload)) for r in records]
 
 
 def test_operators_draw_but_only_the_owner_configures_rounds(sign_in: SignIn) -> None:

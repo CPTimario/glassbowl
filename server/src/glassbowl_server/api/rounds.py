@@ -2,10 +2,10 @@
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any, Self
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationInfo, field_validator
 
 from glassbowl_draw.drand import round_time
 from glassbowl_draw.raffle import Batch, PriorWinners
@@ -14,7 +14,13 @@ from glassbowl_server.db import SessionDep
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.entries.parsing import MAX_ENTRIES
 from glassbowl_server.models import Round
-from glassbowl_server.services.draws import Drand, DrawService, RoundSettings, RoundState
+from glassbowl_server.services.draws import (
+    Drand,
+    DrawService,
+    RevealMode,
+    RoundSettings,
+    RoundState,
+)
 
 router = APIRouter(tags=["rounds"])
 
@@ -44,12 +50,17 @@ class RoundIn(BaseModel):
     """Fallbacks for single-winner redraws in each batch; defaults to the batch size."""
     prior_winners: PriorWinners = PriorWinners.EXCLUDE
     live_view: bool = True
+    reveal_mode: RevealMode = "batch"
+    """The presenter's starting mode for each batch; the operator can switch per batch."""
 
-    @model_validator(mode="after")
-    def _batch_fits(self) -> Self:
-        if self.batch_size > self.winners:
-            raise ValueError("batch_size can't be more than winners")
-        return self
+    @field_validator("batch_size")
+    @classmethod
+    def _batch_fits(cls, batch_size: int, info: ValidationInfo) -> int:
+        # A field validator, so the 422 names batch_size and the form can mark that field.
+        winners = info.data.get("winners")
+        if winners is not None and batch_size > winners:
+            raise ValueError("can't be more than the winners")
+        return batch_size
 
     def settings(self) -> RoundSettings:
         alternates = self.batch_size if self.alternates is None else self.alternates
@@ -60,6 +71,7 @@ class RoundIn(BaseModel):
             alternates,
             self.prior_winners,
             self.live_view,
+            self.reveal_mode,
         )
 
 
@@ -71,6 +83,7 @@ class RoundOut(BaseModel):
     alternates: int
     prior_winners: PriorWinners
     live_view: bool
+    reveal_mode: RevealMode
 
     @classmethod
     def of(cls, round_: Round) -> "RoundOut":
@@ -82,6 +95,7 @@ class RoundOut(BaseModel):
             alternates=round_.alternates,
             prior_winners=PriorWinners(round_.prior_winners),
             live_view=round_.live_view,
+            reveal_mode="one" if round_.reveal_mode == "one" else "batch",
         )
 
 

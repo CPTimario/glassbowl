@@ -1,5 +1,6 @@
 """Database tables. Migrations in ``server/migrations`` must match these."""
 
+import datetime as dt
 import uuid
 from datetime import datetime
 from enum import StrEnum
@@ -8,6 +9,7 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -78,6 +80,12 @@ class Event(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
+    date: Mapped[dt.date | None] = mapped_column(Date)
+    """The day the event happens, in its time zone."""
+    time_zone: Mapped[str | None] = mapped_column(String(64))
+    """IANA name, e.g. ``Asia/Manila``."""
+    organiser: Mapped[str | None] = mapped_column(String(200))
+    """Who runs the draw, as shown publicly on the audit page."""
     created_at: Mapped[datetime] = _timestamp()
     frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the entry list was frozen; after that it can't change (enforced by a trigger)."""
@@ -173,6 +181,7 @@ class Round(Base):
         CheckConstraint("batch_size >= 1", name="batch_size_positive"),
         CheckConstraint("alternates >= 0", name="alternates_not_negative"),
         CheckConstraint("prior_winners IN ('EXCLUDE', 'INCLUDE')", name="prior_winners_known"),
+        CheckConstraint("reveal_mode IN ('batch', 'one')", name="reveal_mode_known"),
     )
 
     event_id: Mapped[uuid.UUID] = mapped_column(
@@ -186,6 +195,10 @@ class Round(Base):
     alternates: Mapped[int] = mapped_column(Integer)
     prior_winners: Mapped[str] = mapped_column(String(7))
     live_view: Mapped[bool] = mapped_column(Boolean)
+    reveal_mode: Mapped[str] = mapped_column(String(5), server_default="batch")
+    """How the presenter shows each batch unless the operator picks otherwise: ``batch`` (the
+    whole batch, up to 10 a screen) or ``one`` (one winner at a time). Presenting only: it
+    changes nothing about who wins, so it isn't in the audit log."""
     created_at: Mapped[datetime] = _timestamp()
 
 
