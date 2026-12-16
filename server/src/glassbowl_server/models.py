@@ -32,6 +32,14 @@ class Role(StrEnum):
     OPERATOR = "operator"
 
 
+class Plan(StrEnum):
+    """An event's plan; what each allows is in ``plans.py``."""
+
+    FREE = "FREE"
+    PASS = "PASS"
+    CUSTOM = "CUSTOM"
+
+
 def _timestamp() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -76,6 +84,15 @@ class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
         CheckConstraint("(frozen_at IS NULL) = (pool_root IS NULL)", name="frozen_with_root"),
+        CheckConstraint("plan IN ('FREE', 'PASS', 'CUSTOM')", name="plan_known"),
+        CheckConstraint(
+            "(plan = 'CUSTOM') = (entry_limit IS NOT NULL)"
+            " AND (entry_limit IS NULL OR entry_limit BETWEEN 1 AND 20000)",
+            name="entry_limit_for_custom",
+        ),
+        CheckConstraint(
+            "(frozen_at IS NULL) = (live_until IS NULL)", name="frozen_with_live_until"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -91,6 +108,21 @@ class Event(Base):
     """When the entry list was frozen; after that it can't change (enforced by a trigger)."""
     pool_root: Mapped[bytes | None] = mapped_column(LargeBinary(32))
     """Merkle root of the frozen list, set together with ``frozen_at``."""
+    plan: Mapped[Plan] = mapped_column(
+        Enum(
+            Plan,
+            native_enum=False,
+            length=6,
+            values_callable=lambda plans: [p.value for p in plans],
+        ),
+        server_default=Plan.FREE.value,
+    )
+    """Bound to the event; it can't change once the list is frozen (enforced by a trigger)."""
+    entry_limit: Mapped[int | None] = mapped_column(Integer)
+    """A custom plan's entry limit; set only for ``CUSTOM``."""
+    live_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Until when it counts as a live event, for one live free event per account; fixed at the
+    freeze, set with ``frozen_at`` (see ``plans.live_until``)."""
 
 
 class EventMember(Base):

@@ -25,6 +25,7 @@ from drawing import (
 from fakes import FakeBeacons, FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from paid import paid_event
 
 from glassbowl_draw.drand import round_at
 from glassbowl_draw.raffle import Entry, Reveal, replay_json
@@ -378,9 +379,11 @@ async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]
     return [(r.type, dict(r.payload)) for r in records]
 
 
-def test_operators_draw_but_only_the_owner_configures_rounds(sign_in: SignIn) -> None:
+def test_operators_draw_but_only_the_owner_configures_rounds(
+    sign_in: SignIn, database_url: str
+) -> None:
     ada = sign_in("ada@example.com")
-    event_id = frozen_event(ada)
+    event_id = frozen_event(ada, paid_event(ada, database_url))
     add_round(ada, event_id)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
@@ -404,7 +407,7 @@ def test_a_redraw_takes_the_next_alternate_and_the_redrawn_entry_leaves_the_roun
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = frozen_event(ada)
+    event_id = frozen_event(ada, paid_event(ada, database_url))
     add_round(ada, event_id, winners=4, batch_size=2)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
@@ -486,7 +489,7 @@ def test_only_the_owner_voids_and_the_voided_result_stays_in_the_log(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = frozen_event(ada)
+    event_id = frozen_event(ada, paid_event(ada, database_url))
     add_round(ada, event_id, winners=2, batch_size=2)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
@@ -646,10 +649,10 @@ def test_a_voided_batch_cannot_be_redrawn(
 
 
 def test_the_pre_draw_check_says_whether_drand_can_be_reached(
-    sign_in: SignIn, beacons: FakeBeacons
+    sign_in: SignIn, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = frozen_event(ada)
+    event_id = frozen_event(ada, paid_event(ada, database_url))
     beacons.latest = round_at(time.time())
     check = ada.get(f"/events/{event_id}/draw-check")
     assert check.status_code == 200

@@ -1,0 +1,48 @@
+"""Changing an event's plan: for the payment webhook (#35) and the service operator's grant
+(#50), never for organisers, so no route reaches it."""
+
+import uuid
+
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from glassbowl_draw.canonical import CanonicalValue
+from glassbowl_server import plans
+from glassbowl_server.clock import Clock
+from glassbowl_server.errors import ConflictError, InvalidInputError
+from glassbowl_server.models import Event, Plan
+from glassbowl_server.repositories.audit import AuditRepository
+from glassbowl_server.repositories.entries import EntryRepository
+
+
+class PlanService:
+    def __init__(self, session: AsyncSession, clock: Clock) -> None:
+        self.session = session
+        self.clock = clock
+
+    async def change(
+        self, event_id: uuid.UUID, plan: Plan, entry_limit: int | None = None
+    ) -> Event:
+        """Put the event on ``plan`` (a custom plan with its ``entry_limit``) and log it. Only
+        before the list is frozen: after that the plan is bound to the event."""
+        try:
+            plans.limits_of(plan, entry_limit)
+        except ValueError as error:
+            raise InvalidInputError(str(error)) from error
+        if plan != Plan.CUSTOM and entry_limit is not None:
+            raise InvalidInputError("only a custom plan has its own entry limit")
+        event = await EntryRepository(self.session, event_id).lock_event()
+        if event.frozen_at is not None:
+            raise ConflictError("the entry list is frozen: the event's plan can't change any more")
+        if (event.plan, event.entry_limit) == (plan, entry_limit):
+            return event
+        await self.session.execute(
+            update(Event).where(Event.id == event_id).values(plan=plan, entry_limit=entry_limit)
+        )
+        payload: dict[str, CanonicalValue] = {"plan": plan.value}
+        if entry_limit is not None:
+            payload["entryLimit"] = entry_limit
+        await AuditRepository(self.session, event_id).append("plan.changed", payload, self.clock())
+        await self.session.commit()
+        await self.session.refresh(event)
+        return event

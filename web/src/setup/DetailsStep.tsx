@@ -106,7 +106,7 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
           onChange={(change) => setOrganiser(change.target.value)}
         />
         <Callout>
-          Free up to 100 entries. If your list is bigger, you can buy an Event Pass when you add it.
+          Free up to 1,000 entries. If your list is bigger, you can buy an Event Pass when you add it.
         </Callout>
       </div>
     </StepPage>

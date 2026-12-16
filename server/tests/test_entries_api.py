@@ -9,6 +9,7 @@ from collections.abc import Iterator
 import pytest
 from fakes import SignIn
 from fastapi.testclient import TestClient
+from paid import set_plan
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from xlsx import workbook
@@ -225,10 +226,11 @@ def test_an_empty_list_cannot_be_frozen(sign_in: SignIn) -> None:
 
 
 def test_operators_see_the_list_but_only_the_owner_imports_exports_and_freezes(
-    sign_in: SignIn,
+    sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
     event_id = _event(ada)
+    set_plan(database_url, event_id)
     ada.post(f"/events/{event_id}/entries/paste", json={"text": "Ada"})
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")

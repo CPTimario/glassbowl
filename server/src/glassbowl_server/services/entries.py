@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
+from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.cpu import in_process
 from glassbowl_server.entries import parsing, preparing
@@ -13,6 +14,7 @@ from glassbowl_server.entries.parsing import SourceFormat
 from glassbowl_server.entries.preparing import ColumnChoice, Inspection, Prepared
 from glassbowl_server.errors import ConflictError
 from glassbowl_server.models import Entry
+from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
@@ -109,17 +111,27 @@ class EntryService:
         """Fix the list's IDs and order for good, and log its Merkle root."""
         await self.events.authorize(event_id, Action.EDIT_EVENT)
         repository = self._entries(event_id)
+        # The owner first, then the event: two of the owner's free events going live at once
+        # take turns, so only one of them can.
+        now = self.clock()
+        others_live = await self.events.other_live_free_events(event_id, now)
         event = await repository.lock_event()
         if event.frozen_at is not None:
             raise ConflictError("the entry list is already frozen")
         entries = await repository.for_replay()  # IDs and hashes only, not 20,000 ORM objects
         if not entries:
             raise ConflictError("there are no entries to freeze; import a list first")
+        plans.check_freeze(
+            event,
+            entries=len(entries),
+            rounds=await RoundRepository(self.session, event_id).next_number() - 1,
+            operators=await self.events.operator_count(event_id),
+            others_live=others_live,
+        )
         root = await in_process(
             preparing.pool_root, [(e.public_id, e.private_hash) for e in entries]
         )
-        now = self.clock()
-        await repository.freeze(now, root)
+        await repository.freeze(now, root, plans.live_until(event, now))
         payload: dict[str, CanonicalValue] = {"count": len(entries), "poolRoot": root.hex()}
         await self.events.audit(event_id).append("entries.frozen", payload, now)
         await self.session.commit()

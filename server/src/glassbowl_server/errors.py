@@ -49,6 +49,13 @@ class DuplicateIdsError(InvalidInputError):
     code = "duplicate_ids"
 
 
+class PlanLimitExceededError(DomainError):
+    """The event's plan doesn't allow this. ``details`` names the limit, the plan and what lifts
+    it: ``"event_pass"`` or ``"contact"``."""
+
+    code = "plan_limit_exceeded"
+
+
 class NotFoundError(DomainError):
     """Also what a caller gets for another tenant's resources, so their existence doesn't leak."""
 
@@ -132,6 +139,7 @@ class WorkerUnavailableError(DomainError):
 STATUS_CODES: dict[type[DomainError], int] = {
     UnauthenticatedError: 401,
     InvalidInputError: 422,
+    PlanLimitExceededError: 402,
     NotFoundError: 404,
     ForbiddenError: 403,
     ConflictError: 409,

@@ -8,12 +8,13 @@ return nothing and writes change nothing. There is deliberately no unscoped way 
 import datetime as dt
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import Select, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server.models import Account, Event, EventMember, Role
+from glassbowl_server.models import Account, Event, EventMember, Plan, Role
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,36 @@ class EventRepository:
             .returning(Event.id)
         )
         return result.scalar_one_or_none() is not None
+
+    async def live_free_events(self, other_than: uuid.UUID, now: datetime) -> int:
+        """How many of this account's own free events but ``other_than`` are live at ``now``.
+
+        Locks the account's row first (``FOR NO KEY UPDATE``, so its sign-ins and invitations
+        don't wait), so two of its freezes check this one at a time."""
+        await self.session.execute(
+            select(Account.id).where(Account.id == self.account_id).with_for_update(key_share=True)
+        )
+        query = (
+            select(func.count())
+            .select_from(Event)
+            .join(EventMember, EventMember.event_id == Event.id)
+            .where(
+                EventMember.account_id == self.account_id,
+                EventMember.role == Role.OWNER,
+                Event.plan == Plan.FREE,
+                Event.live_until > now,
+                Event.id != other_than,
+            )
+        )
+        return int(await self.session.scalar(query) or 0)
+
+    async def operator_count(self, event_id: uuid.UUID) -> int:
+        query = select(func.count()).where(
+            EventMember.event_id == event_id,
+            EventMember.role == Role.OPERATOR,
+            EventMember.event_id.in_(self._my_event_ids()),
+        )
+        return int(await self.session.scalar(query) or 0)
 
     async def members(self, event_id: uuid.UUID) -> list[Member]:
         query = (
