@@ -227,3 +227,13 @@ export function CloseIcon({ size }: IconProps) {
     </Icon>
   )
 }
+
+/** Two sheets, for copying a value. */
+export function CopyIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <rect x="7.5" y="7.5" width="9.167" height="9.167" rx="1.667" />
+      <path d="M12.5 7.5V5A1.667 1.667 0 0 0 10.833 3.333H5A1.667 1.667 0 0 0 3.333 5V10.833A1.667 1.667 0 0 0 5 12.5H7.5" />
+    </Icon>
+  )
+}

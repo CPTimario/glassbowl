@@ -3,8 +3,8 @@ import type { Winner } from '../components/ui/cards'
 import { shortHash } from '../components/ui/shortHash'
 import { formatRound } from '../console/progress'
 import type { PresenterStatus } from './channel'
-import { roundTime } from './drand'
-import type { PublicIndex, PublicResult, PublicRound } from './publicApi'
+import { roundTime } from '../public/drand'
+import type { PublicIndex, PublicResult, PublicRound } from '../public/publicApi'
 import { type BatchKey, keyOf, type ShowState, screensOf, WINNERS_PER_SCREEN, winnersOn } from './show'
 
 /** What one screen of the presenter window says, worked out from the public state. */

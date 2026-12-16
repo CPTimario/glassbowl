@@ -1,5 +1,5 @@
 import type { RevealMode } from '../api'
-import type { PublicBatchStatus } from './publicApi'
+import type { PublicBatchStatus } from '../public/publicApi'
 
 /** What the presenter window puts on screen, worked out from the public index as it moves.
  *

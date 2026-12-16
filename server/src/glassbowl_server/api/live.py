@@ -51,6 +51,27 @@ def _etag_matches(if_none_match: str | None, etag: str) -> bool:
     return etag in tags or "*" in tags
 
 
+BRIEFLY = "public, max-age=60"
+"""For the event's details, which rarely change: each browser asks at most once a minute. A
+Cloudflare cache rule for ``/public/*`` would make a whole crowd cost one query a minute; without
+one, it's one per phone that opens the page, never on a timer."""
+
+
+@router.get(f"{PUBLIC_PREFIX}/{{event_id}}")
+async def about(event_id: uuid.UUID, live: LiveServiceDep) -> Response:
+    """The event's public details: name, day, organiser, and the frozen list's size and
+    fingerprint. No labels or private columns."""
+    body = json.dumps(await live.about(event_id))
+    return Response(body, media_type="application/json", headers={"Cache-Control": BRIEFLY})
+
+
+@router.get(f"{PUBLIC_PREFIX}/{{event_id}}/entries")
+async def entries(event_id: uuid.UUID, bundles: BundleServiceDep) -> Response:
+    """The frozen entry list: public IDs with their hashes, never names. Never changes."""
+    body = await bundles.entries(event_id)
+    return Response(body, media_type="application/json", headers={"Cache-Control": FOREVER})
+
+
 @router.get(f"{PUBLIC_PREFIX}/{{event_id}}/version")
 async def version(
     event_id: uuid.UUID,
