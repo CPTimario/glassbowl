@@ -40,10 +40,27 @@ jobs:
         with:
           enable-cache: true
       - uses: extractions/setup-just@v4
+      # The TypeScript draw engine runs here, with the Python suite, so a vector change that one
+      # implementation passes and the other doesn't fails one job.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: packages/glassbowl-draw-ts/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: packages/glassbowl-draw-ts/.node-version
+          cache: pnpm
+          cache-dependency-path: packages/glassbowl-draw-ts/pnpm-lock.yaml
       - name: Install
-        run: uv sync --locked
+        id: install
+        run: |
+          uv sync --locked
+          pnpm --dir packages/glassbowl-draw-ts install --frozen-lockfile
       - name: Check
         run: just check-python
+      # Even when the Python checks fail, so a vector change shows how both implementations fare.
+      - name: Check the TypeScript draw engine
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: just check-draw-ts
 
   web:
     runs-on: ubuntu-latest

@@ -5,13 +5,14 @@ set dotenv-load
 default:
     @just --list
 
-# Install the packages and dev tools into .venv, and the web app's into web/node_modules
+# Install the packages and dev tools into .venv, and the Node packages' into their node_modules
 sync:
     uv sync
+    cd packages/glassbowl-draw-ts && pnpm install --frozen-lockfile
     cd web && pnpm install --frozen-lockfile
 
-# Everything CI runs: the Python checks and the web app's
-check: check-python check-web
+# Everything CI runs: the Python checks, the TypeScript draw engine's and the web app's
+check: check-python check-draw-ts check-web
 
 # Lint, formatting, types and tests for the Python packages and the server
 check-python: lint format-check typecheck test
@@ -36,6 +37,10 @@ typecheck:
 # Run the tests; pass pytest arguments, e.g. `just test -k merkle`
 test *args:
     uv run pytest {{ args }}
+
+# Lint, type check and test the TypeScript draw engine, which must pass every file in vectors/
+check-draw-ts:
+    cd packages/glassbowl-draw-ts && pnpm lint && pnpm typecheck && pnpm test
 
 # Regenerate vectors/ from the Python implementation (changing published vectors changes v1)
 vectors:

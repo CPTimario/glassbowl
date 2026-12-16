@@ -313,6 +313,7 @@ def test_parse_event_defaults_alternates_and_prior_winners() -> None:
     "data",
     [
         {"type": "shuffle"},
+        {"type": ["commit"]},
         {"type": "commit", "round": 1},
         {"type": "reveal", "round": 1, "batch": 1, "beaconRandomness": "not hex"},
         {

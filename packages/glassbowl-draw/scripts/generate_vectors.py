@@ -309,6 +309,7 @@ def _invalid_events() -> list[dict[str, Any]]:
     reveal = {"type": "reveal", "round": 1, "batch": 1, "beaconRandomness": "ab" * 32}
     cases = [
         ("unknown type", {"type": "shuffle", "round": 1}),
+        ("type not a string", {"type": ["commit"], "round": 1}),
         ("missing field", {k: v for k, v in commit.items() if k != "beaconRound"}),
         ("unknown field", {**commit, "batchsize": 2}),
         ("boolean for an integer", {**commit, "round": True}),
@@ -319,6 +320,7 @@ def _invalid_events() -> list[dict[str, Any]]:
         ("negative alternates", {**commit, "alternates": -1}),
         ("integer above 2^53 - 1", {**commit, "beaconRound": 2**53}),
         ("unknown priorWinners", {**commit, "priorWinners": "exclude"}),
+        ("priorWinners not a string", {**commit, "priorWinners": ["EXCLUDE"]}),
         ("uppercase hex", {**reveal, "beaconRandomness": "AB" * 32}),
         ("randomness not 32 bytes", {**reveal, "beaconRandomness": "ab" * 31}),
         ("entryId not a string", {"type": "disqualify", "round": 1, "entryId": 7, "reason": "x"}),
