@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from glassbowl_draw.drand import Beacon, BeaconSignatureInvalidError, BeaconUnavailableError
 from glassbowl_server.email import EmailMessage
+from glassbowl_server.payments import Checkout, CheckoutRequest
 
 SignIn = Callable[[str], TestClient]
 
@@ -66,3 +67,20 @@ class FakeBeacons:
         if self.latest is None:
             raise BeaconUnavailableError("drand unreachable")
         return self.latest
+
+
+@dataclass
+class FakeGateway:
+    """Stands in for Stripe: records each checkout and returns a made-up session and page.
+    ``event_passes`` are the PaymentIntents Stripe would say are ours."""
+
+    requests: list[CheckoutRequest] = field(default_factory=list)
+    event_passes: set[str] = field(default_factory=set)
+
+    async def create_checkout(self, request: CheckoutRequest) -> Checkout:
+        self.requests.append(request)
+        n = len(self.requests)
+        return Checkout(f"cs_test_{n}", f"https://checkout.stripe.test/c/pay/cs_test_{n}")
+
+    async def is_event_pass(self, payment_intent: str) -> bool:
+        return payment_intent in self.event_passes

@@ -23,8 +23,18 @@ class PlanService:
     async def change(
         self, event_id: uuid.UUID, plan: Plan, entry_limit: int | None = None
     ) -> Event:
-        """Put the event on ``plan`` (a custom plan with its ``entry_limit``) and log it. Only
-        before the list is frozen: after that the plan is bound to the event."""
+        """Put the event on ``plan`` (a custom plan with its ``entry_limit``), log it and commit.
+        Only before the list is frozen: after that the plan is bound to the event."""
+        event = await self.switch(event_id, plan, entry_limit)
+        await self.session.commit()
+        await self.session.refresh(event)
+        return event
+
+    async def switch(
+        self, event_id: uuid.UUID, plan: Plan, entry_limit: int | None = None
+    ) -> Event:
+        """``change`` without the commit, for a caller with more to do in the same transaction.
+        Locks the event row."""
         try:
             plans.limits_of(plan, entry_limit)
         except ValueError as error:
@@ -43,6 +53,4 @@ class PlanService:
         if entry_limit is not None:
             payload["entryLimit"] = entry_limit
         await AuditRepository(self.session, event_id).append("plan.changed", payload, self.clock())
-        await self.session.commit()
-        await self.session.refresh(event)
         return event

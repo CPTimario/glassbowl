@@ -118,6 +118,17 @@ export const signOut = () => request<void>('POST', '/auth/sign-out')
 
 export type Role = 'owner' | 'operator'
 
+export type Plan = 'FREE' | 'PASS' | 'CUSTOM'
+
+/** What the event's plan allows. */
+export type Limits = {
+  entries: number
+  /** ``null``: unlimited. */
+  rounds: number | null
+  operators: boolean
+  logo: boolean
+}
+
 /** An event the account owns or helps run. */
 export type EventSummary = {
   id: string
@@ -132,6 +143,8 @@ export type EventSummary = {
   /** When the entry list was locked in, or ``null`` while it's still being set up. */
   frozen_at: string | null
   pool_root: string | null
+  plan: Plan
+  limits: Limits
 }
 
 export type EventFields = {
@@ -150,6 +163,9 @@ export const createEvent = (fields: EventFields) =>
 /** Changes only the fields given; ``null`` clears a detail. */
 export const updateEvent = (id: string, fields: Partial<EventFields>) =>
   request<EventSummary>('PATCH', event(id), { json: fields })
+
+/** Stripe's payment page for the event's Event Pass: the browser goes there to pay. */
+export const startCheckout = (id: string) => request<{ url: string }>('POST', `${event(id)}/checkout`)
 
 // --- entries ---------------------------------------------------------------------------
 

@@ -57,12 +57,12 @@ _NAMES = {Plan.FREE: "Free", Plan.PASS: "Event Pass", Plan.CUSTOM: "custom"}
 
 
 def _exceeded(
-    event: Event, limit: str, what: str, allowed: int | None, requested: int | None
+    plan: Plan, limit: str, what: str, allowed: int | None, requested: int | None
 ) -> PlanLimitExceededError:
     """The error for ``limit``, saying what lifts it: the Event Pass from Free when the pass
     allows it, contact otherwise."""
     passing = limits_of(Plan.PASS)
-    lifts_to_pass = event.plan == Plan.FREE and (
+    lifts_to_pass = plan == Plan.FREE and (
         limit != "entries" or (requested is not None and requested <= passing.entries)
     )
     lift: Lift = "event_pass" if lifts_to_pass else "contact"
@@ -72,19 +72,27 @@ def _exceeded(
         if lift == "event_pass"
         else f"For more, contact us at {CONTACT}."
     )
-    details: dict[str, object] = {"limit": limit, "plan": event.plan.value, "lift": lift}
+    details: dict[str, object] = {"limit": limit, "plan": plan.value, "lift": lift}
     if allowed is not None:
         details["allowed"] = allowed
     if requested is not None:
         details["requested"] = requested
-    return PlanLimitExceededError(f"The {_NAMES[event.plan]} plan {what}. {remedy}", details)
+    return PlanLimitExceededError(f"The {_NAMES[plan]} plan {what}. {remedy}", details)
 
 
 def check_entries(event: Event, count: int) -> None:
     allowed = event_limits(event).entries
     if count > allowed:
         what = f"allows up to {allowed:,} entries; this list has {count:,}"
-        raise _exceeded(event, "entries", what, allowed, count)
+        raise _exceeded(event.plan, "entries", what, allowed, count)
+
+
+def check_pass_covers(entries: int) -> None:
+    """Before checkout: the Event Pass has to cover the list, or buying it wouldn't help."""
+    allowed = PASS_ENTRIES
+    if entries > allowed:
+        what = f"allows up to {allowed:,} entries; this list has {entries:,}"
+        raise _exceeded(Plan.PASS, "entries", what, allowed, entries)
 
 
 def check_rounds(event: Event, count: int) -> None:
@@ -92,19 +100,19 @@ def check_rounds(event: Event, count: int) -> None:
     allowed = event_limits(event).rounds
     if allowed is not None and count > allowed:
         what = f"allows up to {allowed} rounds"
-        raise _exceeded(event, "rounds", what, allowed, count)
+        raise _exceeded(event.plan, "rounds", what, allowed, count)
 
 
 def check_operators(event: Event) -> None:
     if not event_limits(event).operators:
         raise _exceeded(
-            event, "operators", "is for the owner alone: it can't have operators", None, None
+            event.plan, "operators", "is for the owner alone: it can't have operators", None, None
         )
 
 
 def check_logo(event: Event) -> None:
     if not event_limits(event).logo:
-        raise _exceeded(event, "logo", "shows the Glassbowl badge, not a logo", None, None)
+        raise _exceeded(event.plan, "logo", "shows the Glassbowl badge, not a logo", None, None)
 
 
 def check_freeze(
@@ -125,7 +133,7 @@ def check_free_events(event: Event, others_active: int) -> None:
     that are live (see ``live_until``)."""
     if event.plan == Plan.FREE and others_active > 0:
         what = "allows one live event at a time, and another of yours hasn't finished yet"
-        raise _exceeded(event, "free_events", what, 1, others_active + 1)
+        raise _exceeded(event.plan, "free_events", what, 1, others_active + 1)
 
 
 def live_until(event: Event, frozen_at: datetime) -> datetime:

@@ -247,3 +247,56 @@ class PendingBatch(Base):
     batch: Mapped[int] = mapped_column(Integer)
     beacon_round: Mapped[int] = mapped_column(Integer)
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class Payment(Base):
+    """An Event Pass paid through Stripe Checkout, one row per Checkout Session: the webhook
+    inserts it once, however often Stripe delivers the session. Private: the public audit log
+    carries only the amount and the pass."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="amount_not_negative"),
+        CheckConstraint("refunded BETWEEN 0 AND amount", name="refunded_within_amount"),
+    )
+
+    checkout_session: Mapped[str] = mapped_column(String(255), primary_key=True)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT"), index=True
+    )
+    payment_intent: Mapped[str | None] = mapped_column(String(255), unique=True)
+    """What Stripe's refund and dispute events name the payment by."""
+    amount: Mapped[int] = mapped_column(Integer)
+    """In the currency's smallest unit, as Stripe gives it (cents for US$)."""
+    currency: Mapped[str] = mapped_column(String(3))
+    refunded: Mapped[int] = mapped_column(Integer, server_default="0")
+    """How much has been refunded so far, in the same unit."""
+    applied: Mapped[bool] = mapped_column(Boolean)
+    """Whether this payment put the event on the pass. Only a refund of one that did takes the
+    pass away again."""
+    created_at: Mapped[datetime] = _timestamp()
+
+
+class OpenCheckout(Base):
+    """The Checkout Session an event's owner was last sent to, while it can still be paid: a
+    second "Buy" (another tab, a reload) goes back to it instead of opening a second payment."""
+
+    __tablename__ = "open_checkouts"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT"), primary_key=True
+    )
+    checkout_session: Mapped[str] = mapped_column(String(255))
+    url: Mapped[str] = mapped_column(String(2048))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StripeEvent(Base):
+    """Stripe webhook events already handled, so a redelivery changes nothing. Inserted in the
+    same transaction as the event's effects: if they fail, Stripe's retry runs them again."""
+
+    __tablename__ = "stripe_events"
+
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    type: Mapped[str] = mapped_column(String(100))
+    received_at: Mapped[datetime] = _timestamp()

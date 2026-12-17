@@ -14,10 +14,11 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from fakes import FakeBeacons, FakeClock, Outbox, SignIn
+from fakes import FakeBeacons, FakeClock, FakeGateway, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
+from stripe_events import WEBHOOK_SECRET
 
 from glassbowl_server.app import create_app
 from glassbowl_server.config import Settings
@@ -118,8 +119,17 @@ def beacons() -> FakeBeacons:
 
 
 @pytest.fixture
+def payment_gateway() -> FakeGateway:
+    return FakeGateway()
+
+
+@pytest.fixture
 def make_app(
-    database_url: str, clock: FakeClock, outbox: Outbox, beacons: FakeBeacons
+    database_url: str,
+    clock: FakeClock,
+    outbox: Outbox,
+    beacons: FakeBeacons,
+    payment_gateway: FakeGateway,
 ) -> Callable[[], FastAPI]:
     """Apps for the test database. The resolver doesn't run on its own: tests call it."""
 
@@ -129,8 +139,15 @@ def make_app(
             secure_cookies=False,
             resolver_enabled=False,
             version_cache_ttl=timedelta(0),  # tests see every change at once
+            stripe_webhook_secret=WEBHOOK_SECRET,
         )
-        return create_app(settings, email_sender=outbox, clock=clock, beacon_source=beacons)
+        return create_app(
+            settings,
+            email_sender=outbox,
+            clock=clock,
+            beacon_source=beacons,
+            payment_gateway=payment_gateway,
+        )
 
     return make
 

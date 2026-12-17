@@ -41,3 +41,16 @@ def paid_event(client: TestClient, url: str, name: str = "Spring fair") -> str:
     event_id: str = client.post("/events", json={"name": name}).json()["id"]
     set_plan(url, event_id)
     return event_id
+
+
+def event_with(client: TestClient, count: int, name: str = "Spring fair") -> str:
+    """A new free event with ``count`` entries, imported as a CSV."""
+    event_id: str = client.post("/events", json={"name": name}).json()["id"]
+    rows = "\n".join(["name", *(f"Entrant {n}" for n in range(1, count + 1))])
+    response = client.post(
+        f"/events/{event_id}/entries/import",
+        files={"file": ("list.csv", rows.encode())},
+        data={"label_column": "name"},
+    )
+    assert response.status_code == 200, response.text
+    return event_id

@@ -23,6 +23,7 @@ export function StepPage({
   continueDisabled = false,
   back,
   backLabel = 'Back',
+  footnote,
   onContinue,
   children,
 }: {
@@ -39,6 +40,8 @@ export function StepPage({
   /** Where Back goes. */
   back: string
   backLabel?: string
+  /** A short note after the buttons, such as why Continue is disabled. */
+  footnote?: ReactNode
   onContinue: () => void
   children: ReactNode
 }) {
@@ -69,6 +72,7 @@ export function StepPage({
             {backLabel === 'Back' && <ArrowLeftIcon />}
             {backLabel}
           </Link>
+          {footnote && <p className="small muted">{footnote}</p>}
         </div>
       </form>
     </main>

@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from glassbowl_server import cpu, health
-from glassbowl_server.api import auth, entries, events, live, rounds
+from glassbowl_server.api import auth, entries, events, live, payments, rounds
 from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
@@ -23,6 +23,7 @@ from glassbowl_server.email import EmailSender, LogEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.live.broker import Broker, connect_args
+from glassbowl_server.payments import NoGateway, PaymentGateway, StripeGateway
 from glassbowl_server.services.bundle import BundleCaches
 from glassbowl_server.services.live import ResultCache, VersionCache
 
@@ -38,6 +39,7 @@ def create_app(
     email_sender: EmailSender | None = None,
     clock: Clock = system_clock,
     beacon_source: BeaconSource | None = None,
+    payment_gateway: PaymentGateway | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
 
@@ -69,6 +71,7 @@ def create_app(
     app.state.settings = settings
     app.state.email_sender = email_sender or _default_email_sender(settings)
     app.state.clock = clock
+    app.state.payment_gateway = payment_gateway or _default_payment_gateway(settings)
     app.state.versions = VersionCache(settings.version_cache_ttl.total_seconds())
     app.state.results = ResultCache[bytes]()
     app.state.replays = Replays()
@@ -84,6 +87,7 @@ def create_app(
     app.include_router(entries.router)
     app.include_router(rounds.router)
     app.include_router(live.router)
+    app.include_router(payments.router)
     return app
 
 
@@ -93,6 +97,15 @@ def _default_email_sender(settings: Settings) -> EmailSender:
     raise RuntimeError(
         "no email provider is configured; set GLASSBOWL_LOG_EMAILS=true for local development"
     )
+
+
+def _default_payment_gateway(settings: Settings) -> PaymentGateway:
+    if settings.stripe_api_key and settings.stripe_event_pass_price:
+        return StripeGateway(
+            settings.stripe_api_key.get_secret_value(), settings.stripe_event_pass_price
+        )
+    logger.warning("Stripe isn't configured: the Event Pass can't be bought on this server")
+    return NoGateway()
 
 
 def _default_beacon_source(settings: Settings, clock: Clock) -> BeaconSource:

@@ -10,7 +10,7 @@ import pytest
 from drawing import add_round, frozen_event, revealed
 from fakes import FakeBeacons, FakeClock, Outbox, SignIn
 from fastapi.testclient import TestClient
-from paid import set_plan
+from paid import event_with, set_plan
 from sqlalchemy import CheckConstraint, Table, text
 from sqlalchemy.exc import DBAPIError
 
@@ -119,18 +119,6 @@ def test_the_database_holds_custom_limits_to_the_import_limit() -> None:
 db = pytest.mark.db
 
 
-def _event_with(client: TestClient, count: int, name: str = "Spring fair") -> str:
-    event_id: str = client.post("/events", json={"name": name}).json()["id"]
-    rows = "\n".join(["name", *(f"Entrant {n}" for n in range(1, count + 1))])
-    response = client.post(
-        f"/events/{event_id}/entries/import",
-        files={"file": ("list.csv", rows.encode())},
-        data={"label_column": "name"},
-    )
-    assert response.status_code == 200, response.text
-    return event_id
-
-
 def _freeze(client: TestClient, event_id: str) -> int:
     return client.post(f"/events/{event_id}/entries/freeze").status_code
 
@@ -138,13 +126,13 @@ def _freeze(client: TestClient, event_id: str) -> int:
 @db
 def test_a_free_event_freezes_1000_entries_but_not_1001(sign_in: SignIn) -> None:
     ada = sign_in("ada@example.com")
-    over = _event_with(ada, 1_001)
+    over = event_with(ada, 1_001)
     response = ada.post(f"/events/{over}/entries/freeze")
     assert response.status_code == 402
     assert response.json()["error"]["code"] == "plan_limit_exceeded"
     assert response.json()["error"]["details"]["lift"] == "event_pass"
     assert ada.get(f"/events/{over}").json()["frozen_at"] is None
-    assert _freeze(ada, _event_with(ada, 1_000, "Autumn fair")) == 200
+    assert _freeze(ada, event_with(ada, 1_000, "Autumn fair")) == 200
 
 
 @db
@@ -152,12 +140,12 @@ def test_an_event_pass_freezes_5000_entries_but_not_5001(
     sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    over = _event_with(ada, 5_001)
+    over = event_with(ada, 5_001)
     set_plan(database_url, over, Plan.PASS)
     response = ada.post(f"/events/{over}/entries/freeze")
     assert response.status_code == 402
     assert response.json()["error"]["details"]["lift"] == "contact"
-    at_limit = _event_with(ada, 5_000, "Autumn fair")
+    at_limit = event_with(ada, 5_000, "Autumn fair")
     set_plan(database_url, at_limit, Plan.PASS)
     assert _freeze(ada, at_limit) == 200
 
@@ -165,10 +153,10 @@ def test_an_event_pass_freezes_5000_entries_but_not_5001(
 @db
 def test_a_custom_plan_freezes_up_to_its_own_limit(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
-    over = _event_with(ada, 1_501)
+    over = event_with(ada, 1_501)
     set_plan(database_url, over, Plan.CUSTOM, 1_500)
     assert _freeze(ada, over) == 402
-    at_limit = _event_with(ada, 1_500, "Autumn fair")
+    at_limit = event_with(ada, 1_500, "Autumn fair")
     set_plan(database_url, at_limit, Plan.CUSTOM, 1_500)
     assert _freeze(ada, at_limit) == 200
     assert ada.get(f"/events/{at_limit}").json()["limits"] == {
@@ -184,7 +172,7 @@ def test_a_free_event_configures_three_rounds_but_not_four(
     sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _event_with(ada, 10)
+    event_id = event_with(ada, 10)
     body = {"prize": "Hamper", "winners": 1, "batch_size": 1}
     assert [ada.post(f"/events/{event_id}/rounds", json=body).status_code for _ in range(3)] == [
         201
@@ -199,7 +187,7 @@ def test_a_free_event_configures_three_rounds_but_not_four(
 @db
 def test_a_free_event_has_no_operators(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _event_with(ada, 10)
+    event_id = event_with(ada, 10)
     invite = ada.post(f"/events/{event_id}/operators", json={"email": "bob@example.com"})
     assert invite.status_code == 402
     assert invite.json()["error"]["details"]["limit"] == "operators"
@@ -213,19 +201,19 @@ def test_a_free_event_has_no_operators(sign_in: SignIn, database_url: str) -> No
 @db
 def test_one_free_event_at_a_time(sign_in: SignIn, clock: FakeClock, database_url: str) -> None:
     ada = sign_in("ada@example.com")
-    first = _event_with(ada, 10)
+    first = event_with(ada, 10)
     ada.patch(f"/events/{first}", json={"date": "2027-04-01", "time_zone": "Europe/London"})
     assert _freeze(ada, first) == 200
     # Drafts are fine; going live while the first is on isn't.
-    second = _event_with(ada, 10, "Autumn fair")
+    second = event_with(ada, 10, "Autumn fair")
     refused = ada.post(f"/events/{second}/entries/freeze")
     assert refused.status_code == 402
     assert refused.json()["error"]["details"]["limit"] == "free_events"
     # Another account's free event doesn't count.
     bob = sign_in("bob@example.com")
-    assert _freeze(bob, _event_with(bob, 10)) == 200
+    assert _freeze(bob, event_with(bob, 10)) == 200
     # A paid event isn't a free one...
-    paid = _event_with(ada, 10, "Winter gala")
+    paid = event_with(ada, 10, "Winter gala")
     set_plan(database_url, paid, Plan.PASS)
     assert _freeze(ada, paid) == 200
     # Moving the first event's date into the past doesn't end it early...
@@ -241,7 +229,7 @@ def test_an_event_moved_back_to_free_is_checked_again_at_the_freeze(
     sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _event_with(ada, 10)
+    event_id = event_with(ada, 10)
     set_plan(database_url, event_id, Plan.PASS)
     body = {"prize": "Hamper", "winners": 1, "batch_size": 1}
     for _ in range(4):
@@ -255,7 +243,7 @@ def test_an_event_moved_back_to_free_is_checked_again_at_the_freeze(
     assert _freeze(ada, event_id) == 200
 
     # Within the rounds, an operator is still more than Free allows.
-    other = _event_with(ada, 10, "Autumn fair")
+    other = event_with(ada, 10, "Autumn fair")
     set_plan(database_url, other, Plan.PASS)
     ada.post(f"/events/{other}/operators", json={"email": "cy@example.com"})
     set_plan(database_url, other, Plan.FREE)
@@ -266,7 +254,7 @@ def test_an_event_moved_back_to_free_is_checked_again_at_the_freeze(
 @db
 def test_two_free_events_going_live_at_once_take_turns(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
-    first, second = _event_with(ada, 10), _event_with(ada, 10, "Autumn fair")
+    first, second = event_with(ada, 10), event_with(ada, 10, "Autumn fair")
 
     async def freeze_both() -> list[int]:
         engine = create_engine(database_url)
@@ -293,7 +281,7 @@ def test_two_free_events_going_live_at_once_take_turns(sign_in: SignIn, database
 @db
 def test_the_plan_is_bound_to_the_event_once_frozen(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _event_with(ada, 10)
+    event_id = event_with(ada, 10)
     set_plan(database_url, event_id, Plan.PASS)
     assert _freeze(ada, event_id) == 200
     with pytest.raises(ConflictError, match="plan can't change"):
