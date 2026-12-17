@@ -3,31 +3,9 @@ import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-import { API_URL } from './api'
 import { initials } from './layouts/initials'
 import { routes } from './routes'
-
-type Call = { method: string; path: string; body: unknown; headers: Record<string, string> }
-
-/** A fake API: ``replies`` by "METHOD /path"; records every call. */
-function fakeApi(replies: Record<string, { status: number; body?: unknown }>): Call[] {
-  const calls: Call[] = []
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const method = init.method ?? 'GET'
-    const path = url.replace(API_URL, '')
-    calls.push({
-      method,
-      path,
-      body: init.body ? JSON.parse(String(init.body)) : undefined,
-      headers: (init.headers ?? {}) as Record<string, string>,
-    })
-    const reply = replies[`${method} ${path}`] ?? { status: 404, body: { error: { code: 'not_found', message: 'no' } } }
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-      status: reply.status,
-    })
-  })
-  return calls
-}
+import { fakeApi } from './test/fakeApi'
 
 function open(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })

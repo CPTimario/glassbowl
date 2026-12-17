@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 import { API_URL } from '../api'
 
-export type Call = { method: string; path: string; body: unknown }
+export type Call = { method: string; path: string; body: unknown; headers: Record<string, string> }
 export type Reply = { status: number; body?: unknown }
 export type Replies = Record<string, Reply | ((call: Call) => Reply)>
 
@@ -14,7 +14,7 @@ export function fakeApi(replies: Replies): Call[] {
     const path = url.replace(API_URL, '')
     const body =
       init.body instanceof FormData ? Object.fromEntries(init.body) : init.body ? JSON.parse(String(init.body)) : undefined
-    const call = { method, path, body }
+    const call = { method, path, body, headers: (init.headers ?? {}) as Record<string, string> }
     calls.push(call)
     const found = replies[`${method} ${path}`] ?? replies[`${method} ${path.split('?')[0]}`]
     const reply = (typeof found === 'function' ? found(call) : found) ?? {
