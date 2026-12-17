@@ -1,9 +1,11 @@
 import type { EventSummary } from '../api'
 
-/** What the Event Pass covers and costs, for the copy. The server's limits (``plans.py``) decide
+/** What each plan allows and the Event Pass costs, for the copy (the pricing page). The server's limits (``plans.py``) decide
  * what it covers, and the Stripe Price (``GLASSBOWL_STRIPE_EVENT_PASS_PRICE``) what it costs: keep
  * the price here in step with it. */
-export const EVENT_PASS_ENTRIES = 5_000
+export const FREE_ENTRIES = 1_000
+export const FREE_ROUNDS = 3
+export const EVENT_PASS_ENTRIES = 3_000
 export const EVENT_PASS_PRICE = '$9'
 export const CONTACT = 'hello@glassbowl.app'
 

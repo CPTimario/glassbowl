@@ -11,13 +11,16 @@ import { RoundEditor } from './RoundEditor'
 import { roundSummary } from './rounds'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
+import { CheckoutNote, UpgradeCallout } from './UpgradeCallout'
+import { paying, useCheckoutReturn } from './useCheckoutReturn'
 
 /** Which round is open for editing: its number, or ``'new'`` for one being added. */
 type Editing = number | 'new' | null
 
 /** Screen 3.5: one card per round (prize category); one open for editing at a time. */
 export function RoundsStep() {
-  const { event } = useSetup()
+  const { event, setEvent } = useSetup()
+  const checkout = useCheckoutReturn(event, setEvent)
   const navigate = useNavigate()
   const [rounds, setRounds] = useState<Round[] | null>(null)
   const [editing, setEditing] = useState<Editing>(null)
@@ -53,6 +56,7 @@ export function RoundsStep() {
   }
 
   const nextNumber = (rounds?.at(-1)?.number ?? 0) + 1
+  const atLimit = rounds !== null && event.limits.rounds !== null && rounds.length >= event.limits.rounds
   return (
     <StepPage
       step="rounds"
@@ -64,6 +68,7 @@ export function RoundsStep() {
       back={setupPath(event.id, 'check')}
       onContinue={proceed}
     >
+      <CheckoutNote status={checkout} />
       <div className="rounds">
         {rounds?.map((round) =>
           editing === round.number ? (
@@ -104,7 +109,10 @@ export function RoundsStep() {
             onCancel={() => setEditing(null)}
           />
         )}
-        {rounds !== null && editing === null && (
+        {atLimit && editing === null && !paying(checkout) && (
+          <UpgradeCallout event={event} limit={{ kind: 'rounds' }} step="rounds" />
+        )}
+        {rounds !== null && editing === null && !atLimit && (
           <div>
             <Button variant="secondary" onClick={() => setEditing('new')}>
               <PlusIcon />

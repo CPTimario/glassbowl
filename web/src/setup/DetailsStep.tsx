@@ -8,6 +8,7 @@ import { SelectField, TextField } from '../components/ui/TextField'
 import { useSetup } from './context'
 import { fieldError, messageOf } from './messages'
 import { setupPath } from './steps'
+import { LogoSection } from './LogoSection'
 import { StepPage } from './StepPage'
 import { browserZone, zoneOptions } from './timeZones'
 
@@ -147,10 +148,13 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
             within the hour, for good. Press Continue again to confirm.
           </Callout>
         )}
-        <Callout>
-          Free up to 1,000 entries. If your list is bigger, you can buy an Event Pass when you add it.
-        </Callout>
+        {!event && (
+          <Callout>
+            Free up to 1,000 entries. If your list is bigger, you can buy an Event Pass when you add it.
+          </Callout>
+        )}
       </div>
+      {event && onSaved && <LogoSection event={event} onChange={onSaved} />}
     </StepPage>
   )
 }

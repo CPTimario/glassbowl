@@ -306,3 +306,24 @@ class StripeEvent(Base):
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
     type: Mapped[str] = mapped_column(String(100))
     received_at: Mapped[datetime] = _timestamp()
+
+
+class EventLogo(Base):
+    """A paid event's logo for the presenter window, instead of the "Powered by Glassbowl"
+    badge (see ``logos.py``). Its own table, so loading an event never loads the bytes."""
+
+    __tablename__ = "event_logos"
+    __table_args__ = (
+        CheckConstraint("content_type IN ('image/png', 'image/svg+xml')", name="type_known"),
+        CheckConstraint("octet_length(digest) = 32", name="digest_32_bytes"),
+    )
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    content_type: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    digest: Mapped[bytes] = mapped_column(LargeBinary(32))
+    """SHA-256 of ``data``: the public URL names it, so a new logo is a new URL and each can be
+    cached for good."""
+    uploaded_at: Mapped[datetime] = _timestamp()

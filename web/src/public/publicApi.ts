@@ -113,6 +113,10 @@ export type PublicEvent = {
   organiser: string | null
   /** The frozen list; ``null`` until the organiser locks it in. */
   entries: { count: number; poolRoot: string; frozenAt: string } | null
+  /** The organiser's logo for the presenter, a path on the API, on a paid plan. */
+  logo: string | null
+  /** Whether the presenter shows "Powered by Glassbowl" (the Free plan). */
+  badge: boolean
 }
 
 /** One entry of the frozen list: its public ID, the hash of its private columns, and its leaf

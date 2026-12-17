@@ -18,6 +18,7 @@ import { EntriesStep } from './setup/EntriesStep'
 import { LockStep } from './setup/LockStep'
 import { RoundsStep } from './setup/RoundsStep'
 import { SetupLayout } from './setup/SetupLayout'
+import { Pricing } from './pages/Pricing'
 
 export const routes: RouteObject[] = [
   // Internal: needs no account or server, so it sits outside the wake gate; rarely opened, so
@@ -26,6 +27,8 @@ export const routes: RouteObject[] = [
     path: '/design',
     lazy: async () => ({ Component: (await import('./pages/DesignPreview')).DesignPreview }),
   },
+  // Public and static: needs no account or server.
+  { path: '/pricing', element: <Pricing /> },
   {
     element: <Root />,
     children: [

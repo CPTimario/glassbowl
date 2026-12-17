@@ -55,6 +55,8 @@ const ABOUT: PublicEvent = {
   timeZone: 'Europe/London',
   organiser: 'PTA',
   entries: { count: 1284, poolRoot: `9f3c61d0a2e8${'0'.repeat(48)}7b14`, frozenAt: '2027-03-14T19:02:00Z' },
+  logo: null,
+  badge: true,
 }
 
 const results = Object.fromEntries(RESULTS.map((r) => [`/public/events/e1/results/${r.seq}`, r]))

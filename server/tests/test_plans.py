@@ -33,7 +33,7 @@ def _event(plan: Plan = Plan.FREE, entry_limit: int | None = None) -> Event:
 
 @pytest.mark.parametrize(
     ("plan", "entry_limit", "allowed"),
-    [(Plan.FREE, None, 1_000), (Plan.PASS, None, 5_000), (Plan.CUSTOM, 12_345, 12_345)],
+    [(Plan.FREE, None, 1_000), (Plan.PASS, None, 3_000), (Plan.CUSTOM, 12_345, 12_345)],
 )
 def test_each_plan_takes_entries_up_to_its_limit_and_not_one_more(
     plan: Plan, entry_limit: int | None, allowed: int
@@ -52,7 +52,7 @@ def test_the_error_says_what_lifts_the_limit() -> None:
         plans.check_entries(_event(), 1_001)
     assert free.value.message == (
         "The Free plan allows up to 1,000 entries; this list has 1,001. "
-        "The Event Pass lifts it to 5,000 entries."
+        "The Event Pass lifts it to 3,000 entries."
     )
     assert free.value.details == {
         "limit": "entries",
@@ -63,7 +63,7 @@ def test_the_error_says_what_lifts_the_limit() -> None:
     }
     assert status_code_for(free.value) == 402
     # Beyond the pass, only a custom plan helps: contact us.
-    for event, count in ((_event(), 5_001), (_event(Plan.PASS), 5_001)):
+    for event, count in ((_event(), 3_001), (_event(Plan.PASS), 3_001)):
         with pytest.raises(PlanLimitExceededError) as beyond:
             plans.check_entries(event, count)
         assert beyond.value.details is not None
@@ -136,16 +136,16 @@ def test_a_free_event_freezes_1000_entries_but_not_1001(sign_in: SignIn) -> None
 
 
 @db
-def test_an_event_pass_freezes_5000_entries_but_not_5001(
+def test_an_event_pass_freezes_3000_entries_but_not_3001(
     sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    over = event_with(ada, 5_001)
+    over = event_with(ada, 3_001)
     set_plan(database_url, over, Plan.PASS)
     response = ada.post(f"/events/{over}/entries/freeze")
     assert response.status_code == 402
     assert response.json()["error"]["details"]["lift"] == "contact"
-    at_limit = event_with(ada, 5_000, "Autumn fair")
+    at_limit = event_with(ada, 3_000, "Autumn fair")
     set_plan(database_url, at_limit, Plan.PASS)
     assert _freeze(ada, at_limit) == 200
 

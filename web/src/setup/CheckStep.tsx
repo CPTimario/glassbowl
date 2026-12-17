@@ -12,15 +12,9 @@ import { IdRange } from './IdRange'
 import { overPlan, passCovers, planName } from './plan'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
-import { UpgradeCallout } from './UpgradeCallout'
-import { useCheckoutReturn } from './useCheckoutReturn'
+import { CheckoutNote, UpgradeCallout } from './UpgradeCallout'
+import { paying as payingNow, useCheckoutReturn } from './useCheckoutReturn'
 
-const NOTES = {
-  waiting: 'Payment received, updating your event…',
-  done: 'Event Pass added. Thank you!',
-  slow: 'Your payment is taking longer than usual to reach us. Reload the page in a minute; if the pass still isn’t there, email hello@glassbowl.app.',
-  cancelled: 'Payment cancelled. Nothing was charged.',
-} as const
 
 /** Screen 3.4: the list the draw will use, with the ID-to-row download. */
 export function CheckStep() {
@@ -30,7 +24,7 @@ export function CheckStep() {
   const checkout = useCheckoutReturn(event, setEvent)
   const empty = summary?.total === 0
   const over = summary !== null && overPlan(event, summary.total)
-  const paying = checkout === 'waiting' || checkout === 'slow' // no second "Buy" meanwhile
+  const paying = payingNow(checkout) // no second "Buy" meanwhile
   const limit = event.limits.entries.toLocaleString('en-US')
 
   return (
@@ -54,12 +48,8 @@ export function CheckStep() {
       }
       onContinue={() => navigate(setupPath(event.id, 'rounds'))}
     >
-      {checkout !== 'none' && (
-        <p role="status" className={checkout === 'slow' ? 'alert' : 'callout'} aria-busy={checkout === 'waiting'}>
-          {NOTES[checkout]}
-        </p>
-      )}
-      {over && !paying && <UpgradeCallout event={event} total={summary.total} />}
+      <CheckoutNote status={checkout} />
+      {over && !paying && <UpgradeCallout event={event} limit={{ kind: 'entries', total: summary.total }} step="check" />}
       <div className="setup__stats">
         <StatCard
           label="Entries"

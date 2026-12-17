@@ -1,7 +1,7 @@
 """Payment routes: an owner's checkout, and the webhook Stripe calls."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel
@@ -34,6 +34,11 @@ def get_checkout_service(
     return CheckoutService(session, events, gateway, settings.app_url, clock)
 
 
+class CheckoutIn(BaseModel):
+    step: Literal["details", "check", "rounds", "lock"] = "check"
+    """The setup step Stripe sends the organiser back to."""
+
+
 class CheckoutOut(BaseModel):
     url: str
     """Stripe's hosted payment page: the app sends the browser there."""
@@ -41,9 +46,12 @@ class CheckoutOut(BaseModel):
 
 @router.post("/events/{event_id}/checkout")
 async def start_checkout(
-    event_id: uuid.UUID, service: Annotated[CheckoutService, Depends(get_checkout_service)]
+    event_id: uuid.UUID,
+    service: Annotated[CheckoutService, Depends(get_checkout_service)],
+    body: CheckoutIn | None = None,
 ) -> CheckoutOut:
-    return CheckoutOut(url=await service.start(event_id))
+    step = (body or CheckoutIn()).step
+    return CheckoutOut(url=await service.start(event_id, step))
 
 
 class ReceivedOut(BaseModel):

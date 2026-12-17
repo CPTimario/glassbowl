@@ -1,22 +1,56 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import { type EventSummary, startCheckout } from '../api'
+import { type CheckoutStep, type EventSummary, startCheckout } from '../api'
 import { TicketIcon, UploadIcon } from '../components/icons'
 import { buttonClass } from '../components/ui/buttonClass'
 
 import { messageOf } from './messages'
 import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
 import { setupPath } from './steps'
+import type { CheckoutReturn } from './useCheckoutReturn'
 
 const count = (n: number) => n.toLocaleString('en-US')
 
-/** Screen 3.7: the list is bigger than the event's plan. Offers the Event Pass when it would
- * cover the list (paid on Stripe's page), and contact otherwise. */
-export function UpgradeCallout({ event, total }: { event: EventSummary; total: number }) {
+/** The limit the organiser has reached: the list's size, the rounds, the logo, or (at the lock)
+ * Free's one live event at a time. */
+export type Limit = { kind: 'entries'; total: number } | { kind: 'rounds' } | { kind: 'logo' } | { kind: 'free_events' }
+
+const EITHER_WAY = 'Checking the draw stays free for everyone either way.'
+
+function title(event: EventSummary, limit: Limit): string {
+  switch (limit.kind) {
+    case 'entries':
+      return `This list has ${count(limit.total)} entries. ${planName(event)} covers up to ${count(event.limits.entries)}.`
+    case 'rounds':
+      return `${planName(event)} covers up to ${event.limits.rounds ?? 0} rounds.`
+    case 'logo':
+      return `On ${planName(event)}, the projector shows “Powered by Glassbowl”.`
+    case 'free_events':
+      return `${planName(event)} allows one live event at a time, and another of yours hasn’t finished yet.`
+  }
+}
+
+function offer(limit: Limit): string {
+  switch (limit.kind) {
+    case 'entries':
+      return `An Event Pass covers this event up to ${count(EVENT_PASS_ENTRIES)} entries for ${EVENT_PASS_PRICE}, paid once.`
+    case 'rounds':
+      return `An Event Pass gives this event unlimited rounds, helpers to run the draw and your logo on the projector, for ${EVENT_PASS_PRICE} paid once.`
+    case 'logo':
+      return `An Event Pass puts your logo there instead, with unlimited rounds and helpers to run the draw, for ${EVENT_PASS_PRICE} paid once.`
+    case 'free_events':
+      return `An Event Pass lets this event go live alongside it, with unlimited rounds and your logo on the projector, for ${EVENT_PASS_PRICE} paid once.`
+  }
+}
+
+/** Screen 3.7 and its kin: the event has reached a limit of its plan. Offers the Event Pass when
+ * it would lift it (paid on Stripe's page, which sends the organiser back to ``step``), and
+ * contact otherwise. */
+export function UpgradeCallout({ event, limit, step }: { event: EventSummary; limit: Limit; step: CheckoutStep }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const buyable = passCovers(event, total)
+  const buyable = limit.kind === 'entries' ? passCovers(event, limit.total) : event.plan === 'FREE'
 
   useEffect(() => {
     // Back from Stripe's page, a browser may restore this page as it was left: busy.
@@ -29,7 +63,7 @@ export function UpgradeCallout({ event, total }: { event: EventSummary; total: n
     setBusy(true)
     setFailure(null)
     try {
-      const { url } = await startCheckout(event.id)
+      const { url } = await startCheckout(event.id, step)
       window.location.assign(url)
     } catch (error) {
       setFailure(messageOf(error))
@@ -38,21 +72,20 @@ export function UpgradeCallout({ event, total }: { event: EventSummary; total: n
   }
 
   return (
-    <div className="upgrade" role="region" aria-labelledby="upgrade-title">
+    <div className="upgrade" role="region" aria-labelledby={`upgrade-${limit.kind}`}>
       <TicketIcon size={20} />
       <div className="upgrade__body">
-        <p id="upgrade-title" className="upgrade__title">
-          This list has {count(total)} entries. {planName(event)} covers up to {count(event.limits.entries)}.
+        <p id={`upgrade-${limit.kind}`} className="upgrade__title">
+          {title(event, limit)}
         </p>
         {buyable ? (
           <p>
-            An Event Pass covers this event up to {count(EVENT_PASS_ENTRIES)} entries for {EVENT_PASS_PRICE}, paid
-            once. Checking the draw stays free for everyone either way.
+            {offer(limit)} {EITHER_WAY} <Link to="/pricing">Compare plans</Link>
           </p>
         ) : (
           <p>
-            For a list this size, email us at <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and we’ll set the event up.
-            Checking the draw stays free for everyone either way.
+            For a list this size, email us at <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and we’ll set the event up.{' '}
+            {EITHER_WAY}
           </p>
         )}
         {failure && (
@@ -71,12 +104,31 @@ export function UpgradeCallout({ event, total }: { event: EventSummary; total: n
               Contact us
             </a>
           )}
-          <Link to={setupPath(event.id, 'entries')} className={buttonClass('ghost')}>
-            <UploadIcon size={16} />
-            Use a different file
-          </Link>
+          {limit.kind === 'entries' && (
+            <Link to={setupPath(event.id, 'entries')} className={buttonClass('ghost')}>
+              <UploadIcon size={16} />
+              Use a different file
+            </Link>
+          )}
         </div>
       </div>
     </div>
+  )
+}
+
+const NOTES = {
+  waiting: 'Payment received, updating your event…',
+  done: 'Event Pass added. Thank you!',
+  slow: 'Your payment is taking longer than usual to reach us. Reload the page in a minute; if the pass still isn’t there, email hello@glassbowl.app.',
+  cancelled: 'Payment cancelled. Nothing was charged.',
+} as const
+
+/** Where a payment stands after Stripe sent the organiser back, if it sent them back here. */
+export function CheckoutNote({ status }: { status: CheckoutReturn }) {
+  if (status === 'none') return null
+  return (
+    <p role="status" className={status === 'slow' ? 'alert' : 'callout'} aria-busy={status === 'waiting'}>
+      {NOTES[status]}
+    </p>
   )
 }

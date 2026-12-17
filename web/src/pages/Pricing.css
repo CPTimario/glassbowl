@@ -1,0 +1,148 @@
+/* Screen 7.1, the pricing page: a 1440 board, content 1152 wide. */
+.pricing {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.pricing__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+  padding: var(--space-16) var(--space-64);
+}
+
+.pricing__cta {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.pricing__hero {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-16);
+  max-width: 832px;
+  margin: 0 auto;
+  padding: var(--space-96) var(--space-24) var(--space-64);
+  text-align: center;
+}
+
+.pricing__eyebrow {
+  margin: 0;
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pricing__headline {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.pricing__lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.pricing__plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-24);
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 0 var(--space-24);
+  list-style: none;
+}
+
+.plan {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: var(--space-24);
+  padding: var(--space-32);
+  border: var(--border-default) solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.plan--featured {
+  border: var(--border-focus) solid var(--primary);
+}
+
+.plan__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.plan__price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: calc(-1 * var(--space-16)) 0 0;
+}
+
+.plan__amount {
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.plan__per {
+  color: var(--muted);
+}
+
+.plan__features {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan__features li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.plan__features svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.pricing__footnote {
+  max-width: 804px;
+  margin: var(--space-48) auto 0;
+  padding: 0 var(--space-24);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.pricing__pool {
+  display: block;
+  width: 100%;
+  height: 200px;
+  margin-top: var(--space-48);
+}
+
+@media (max-width: 640px) {
+  .pricing__nav {
+    padding: var(--space-16) var(--space-24);
+  }
+}
