@@ -65,6 +65,7 @@ def order(
     refunded: int = 0,
     total: int = PASS_PRICE,
     metadata: dict[str, Any] | None = None,
+    checkout_id: str | None = None,
 ) -> dict[str, Any]:
     """An order from an Event Pass checkout as ``PolarGateway`` creates it. ``refunded`` is split
     into amount and tax the way ``total`` is: a tenth of it is tax."""
@@ -96,7 +97,7 @@ def order(
         "product_id": "product-pass",
         "discount_id": None,
         "subscription_id": None,
-        "checkout_id": f"checkout-of-{order_id}",
+        "checkout_id": checkout_id or f"checkout-of-{order_id}",
         "metadata": {"event_id": event_id, "plan": "PASS"} if metadata is None else metadata,
         "platform_fee_amount": 0,
         "platform_fee_currency": None,

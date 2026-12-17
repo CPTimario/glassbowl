@@ -13,6 +13,7 @@ import { useNow } from '../lib/time'
 import { useLoaded } from '../lib/useLoaded'
 import { eventPath } from '../paths'
 import { openPresenter } from '../presenter/channel'
+import { PlanBadge } from '../setup/PlanBadge'
 import { RoundEditor } from '../setup/RoundEditor'
 
 import { RedrawDialog, VoidDialog } from './dialogs'
@@ -116,10 +117,13 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
     <div className="console">
       {actionsSlot &&
         createPortal(
-          <Button variant="secondary" size="small" onClick={() => openPresenter(eventId)}>
-            <ProjectorIcon />
-            Open presenter window
-          </Button>,
+          <>
+            <PlanBadge event={event} withLimit />
+            <Button variant="secondary" size="small" onClick={() => openPresenter(eventId)}>
+              <ProjectorIcon />
+              Open presenter window
+            </Button>
+          </>,
           actionsSlot,
         )}
       <nav className="console__rounds" aria-labelledby="rounds-heading">

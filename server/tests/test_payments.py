@@ -554,6 +554,25 @@ def test_a_checkout_whose_payment_failed_is_replaced(
 
 
 @db
+def test_an_event_refunded_back_to_free_can_buy_the_pass_again(
+    sign_in: SignIn, client: TestClient, payment_gateway: FakeGateway
+) -> None:
+    """Polar still calls the refunded checkout succeeded; its page can't take a second payment."""
+    ada = sign_in("ada@example.com")
+    event_id = event_with(ada, 1_500)
+    first = ada.post(f"/events/{event_id}/checkout").json()["url"]
+    pay(client, event_id, checkout_id="checkout-1")
+    refund(client, event_id, "order-1", PASS_PRICE, checkout_id="checkout-1")
+    assert _plan(ada, event_id) == "FREE"
+
+    again = ada.post(f"/events/{event_id}/checkout")
+
+    assert again.status_code == 200, again.text
+    assert again.json()["url"] != first
+    assert len(payment_gateway.requests) == 2
+
+
+@db
 def test_a_refund_arriving_before_its_payment_is_retried_after_it(
     sign_in: SignIn, client: TestClient, database_url: str
 ) -> None:

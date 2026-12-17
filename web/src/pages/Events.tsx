@@ -7,6 +7,7 @@ import { buttonClass } from '../components/ui/buttonClass'
 import { formatDay } from '../lib/dates'
 import { useLoaded } from '../lib/useLoaded'
 import { consolePath, eventPath } from '../paths'
+import { PlanBadge } from '../setup/PlanBadge'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
@@ -59,7 +60,10 @@ function EventCard({ event }: { event: EventSummary }) {
   return (
     <li className="event-card">
       <div className="event-card__title">
-        <h2 className="heading-3">{event.name}</h2>
+        <div className="event-card__name">
+          <h2 className="heading-3">{event.name}</h2>
+          <PlanBadge event={event} />
+        </div>
         {event.date && <p className="small muted">{formatDay(event.date)}</p>}
       </div>
       <div className="event-card__status">
