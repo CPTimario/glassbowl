@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_server import plans
+from glassbowl_server import plans, retention
 from glassbowl_server.audit.chain import GENESIS_HASH, Head
 from glassbowl_server.clock import Clock
 from glassbowl_server.email import EmailMessage, EmailSender
@@ -56,14 +56,19 @@ class EventService:
         """The event's audit chain. Call only after ``authorize``."""
         return AuditRepository(self.session, event_id)
 
-    async def create(self, name: str, details: EventDetails | None = None) -> EventView:
+    async def create(
+        self,
+        name: str,
+        details: EventDetails | None = None,
+        retention_days: int = retention.DEFAULT_DAYS,
+    ) -> EventView:
         details = details or EventDetails()
-        view = await self.events.create(name, details)
+        view = await self.events.create(name, details, retention_days)
         payload: dict[str, CanonicalValue] = {"name": name, "owner": str(self.account.id)}
         payload |= {k: v for k, v in _details_payload(details).items() if v}  # only what's set
         await self.audit(view.event.id).append("event.created", payload, self.clock())
         await self.session.commit()
-        return view
+        return await self.authorize(view.event.id, Action.VIEW)  # with its first record
 
     async def list_mine(self) -> list[EventView]:
         return await self.events.visible()
@@ -77,14 +82,20 @@ class EventService:
         name: str | None = None,
         details: EventDetails | None = None,
         changed: frozenset[str] = frozenset(),
+        retention_days: int | None = None,
     ) -> EventView:
         """Rename the event and/or change the details named in ``changed`` (``date``,
-        ``time_zone``, ``organiser``). Each change is logged: the audit page shows them."""
-        await self.authorize(event_id, Action.EDIT_EVENT)
+        ``time_zone``, ``organiser``). Each change is logged: the audit page shows them. A new
+        ``retention_days`` isn't: it's about the organiser's data, not the draws."""
+        view = await self.authorize(event_id, Action.EDIT_EVENT)
+        if retention_days is not None and view.event.private_deleted_at is not None:
+            raise ConflictError("the private columns are already deleted")
         details = details or EventDetails()
         values: dict[str, object] = {field: getattr(details, field) for field in changed}
         if name is not None:
             values["name"] = name
+        if retention_days is not None:
+            values["retention_days"] = retention_days
         if values:
             await self.events.update(event_id, values)
         now = self.clock()

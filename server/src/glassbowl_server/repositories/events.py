@@ -14,7 +14,9 @@ from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from glassbowl_server import retention
 from glassbowl_server.models import Account, Event, EventMember, Plan, Role
+from glassbowl_server.repositories.retention import last_record_at
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,8 @@ class EventView:
 
     event: Event
     role: Role
+    last_record_at: datetime | None = None
+    """When its last audit record was logged, for when its private columns fall due."""
 
 
 @dataclass(frozen=True)
@@ -46,9 +50,9 @@ class EventRepository:
         self.session = session
         self.account_id = account_id
 
-    def _mine(self) -> Select[Event, Role]:
+    def _mine(self) -> Select[Event, Role, datetime | None]:
         return (
-            select(Event, EventMember.role)
+            select(Event, EventMember.role, last_record_at())
             .join(EventMember, EventMember.event_id == Event.id)
             .where(EventMember.account_id == self.account_id)
         )
@@ -58,13 +62,18 @@ class EventRepository:
 
     async def visible(self) -> list[EventView]:
         rows = await self.session.execute(self._mine().order_by(Event.created_at, Event.id))
-        return [EventView(event, role) for event, role in rows]
+        return [EventView(*row) for row in rows]
 
     async def get(self, event_id: uuid.UUID) -> EventView | None:
         row = (await self.session.execute(self._mine().where(Event.id == event_id))).first()
         return EventView(*row) if row else None
 
-    async def create(self, name: str, details: EventDetails | None = None) -> EventView:
+    async def create(
+        self,
+        name: str,
+        details: EventDetails | None = None,
+        retention_days: int = retention.DEFAULT_DAYS,
+    ) -> EventView:
         """A new event, owned by this account."""
         details = details or EventDetails()
         event = Event(
@@ -73,6 +82,7 @@ class EventRepository:
             date=details.date,
             time_zone=details.time_zone,
             organiser=details.organiser,
+            retention_days=retention_days,
         )
         self.session.add(event)
         await self.session.flush()
@@ -83,8 +93,8 @@ class EventRepository:
         return EventView(event, Role.OWNER)
 
     async def update(self, event_id: uuid.UUID, values: dict[str, object]) -> bool:
-        """Set the given columns (name, date, time_zone, organiser) of one of this account's
-        events."""
+        """Set the given columns (name, date, time_zone, organiser, retention_days) of one of this
+        account's events."""
         result = await self.session.execute(
             update(Event)
             .where(Event.id == event_id, Event.id.in_(self._my_event_ids()))

@@ -36,7 +36,11 @@ def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """One session per request, from the sessionmaker the app's lifespan created."""
+    """One session per request, from the sessionmaker the app's lifespan created. A request that
+    uses the database also pokes the retention sweep: it runs only while the app is in use."""
+    retention = getattr(request.app.state, "retention", None)
+    if retention is not None:
+        retention.poke()
     sessionmaker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
     async with sessionmaker() as session:
         yield session

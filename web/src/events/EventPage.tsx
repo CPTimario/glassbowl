@@ -104,6 +104,7 @@ export function EventPage() {
             )
           }
         />
+        <p className="muted">{retentionNote(event)}</p>
       </section>
 
       <section className="event-page__section" aria-labelledby="rounds-heading">
@@ -129,4 +130,17 @@ export function EventPage() {
       </section>
     </main>
   )
+}
+
+/** What happens to the list's private columns, or what happened to them. */
+function retentionNote(event: EventSummary): string {
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: event.time_zone ?? 'UTC' }).format(new Date(iso))
+  if (event.private_deleted_at) {
+    return `Names and other private columns were deleted on ${day(event.private_deleted_at)}. Entries show their IDs.`
+  }
+  if (!event.private_deletion_due) return 'Names and other private columns are kept until the event has a date.'
+  return `Names and other private columns are deleted on ${day(event.private_deletion_due)}, ${
+    event.retention_days === 1 ? '1 day' : `${event.retention_days} days`
+  } after the event. IDs, fingerprints and the record stay.`
 }

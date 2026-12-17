@@ -11,6 +11,23 @@ import { setupPath } from './steps'
 import { StepPage } from './StepPage'
 import { browserZone, zoneOptions } from './timeZones'
 
+const DEFAULT_RETENTION_DAYS = 30
+const RETENTION_CHOICES = [7, 14, 30, 60, 90]
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Whether keeping the private columns ``days`` instead would have them deleted now. */
+function deletesNow(event: EventSummary | undefined, days: number): boolean {
+  if (!event?.private_deletion_due || days >= event.retention_days) return false
+  return Date.parse(event.private_deletion_due) - (event.retention_days - days) * DAY_MS <= Date.now()
+}
+
+/** The choices of how long to keep private columns, with the event's own if it's another. */
+function retentionOptions(current: number) {
+  const days = RETENTION_CHOICES.includes(current) ? RETENTION_CHOICES : [current, ...RETENTION_CHOICES].sort((a, b) => a - b)
+  return days.map((n) => ({ value: String(n), label: n === 0 ? 'Until the day after the event' : `${n} days after the event` }))
+}
+
 /** Screen 3.1 for a new event: creating it is the first step. */
 export function NewEvent() {
   return <DetailsForm />
@@ -28,6 +45,8 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
   const [date, setDate] = useState(event?.date ?? '')
   const [zone, setZone] = useState(event?.time_zone ?? browserZone())
   const [organiser, setOrganiser] = useState(event?.organiser ?? '')
+  const [retention, setRetention] = useState(event?.retention_days ?? DEFAULT_RETENTION_DAYS)
+  const [confirmingDeletion, setConfirmingDeletion] = useState(false)
   const [nameMissing, setNameMissing] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -37,11 +56,16 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
       setNameMissing(true)
       return
     }
+    if (deletesNow(event, retention) && !confirmingDeletion) {
+      setConfirmingDeletion(true) // shown below; Continue again confirms
+      return
+    }
     const fields: EventFields = {
       name: name.trim(),
       date: date || null,
       time_zone: zone || null,
       organiser: organiser.trim() || null,
+      retention_days: retention,
     }
     setBusy(true)
     setFailure(null)
@@ -56,8 +80,8 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
     }
   }
 
-  const fieldFailures = ['name', 'date', 'time_zone', 'organiser'].map((field) => fieldError(failure, field))
-  const [nameError, dateError, zoneError, organiserError] = fieldFailures
+  const fieldFailures = ['name', 'date', 'time_zone', 'organiser', 'retention_days'].map((field) => fieldError(failure, field))
+  const [nameError, dateError, zoneError, organiserError, retentionError] = fieldFailures
 
   return (
     <StepPage
@@ -105,6 +129,24 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
           error={organiserError}
           onChange={(change) => setOrganiser(change.target.value)}
         />
+        <SelectField
+          label="Keep names and other private columns"
+          value={String(retention)}
+          options={retentionOptions(retention)}
+          helper="Then they’re deleted for good. IDs, fingerprints and the record stay, so anyone can still check the draws."
+          error={retentionError}
+          disabled={Boolean(event?.private_deleted_at)}
+          onChange={(change) => {
+            setRetention(Number(change.target.value))
+            setConfirmingDeletion(false)
+          }}
+        />
+        {confirmingDeletion && (
+          <Callout>
+            The event ended more than {retention} days ago, so the names and other private columns will be deleted
+            within the hour, for good. Press Continue again to confirm.
+          </Callout>
+        )}
         <Callout>
           Free up to 1,000 entries. If your list is bigger, you can buy an Event Pass when you add it.
         </Callout>
