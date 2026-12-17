@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from glassbowl_server import cpu, health
-from glassbowl_server.api import auth, entries, events, live, payments, rounds
+from glassbowl_server.api import auth, entries, events, live, logos, payments, rounds
 from glassbowl_server.body_limit import BodySizeLimit
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
@@ -95,6 +95,7 @@ def create_app(
     app.include_router(rounds.router)
     app.include_router(live.router)
     app.include_router(payments.router)
+    app.include_router(logos.router)
     return app
 
 

@@ -57,11 +57,12 @@ class CheckoutService:
         self.app_url = app_url
         self.clock = clock
 
-    async def start(self, event_id: uuid.UUID) -> str:
+    async def start(self, event_id: uuid.UUID, step: str = "check") -> str:
         """The URL of Stripe's payment page for this event's Event Pass. Owners only, before the
         list is locked in, and only while the pass would cover the list: over that, the error
         says to contact us. While an earlier session can still be paid (another tab, a
-        reload), it's that one again, so the pass isn't paid for twice."""
+        reload), it's that one again, so the pass isn't paid for twice. Stripe sends the organiser
+        back to the setup ``step`` they bought it from."""
         await self.events.authorize(event_id, Action.BUY_PASS)
         payments = PaymentRepository(self.session)
         # Locked so two tabs take turns: the second finds the first's session.
@@ -76,7 +77,7 @@ class CheckoutService:
         open_ = await payments.open_checkout(event_id)
         if open_ is not None and open_.expires_at > now + REUSE_MARGIN:
             return open_.url
-        back = f"{self.app_url}/events/{event_id}/setup/check"
+        back = f"{self.app_url}/events/{event_id}/setup/{step}"
         request = CheckoutRequest(
             event_id=event_id,
             success_url=f"{back}?checkout=done",

@@ -22,6 +22,10 @@ export function Stage(props: {
   resting?: boolean
   strip?: { kind: ProofKind; fingerprint?: string }
   checkUrl: string
+  /** The organiser's logo, a full URL, in place of the Glassbowl mark (paid plans). */
+  logo?: string | null
+  /** "Powered by Glassbowl" beside Live (the Free plan). */
+  badge?: boolean
   children: ReactNode
 }) {
   return (
@@ -29,12 +33,20 @@ export function Stage(props: {
       <div className="present__stage">
         <header className="present__head">
           <span className="present__event">
-            <Symbol size={56} />
+            {props.logo ? <img className="present__logo" src={props.logo} alt="" /> : <Symbol size={56} />}
             {props.name && <span className="present__name">{props.name}</span>}
           </span>
-          <span className={props.online ? 'present__live' : 'present__live present__live--lost'} role="status">
-            <span className="present__dot" />
-            {props.online ? 'Live' : 'Reconnecting…'}
+          <span className="present__side">
+            {props.badge && (
+              <span className="present__badge">
+                <Symbol size={40} />
+                Powered by Glassbowl
+              </span>
+            )}
+            <span className={props.online ? 'present__live' : 'present__live present__live--lost'} role="status">
+              <span className="present__dot" />
+              {props.online ? 'Live' : 'Reconnecting…'}
+            </span>
           </span>
         </header>
         <main className="present__main">{props.children}</main>

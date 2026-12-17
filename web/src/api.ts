@@ -151,6 +151,8 @@ export type EventSummary = {
   private_deleted_at: string | null
   /** When they fall due for deletion while kept; ``null`` until the event has a date or a locked list. */
   private_deletion_due: string | null
+  /** The presenter's logo, a path on the API (see ``apiUrl``); shown only while ``limits.logo``. */
+  logo: string | null
 }
 
 export type EventFields = {
@@ -172,7 +174,18 @@ export const updateEvent = (id: string, fields: Partial<EventFields>) =>
   request<EventSummary>('PATCH', event(id), { json: fields })
 
 /** Stripe's payment page for the event's Event Pass: the browser goes there to pay. */
-export const startCheckout = (id: string) => request<{ url: string }>('POST', `${event(id)}/checkout`)
+/** The setup steps that can offer the Event Pass; Stripe sends the organiser back to the one they left. */
+export type CheckoutStep = 'details' | 'check' | 'rounds' | 'lock'
+export const startCheckout = (id: string, step: CheckoutStep = 'check') =>
+  request<{ url: string }>('POST', `${event(id)}/checkout`, { json: { step } })
+
+/** A PNG or SVG for the presenter window, on a paid plan. */
+export const uploadLogo = (id: string, file: File) =>
+  request<{ url: string }>('PUT', `${event(id)}/logo`, { form: fileForm(file, {}) })
+export const removeLogo = (id: string) => request<void>('DELETE', `${event(id)}/logo`)
+
+/** A path the API answers (a logo, say) as a full URL. */
+export const apiUrl = (path: string) => `${API_URL}${path}`
 
 // --- entries ---------------------------------------------------------------------------
 

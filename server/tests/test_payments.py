@@ -154,9 +154,9 @@ def test_a_list_over_the_event_pass_is_offered_contact_not_checkout(
     sign_in: SignIn, payment_gateway: FakeGateway
 ) -> None:
     ada = sign_in("ada@example.com")
-    assert ada.post(f"/events/{event_with(ada, 5_000)}/checkout").status_code == 200
+    assert ada.post(f"/events/{event_with(ada, 3_000)}/checkout").status_code == 200
 
-    response = ada.post(f"/events/{event_with(ada, 5_001, 'Big fair')}/checkout")
+    response = ada.post(f"/events/{event_with(ada, 3_001, 'Big fair')}/checkout")
 
     assert response.status_code == 402
     error = response.json()["error"]
@@ -165,8 +165,8 @@ def test_a_list_over_the_event_pass_is_offered_contact_not_checkout(
         "limit": "entries",
         "plan": "PASS",
         "lift": "contact",
-        "allowed": 5_000,
-        "requested": 5_001,
+        "allowed": 3_000,
+        "requested": 3_001,
     }
     assert "hello@glassbowl.app" in error["message"]
     assert len(payment_gateway.requests) == 1
@@ -212,7 +212,7 @@ def test_a_paid_checkout_puts_the_event_on_the_event_pass(
     assert response.json() == {"received": True}
     event = ada.get(f"/events/{event_id}").json()
     assert event["plan"] == "PASS"
-    assert event["limits"]["entries"] == 5_000
+    assert event["limits"]["entries"] == 3_000
     assert ada.post(f"/events/{event_id}/entries/freeze").status_code == 200
     # The amount and the pass, never card or billing details.
     assert _payment_records(database_url, event_id) == [

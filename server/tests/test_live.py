@@ -255,6 +255,8 @@ def test_the_event_details_are_public_and_briefly_cached(
         "timeZone": "Europe/London",
         "organiser": "PTA",
         "entries": None,
+        "logo": None,
+        "badge": True,
     }
     assert client.get(f"/public/events/{event_id}/entries").status_code == 404  # not frozen yet
 

@@ -15,6 +15,7 @@ from glassbowl_server.api.deps import EventServiceDep
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan, Role
 from glassbowl_server.repositories.events import EventDetails, EventView, Member
+from glassbowl_server.services.live import logo_url
 
 router = APIRouter(tags=["events"])
 
@@ -95,6 +96,9 @@ class EventOut(BaseModel):
     retention_days: int
     private_deleted_at: datetime | None
     """When the entries' private columns were deleted, or ``None`` while they're kept."""
+    logo: str | None
+    """Where the presenter window loads the event's logo, relative to the API; shown only while
+    the plan allows a logo (``limits.logo``)."""
     private_deletion_due: datetime | None
     """When they fall due for deletion, while they're kept; ``None`` until the event has a date
     or a frozen list. The sweep deletes them within the hour after."""
@@ -116,6 +120,11 @@ class EventOut(BaseModel):
             limits=LimitsOut.of(plans.event_limits(event)),
             retention_days=event.retention_days,
             private_deleted_at=event.private_deleted_at,
+            logo=(
+                logo_url(event.id, view.logo_digest)
+                if view.logo_digest and plans.event_limits(event).logo
+                else None
+            ),
             private_deletion_due=(
                 None
                 if event.private_deleted_at

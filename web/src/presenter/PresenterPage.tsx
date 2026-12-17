@@ -1,10 +1,10 @@
 import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 
-import type { RevealMode } from '../api'
+import { apiUrl, type RevealMode } from '../api'
 import { useNow } from '../console/time'
 import { auditPath, type PresenterMessage, type PresenterStatus, presenterChannel } from './channel'
-import type { PublicIndex } from '../public/publicApi'
+import { type PublicIndex, publicEvent } from '../public/publicApi'
 import { BetweenScreen, CountdownScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'
 import { initialShow, showReducer } from './show'
 import { useOperatorView } from './useOperatorView'
@@ -142,7 +142,8 @@ export function PresenterPage() {
 
   const hint = useHint()
   const checkUrl = `${window.location.origin}${auditPath(eventId)}`
-  const stage = { name: operator.name, online: live.online, checkUrl }
+  const brand = useBrand(eventId)
+  const stage = { name: operator.name, online: live.online, checkUrl, ...brand }
   const view = shown.view
 
   let screen
@@ -218,4 +219,20 @@ function useHint(): boolean {
     }
   }, [])
   return hint
+}
+
+/** The organiser's logo (paid plans) or the "Powered by Glassbowl" badge (Free), from the
+ * event's public details. Neither until they load, so a paid event never flashes the badge. */
+function useBrand(eventId: string): { logo: string | null; badge: boolean } {
+  const [brand, setBrand] = useState<{ logo: string | null; badge: boolean }>({ logo: null, badge: false })
+  useEffect(() => {
+    let current = true
+    publicEvent(eventId)
+      .then((about) => current && setBrand({ logo: about.logo && apiUrl(about.logo), badge: about.badge }))
+      .catch(() => undefined) // the mark stays; the draw doesn't depend on it
+    return () => {
+      current = false
+    }
+  }, [eventId])
+  return brand
 }

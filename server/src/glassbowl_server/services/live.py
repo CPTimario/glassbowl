@@ -18,6 +18,7 @@ from typing import Any, cast
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_draw.raffle import Batch
+from glassbowl_server import plans
 from glassbowl_server.audit.chain import AuditRecord, format_time
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
@@ -35,9 +36,15 @@ from glassbowl_server.models import Event
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.logos import LogoRepository
 
 PUBLIC_PREFIX = "/public/events"
 FROZEN = "entries.frozen"
+
+
+def logo_url(event_id: uuid.UUID, digest: bytes) -> str:
+    """Where anyone can load the logo: a new logo is a new URL, so each is cached for good."""
+    return f"{PUBLIC_PREFIX}/{event_id}/logo/{digest.hex()}"
 
 
 def index_url(event_id: uuid.UUID, version: int) -> str:
@@ -249,6 +256,8 @@ class LiveService:
                 "poolRoot": frozen[-1].payload["poolRoot"],
                 "frozenAt": format_time(event.frozen_at),
             }
+        shows_logo = plans.event_limits(event).logo
+        digest = await LogoRepository(self.session, event_id).digest() if shows_logo else None
         return {
             "event": str(event_id),
             "name": event.name,
@@ -256,6 +265,9 @@ class LiveService:
             "timeZone": event.time_zone,
             "organiser": event.organiser,
             "entries": entries,
+            # The presenter shows the organiser's logo on a paid plan, else the Glassbowl badge.
+            "logo": logo_url(event_id, digest) if digest else None,
+            "badge": not shows_logo,
         }
 
     async def result(self, event_id: uuid.UUID, seq: int) -> bytes:

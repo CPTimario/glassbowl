@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import type { RoundState } from '../api'
+import { API_URL, type RoundState } from '../api'
 import { routes } from '../routes'
 import { fakeApi, ok, type Reply } from '../test/fakeApi'
 import { channelName, type PresenterMessage } from './channel'
@@ -352,4 +352,20 @@ test('a wrong link says so', async () => {
   publicApi(() => 'down', false, { 'GET /public/events/e1/version': { status: 404 } })
   open()
   await screen.findByText(/doesn’t match an event/)
+})
+
+test('the Free plan shows “Powered by Glassbowl”; a paid plan shows the organiser’s logo instead', async () => {
+  const about = { name: 'Spring Fair', date: null, timeZone: null, organiser: null, entries: null }
+  publicApi(() => TWELVE, false, { 'GET /public/events/e1': ok({ ...about, logo: null, badge: true }) })
+  open()
+  await screen.findByText('Powered by Glassbowl')
+  cleanup()
+
+  publicApi(() => TWELVE, false, {
+    'GET /public/events/e1': ok({ ...about, logo: '/public/events/e1/logo/ab12', badge: false }),
+  })
+  open()
+  await waitFor(() => expect(document.querySelector('img.present__logo')).not.toBeNull())
+  expect(document.querySelector('img.present__logo')?.getAttribute('src')).toBe(`${API_URL}/public/events/e1/logo/ab12`)
+  expect(screen.queryByText('Powered by Glassbowl')).toBeNull()
 })

@@ -9,6 +9,9 @@ import { type EventSummary, getEvent } from '../api'
 export type CheckoutReturn = 'none' | 'waiting' | 'done' | 'slow' | 'cancelled'
 
 export const POLL_MS = 2_000
+
+/** While a payment is on its way, nothing offers to buy again. */
+export const paying = (status: CheckoutReturn) => status === 'waiting' || status === 'slow'
 const POLLS = 30
 
 /** Remembered for the tab's session, so a reload while the payment is on its way keeps waiting

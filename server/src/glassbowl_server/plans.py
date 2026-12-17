@@ -15,7 +15,7 @@ from glassbowl_server.models import Event, Plan
 
 FREE_ENTRIES = 1_000
 FREE_ROUNDS = 3
-PASS_ENTRIES = 5_000
+PASS_ENTRIES = 3_000
 CUSTOM_MAX_ENTRIES = MAX_ENTRIES
 """A custom plan's entry limit is set per event, up to the import limit. The ``events`` check
 constraint (models and migration 0007) repeats it as 20000; a test keeps them equal."""

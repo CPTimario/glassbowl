@@ -24,7 +24,7 @@ const EVENT = {
   private_deleted_at: null,
   private_deletion_due: '2027-05-12T16:00:00Z',
 }
-const PASS = { ...EVENT, plan: 'PASS', limits: { entries: 5000, rounds: null, operators: true, logo: true } }
+const PASS = { ...EVENT, plan: 'PASS', limits: { entries: 3000, rounds: null, operators: true, logo: true } }
 const FROZEN = { ...EVENT, frozen_at: '2027-04-01T10:00:00Z', pool_root: 'ab'.repeat(32) }
 const ENTRIES = {
   total: 3,
@@ -473,7 +473,7 @@ test('a list over the free plan offers the Event Pass, paid on Stripe’s page',
   await heading('Check the IDs')
 
   const callout = await screen.findByRole('region', { name: /This list has 1,500 entries\. Free covers up to 1,000\./ })
-  expect(within(callout).getByText(/up to 5,000 entries for \$9/)).toBeDefined()
+  expect(within(callout).getByText(/up to 3,000 entries for \$9/)).toBeDefined()
   expect(screen.getByText('Over the Free limit of 1,000')).toBeDefined()
   expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true)
   expect(screen.getByText('Buy an Event Pass or use a smaller list to continue.')).toBeDefined()
@@ -487,9 +487,9 @@ test('a list over the free plan offers the Event Pass, paid on Stripe’s page',
 })
 
 test('a list over the Event Pass is offered contact, not checkout', async () => {
-  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(5001)) })
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(3001)) })
   open('/events/e1/setup/check')
-  const callout = await screen.findByRole('region', { name: /This list has 5,001 entries/ })
+  const callout = await screen.findByRole('region', { name: /This list has 3,001 entries/ })
 
   expect(within(callout).queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
   expect(within(callout).getByRole('link', { name: 'Contact us' }).getAttribute('href')).toBe(
@@ -521,7 +521,7 @@ test('back from Stripe, the step waits for the payment to land, then carries on'
 
   for (const _ of [1, 2]) await act(async () => vi.advanceTimersByTimeAsync(POLL_MS))
   expect(await screen.findByText('Event Pass added. Thank you!')).toBeDefined()
-  expect(screen.getByText('Event Pass plan: up to 5,000')).toBeDefined()
+  expect(screen.getByText('Event Pass plan: up to 3,000')).toBeDefined()
   expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false)
 })
 
@@ -552,5 +552,102 @@ test('the lock step shows the event’s plan', async () => {
     'GET /events/e1/rounds': ok([ROUND]),
   })
   open('/events/e1/setup/lock')
-  expect(await screen.findByText('Event Pass · up to 5,000 entries')).toBeDefined()
+  expect(await screen.findByText('Event Pass · up to 3,000 entries')).toBeDefined()
+})
+
+test('the rounds step offers the Event Pass at the Free plan’s third round, and returns there from Stripe', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  const three = [1, 2, 3].map((number) => ({ ...ROUND, number }))
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'GET /events/e1/rounds': ok(three),
+    'POST /events/e1/checkout': ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' }),
+  })
+  open('/events/e1/setup/rounds')
+  const callout = await screen.findByRole('region', { name: 'Free covers up to 3 rounds.' })
+  expect(screen.queryByRole('button', { name: 'Add a round' })).toBeNull()
+  expect(within(callout).getByRole('link', { name: 'Compare plans' }).getAttribute('href')).toBe('/pricing')
+  await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
+  expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'rounds' })
+  expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_1')
+  vi.unstubAllGlobals()
+})
+
+test('a lock refused by Free’s one live event offers the Event Pass, and returns there from Stripe', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'GET /events/e1/entries?offset=2&limit=1': ok({ ...ENTRIES, entries: [ENTRIES.entries[2]] }),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'POST /events/e1/entries/freeze': {
+      status: 402,
+      body: {
+        error: {
+          code: 'plan_limit_exceeded',
+          message: 'Free allows one live event at a time',
+          details: { limit: 'free_events', plan: 'FREE', lift: 'event_pass' },
+        },
+      },
+    },
+    'POST /events/e1/checkout': ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_2' }),
+  })
+  open('/events/e1/setup/lock')
+  await screen.findByText('3 · IDs E-0001 to E-0003 · no duplicates')
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  await press('Lock in the list')
+  const callout = await screen.findByRole('region', {
+    name: 'Free allows one live event at a time, and another of yours hasn’t finished yet.',
+  })
+  await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
+  expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'lock' })
+  expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_2')
+  vi.unstubAllGlobals()
+})
+
+test('a paid event adds rounds past three', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(PASS),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'GET /events/e1/rounds': ok([1, 2, 3].map((number) => ({ ...ROUND, number }))),
+  })
+  open('/events/e1/setup/rounds')
+  expect(await screen.findByRole('button', { name: 'Add a round' })).toBeDefined()
+  expect(screen.queryByRole('region', { name: /covers up to/ })).toBeNull()
+})
+
+test('on Free, the details step says the projector shows the badge and offers the pass', async () => {
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok({ ...EVENT, logo: null }), 'GET /events/e1/entries': ok(NO_ENTRIES) })
+  open('/events/e1/setup/details')
+  await heading('Name your event')
+  const callout = await screen.findByRole('region', { name: 'On Free, the projector shows “Powered by Glassbowl”.' })
+  expect(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })).toBeDefined()
+})
+
+test('a paid event uploads, shows and removes its logo', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...PASS, logo: null }),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'PUT /events/e1/logo': ok({ url: '/public/events/e1/logo/ab12' }),
+    'DELETE /events/e1/logo': { status: 204 },
+  })
+  open('/events/e1/setup/details')
+  await heading('Name your event')
+  const file = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.svg', { type: 'image/svg+xml' })
+  const input = document.querySelector('.logo-section input[type="file"]') as HTMLInputElement
+  await act(async () => fireEvent.change(input, { target: { files: [file] } }))
+  const preview = await screen.findByRole('img', { name: 'Your logo, as the projector shows it' })
+  expect(preview.getAttribute('src')).toBe(`${API_URL}/public/events/e1/logo/ab12`)
+  expect(calls.some((c) => c.method === 'PUT' && c.path === '/events/e1/logo')).toBe(true)
+
+  await press('Remove')
+  expect(screen.queryByRole('img', { name: 'Your logo, as the projector shows it' })).toBeNull()
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(true)
 })

@@ -16,7 +16,7 @@ import pytest
 from drawing import add_round, at, audit_records, draw, frozen_event, resolve, revealed
 from fakes import FakeBeacons, FakeClock, SignIn
 from fastapi.testclient import TestClient
-from paid import paid_event, set_plan
+from paid import set_plan
 from xlsx import workbook
 
 from glassbowl_draw.drand import round_at
@@ -233,7 +233,8 @@ def test_requests_are_answered_during_a_large_import_and_draw(
     other = frozen_event(client)
     add_round(client, other)
     paths = ["/health", f"/events/{other}/rounds/1"]
-    event_id = paid_event(client, database_url, "Big fair")
+    event_id = client.post("/events", json={"name": "Big fair"}).json()["id"]
+    set_plan(database_url, event_id, Plan.CUSTOM, 5_000)  # over the Event Pass's limit
     data = workbook({"People": _people(5_000)})
 
     importing = threading.Thread(target=_import, args=(client, event_id, "list.xlsx", data))

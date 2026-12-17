@@ -46,6 +46,7 @@ def test_the_creator_owns_the_event(sign_in: SignIn) -> None:
         "limits": {"entries": 1_000, "rounds": 3, "operators": False, "logo": False},
         "retention_days": 30,
         "private_deleted_at": None,
+        "logo": None,
         "private_deletion_due": None,
     }
     assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]

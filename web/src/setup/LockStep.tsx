@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { freezeEntries, listRounds, type Round } from '../api'
+import { ApiError, freezeEntries, listRounds, type Round } from '../api'
 import { DownloadIcon, LockIcon, VerifiedIcon } from '../components/icons'
 import { Checkbox } from '../components/ui/controls'
 import { formatDay } from '../dates'
@@ -13,11 +13,25 @@ import { messageOf } from './messages'
 import { planSummary } from './plan'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
+import { CheckoutNote, type Limit, UpgradeCallout } from './UpgradeCallout'
+import { paying, useCheckoutReturn } from './useCheckoutReturn'
+
+/** The plan limit a refused lock ran into, if the wizard can offer a way past it. Limits checked
+ * earlier can still be hit here, for instance after a refund put the event back on Free. */
+function limitOf(error: unknown, total: number): Limit | null {
+  if (!(error instanceof ApiError) || error.code !== 'plan_limit_exceeded') return null
+  const { limit } = (error.details ?? {}) as { limit?: string }
+  if (limit === 'entries') return { kind: 'entries', total }
+  if (limit === 'rounds' || limit === 'free_events') return { kind: limit }
+  return null
+}
 
 /** Screen 3.6: a last look, then lock the list in for good. */
 export function LockStep() {
-  const { event } = useSetup()
+  const { event, setEvent } = useSetup()
   const navigate = useNavigate()
+  const checkout = useCheckoutReturn(event, setEvent)
+  const [limit, setLimit] = useState<Limit | null>(null)
   const { summary, failed } = useListSummary(event.id)
   const [rounds, setRounds] = useState<Round[] | null>(null)
   const [checked, setChecked] = useState(false)
@@ -37,11 +51,14 @@ export function LockStep() {
   const lock = async () => {
     setBusy(true)
     setFailure(null)
+    setLimit(null)
     try {
       await freezeEntries(event.id)
       navigate(`/events/${encodeURIComponent(event.id)}`, { replace: true })
     } catch (error) {
-      setFailure(messageOf(error))
+      const reached = limitOf(error, summary?.total ?? 0)
+      if (reached) setLimit(reached)
+      else setFailure(messageOf(error))
       setBusy(false)
     }
   }
@@ -64,6 +81,8 @@ export function LockStep() {
       back={setupPath(event.id, 'rounds')}
       onContinue={() => void lock()}
     >
+      <CheckoutNote status={checkout} />
+      {limit && !paying(checkout) && <UpgradeCallout event={event} limit={limit} step="lock" />}
       <dl className="summary">
         <div className="summary__row">
           <dt>Event</dt>

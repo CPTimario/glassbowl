@@ -49,6 +49,39 @@
   height: calc(56 * var(--u));
 }
 
+/* The header band's height, whatever the file's own size: an SVG with only a viewBox takes its
+   width from that, and a wide logo is fitted inside the 320 × 61 box. */
+.present__event img.present__logo {
+  width: auto;
+  max-width: calc(320 * var(--u));
+  height: calc(61 * var(--u));
+  object-fit: contain;
+  object-position: left center;
+}
+
+.present__side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(40 * var(--u));
+}
+
+.present__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  color: var(--slate-300);
+  font-size: calc(32 * var(--u));
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.present__badge img {
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+}
+
 .present__name {
   overflow: hidden;
   font-size: calc(48 * var(--u));

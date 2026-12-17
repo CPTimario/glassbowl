@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server import retention
 from glassbowl_server.models import Account, Event, EventMember, Plan, Role
+from glassbowl_server.repositories.logos import logo_digest
 from glassbowl_server.repositories.retention import last_record_at
 
 
@@ -36,6 +37,8 @@ class EventView:
     role: Role
     last_record_at: datetime | None = None
     """When its last audit record was logged, for when its private columns fall due."""
+    logo_digest: bytes | None = None
+    """Its logo's digest, if it has one."""
 
 
 @dataclass(frozen=True)
@@ -50,9 +53,9 @@ class EventRepository:
         self.session = session
         self.account_id = account_id
 
-    def _mine(self) -> Select[Event, Role, datetime | None]:
+    def _mine(self) -> Select[Event, Role, datetime | None, bytes | None]:
         return (
-            select(Event, EventMember.role, last_record_at())
+            select(Event, EventMember.role, last_record_at(), logo_digest())
             .join(EventMember, EventMember.event_id == Event.id)
             .where(EventMember.account_id == self.account_id)
         )
