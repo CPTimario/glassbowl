@@ -4,6 +4,7 @@ import { Navigate, Outlet, useParams } from 'react-router'
 import { type EventSummary, getEvent } from '../api'
 import { PageLoadFailed, PageLoading } from '../components/PageStatus'
 import { useCrumb } from '../layouts/crumb'
+import { eventPath } from '../paths'
 import { messageOf } from '../lib/errorMessages'
 
 import { type Setup, SetupContext, type Upload } from './context'
@@ -41,7 +42,7 @@ function EventSetup({ eventId }: { eventId: string }) {
   if (failure) return <PageLoadFailed>This event didn’t load. {failure}</PageLoadFailed>
   if (!setup) return <PageLoading>Loading the event…</PageLoading>
   if (setup.event.frozen_at !== null || setup.event.role !== 'owner') {
-    return <Navigate to={`/events/${encodeURIComponent(eventId)}`} replace />
+    return <Navigate to={eventPath(eventId)} replace />
   }
   return (
     <SetupContext value={setup}>

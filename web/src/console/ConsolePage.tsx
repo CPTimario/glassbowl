@@ -11,6 +11,7 @@ import { TopbarActionsContext, useCrumb } from '../layouts/crumb'
 import { messageOf } from '../lib/errorMessages'
 import { useNow } from '../lib/time'
 import { useLoaded } from '../lib/useLoaded'
+import { eventPath } from '../paths'
 import { openPresenter } from '../presenter/channel'
 import { RoundEditor } from '../setup/RoundEditor'
 
@@ -42,7 +43,7 @@ export function ConsolePage() {
 
   if (failed) return <PageLoadFailed>The console didn’t load. {messageOf(error)}</PageLoadFailed>
   if (!loaded) return <PageLoading>Loading the console…</PageLoading>
-  if (loaded.event.frozen_at === null) return <Navigate to={`/events/${encodeURIComponent(eventId)}`} replace />
+  if (loaded.event.frozen_at === null) return <Navigate to={eventPath(eventId)} replace />
   return <Console eventId={eventId} initial={loaded} />
 }
 

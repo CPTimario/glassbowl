@@ -119,7 +119,7 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
 const NOTES = {
   waiting: 'Payment received, updating your event…',
   done: 'Event Pass added. Thank you!',
-  slow: 'Your payment is taking longer than usual to reach us. Reload the page in a minute; if the pass still isn’t there, email hello@glassbowl.app.',
+  slow: `Your payment is taking longer than usual to reach us. Reload the page in a minute; if the pass still isn’t there, email ${CONTACT}.`,
   cancelled: 'Payment cancelled. Nothing was charged.',
 } as const
 

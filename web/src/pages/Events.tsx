@@ -6,6 +6,7 @@ import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
 import { formatDay } from '../lib/dates'
 import { useLoaded } from '../lib/useLoaded'
+import { consolePath, eventPath } from '../paths'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
@@ -71,7 +72,7 @@ function EventCard({ event }: { event: EventSummary }) {
           </Badge>
         )}
         <Link
-          to={locked ? `/events/${event.id}/console` : `/events/${event.id}`}
+          to={locked ? consolePath(event.id) : eventPath(event.id)}
           className={buttonClass(locked ? 'primary' : 'secondary', 'small')}
         >
           {locked ? 'Open console' : settingUp ? 'Continue setup' : 'View'}

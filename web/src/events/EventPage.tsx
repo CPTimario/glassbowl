@@ -11,6 +11,7 @@ import { useCrumb } from '../layouts/crumb'
 import { formatDay } from '../lib/dates'
 import { messageOf } from '../lib/errorMessages'
 import { useLoaded } from '../lib/useLoaded'
+import { consolePath } from '../paths'
 import { roundSummary } from '../setup/rounds'
 import { setupPath } from '../setup/steps'
 
@@ -64,7 +65,7 @@ export function EventPage() {
         </div>
         {frozen && (
           <div>
-            <Link to={`/events/${encodeURIComponent(event.id)}/console`} className={buttonClass()}>
+            <Link to={consolePath(event.id)} className={buttonClass()}>
               Open console
             </Link>
           </div>

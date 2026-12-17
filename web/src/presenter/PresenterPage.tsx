@@ -3,10 +3,10 @@ import { useParams } from 'react-router'
 
 import { apiUrl, type RevealMode } from '../api'
 import { useNow } from '../lib/time'
+import { auditPath } from '../paths'
 import { type PublicIndex, publicEvent } from '../public/publicApi'
 import { usePublicState } from '../public/usePublicState'
 
-import { auditPath } from './channel'
 import { BetweenScreen, CountdownScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'
 import { initialShow, showReducer } from './show'
 import { useConsoleLink } from './useConsoleLink'

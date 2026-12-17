@@ -7,6 +7,7 @@ import { Checkbox } from '../components/ui/controls'
 import { useListSummary } from '../events/listSummary'
 import { formatDay } from '../lib/dates'
 import { messageOf } from '../lib/errorMessages'
+import { eventPath } from '../paths'
 
 import { useSetup } from './context'
 import { idRange } from './ids'
@@ -54,7 +55,7 @@ export function LockStep() {
     setLimit(null)
     try {
       await freezeEntries(event.id)
-      navigate(`/events/${encodeURIComponent(event.id)}`, { replace: true })
+      navigate(eventPath(event.id), { replace: true })
     } catch (error) {
       const reached = limitOf(error, summary?.total ?? 0)
       if (reached) setLimit(reached)
