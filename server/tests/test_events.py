@@ -4,6 +4,7 @@ import asyncio
 import uuid
 
 import pytest
+from drawing import audit_records
 from fakes import FakeClock, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -15,7 +16,6 @@ from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import ConflictError
 from glassbowl_server.models import Account, Role
 from glassbowl_server.repositories.accounts import AccountRepository
-from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.events import EventRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
@@ -137,21 +137,13 @@ def test_event_details_go_into_the_audit_log(sign_in: SignIn, database_url: str)
     event_id = ada.post("/events", json={"name": "Fair", "organiser": "PTA"}).json()["id"]
     ada.patch(f"/events/{event_id}", json={"name": "Spring fair", "date": "2027-04-17"})
     ada.patch(f"/events/{event_id}", json={"organiser": None})
-    records = asyncio.run(_audit(database_url, event_id))
+    records = asyncio.run(audit_records(database_url, event_id))
     assert [(t, {k: v for k, v in p.items() if k != "owner"}) for t, p in records] == [
         ("event.created", {"name": "Fair", "organiser": "PTA"}),
         ("event.renamed", {"name": "Spring fair"}),
         ("event.details", {"date": "2027-04-17"}),
         ("event.details", {"organiser": ""}),
     ]
-
-
-async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]:
-    engine = create_engine(url)
-    async with create_sessionmaker(engine)() as session:
-        records = await AuditRepository(session, uuid.UUID(event_id)).records()
-    await engine.dispose()
-    return [(r.type, dict(r.payload)) for r in records]
 
 
 def test_an_invited_operator_sees_the_event_with_the_operator_role(
