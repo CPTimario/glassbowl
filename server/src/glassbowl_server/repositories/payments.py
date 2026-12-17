@@ -1,66 +1,62 @@
-"""Payments and the Stripe events already handled. The webhook has no signed-in account: Stripe's
-signature is what authorises it, so nothing here is scoped to a tenant."""
+"""Payments and the Polar webhook deliveries already handled. The webhook has no signed-in
+account: Polar's signature is what authorises it, so nothing here is scoped to a tenant."""
 
 import uuid
-from datetime import datetime
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.integrations.payments import Checkout
-from glassbowl_server.models import OpenCheckout, Payment, StripeEvent
+from glassbowl_server.models import HandledWebhook, OpenCheckout, Payment
 
 
 class PaymentRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def first_delivery(self, stripe_event_id: str, type_: str) -> bool:
-        """Record the Stripe event as handled; ``False`` if it already was (a redelivery)."""
+    async def first_delivery(self, delivery_id: str, type_: str) -> bool:
+        """Record the delivery as handled; ``False`` if it already was (a redelivery)."""
         inserted = await self.session.scalar(
-            insert(StripeEvent)
-            .values(id=stripe_event_id, type=type_)
+            insert(HandledWebhook)
+            .values(id=delivery_id, type=type_)
             .on_conflict_do_nothing()
-            .returning(StripeEvent.id)
+            .returning(HandledWebhook.id)
         )
         return inserted is not None
 
     async def add(self, payment: Payment) -> bool:
-        """``False`` if the Checkout Session is already recorded."""
+        """``False`` if the order is already recorded."""
         inserted = await self.session.scalar(
             insert(Payment)
             .values(
-                checkout_session=payment.checkout_session,
+                order_id=payment.order_id,
                 event_id=payment.event_id,
-                payment_intent=payment.payment_intent,
+                checkout_id=payment.checkout_id,
                 amount=payment.amount,
                 currency=payment.currency,
                 applied=payment.applied,
             )
-            .on_conflict_do_nothing(index_elements=[Payment.checkout_session])
-            .returning(Payment.checkout_session)
+            .on_conflict_do_nothing(index_elements=[Payment.order_id])
+            .returning(Payment.order_id)
         )
         return inserted is not None
 
-    async def by_payment_intent(self, payment_intent: str) -> Payment | None:
-        query = select(Payment).where(Payment.payment_intent == payment_intent)
-        return (await self.session.scalars(query)).one_or_none()
+    async def get(self, order_id: str) -> Payment | None:
+        return await self.session.get(Payment, order_id)
 
-    async def lock(self, checkout_session: str) -> Payment:
+    async def lock(self, order_id: str) -> Payment:
         query = (
             select(Payment)
-            .where(Payment.checkout_session == checkout_session)
+            .where(Payment.order_id == order_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
         return (await self.session.scalars(query)).one()
 
-    async def set_refunded(self, checkout_session: str, refunded: int) -> None:
+    async def set_refunded(self, order_id: str, refunded: int) -> None:
         await self.session.execute(
-            update(Payment)
-            .where(Payment.checkout_session == checkout_session)
-            .values(refunded=refunded)
+            update(Payment).where(Payment.order_id == order_id).values(refunded=refunded)
         )
 
     async def unrefunded(self, event_id: uuid.UUID) -> int:
@@ -73,13 +69,11 @@ class PaymentRepository:
     async def open_checkout(self, event_id: uuid.UUID) -> OpenCheckout | None:
         return await self.session.get(OpenCheckout, event_id, populate_existing=True)
 
-    async def keep_open_checkout(
-        self, event_id: uuid.UUID, checkout: Checkout, expires_at: datetime
-    ) -> None:
+    async def keep_open_checkout(self, event_id: uuid.UUID, checkout: Checkout) -> None:
         values = {
-            "checkout_session": checkout.session_id,
+            "checkout_id": checkout.checkout_id,
             "url": checkout.url,
-            "expires_at": expires_at,
+            "expires_at": checkout.expires_at,
         }
         await self.session.execute(
             insert(OpenCheckout)

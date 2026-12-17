@@ -45,7 +45,7 @@ function offer(limit: Limit): string {
 }
 
 /** Screen 3.7 and its kin: the event has reached a limit of its plan. Offers the Event Pass when
- * it would lift it (paid on Stripe's page, which sends the organiser back to ``step``), and
+ * it would lift it (paid on Polar's page, which sends the organiser back to ``step``), and
  * contact otherwise. */
 export function UpgradeCallout({ event, limit, step }: { event: EventSummary; limit: Limit; step: CheckoutStep }) {
   const [busy, setBusy] = useState(false)
@@ -53,7 +53,7 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
   const buyable = limit.kind === 'entries' ? passCovers(event, limit.total) : event.plan === 'FREE'
 
   useEffect(() => {
-    // Back from Stripe's page, a browser may restore this page as it was left: busy.
+    // Back from Polar's page, a browser may restore this page as it was left: busy.
     const restored = (change: PageTransitionEvent) => change.persisted && setBusy(false)
     window.addEventListener('pageshow', restored)
     return () => window.removeEventListener('pageshow', restored)
@@ -123,7 +123,7 @@ const NOTES = {
   cancelled: 'Payment cancelled. Nothing was charged.',
 } as const
 
-/** Where a payment stands after Stripe sent the organiser back, if it sent them back here. */
+/** Where a payment stands after Polar sent the organiser back, if it sent them back here. */
 export function CheckoutNote({ status }: { status: CheckoutReturn }) {
   if (status === 'none') return null
   return (

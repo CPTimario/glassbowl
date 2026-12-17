@@ -31,7 +31,7 @@ flowchart LR
     Repos --> PG[(Postgres)]
     Resolver -- "beacons" --> drand
     Services --> Resend[Resend]
-    Services --> Pay[Payment provider]
+    Services --> Pay[Polar: payments]
     CLI[glassbowl-verify] -- "bundle" --> Routes
     CLI -- "beacons" --> drand
 ```

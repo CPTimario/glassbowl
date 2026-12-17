@@ -6,8 +6,8 @@ requests (sign-out, and later voids or redraws) don't. So every unsafe request m
 ``X-Glassbowl-Client`` header, which a plain form can't set and a cross-origin script can't send
 without a preflight.
 
-Stripe's webhook is the exception: Stripe can't send the header, and it needs none, because the
-webhook acts only on deliveries carrying Stripe's signature, never on a cookie.
+Polar's webhook is the exception: Polar can't send the header, and it needs none, because the
+webhook acts only on deliveries carrying Polar's signature, never on a cookie.
 """
 
 from collections.abc import Awaitable, Callable
@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 
 CLIENT_HEADER = "X-Glassbowl-Client"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-SIGNED_PATHS = frozenset({"/stripe/webhook"})  # api/payments.py WEBHOOK_PATH
+SIGNED_PATHS = frozenset({"/polar/webhook"})  # api/payments.py WEBHOOK_PATH
 """Requests authorised by a signature over their body instead of the session cookie."""
 
 

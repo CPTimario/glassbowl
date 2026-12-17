@@ -26,6 +26,7 @@ test('the pricing page shows each plan, needs no server, and says checking is fr
   expect(custom.getByText('Your logo on the projector')).toBeDefined()
   expect(custom.getByRole('link', { name: 'Contact us' }).getAttribute('href')).toBe('mailto:hello@glassbowl.app?subject=Custom%20plan')
   expect(custom.getByText('A quote within one working day')).toBeDefined()
+  expect(screen.getByText(/Polar \(polar.sh\), the merchant of record/)).toBeDefined()
   expect(fetch).not.toHaveBeenCalled()
   vi.unstubAllGlobals()
 })

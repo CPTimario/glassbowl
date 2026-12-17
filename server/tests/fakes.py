@@ -75,16 +75,24 @@ class FakeBeacons:
 
 @dataclass
 class FakeGateway:
-    """Stands in for Stripe: records each checkout and returns a made-up session and page.
-    ``event_passes`` are the PaymentIntents Stripe would say are ours."""
+    """Stands in for Polar: records each checkout and returns a made-up session and page that
+    expire ``lifetime`` after the clock's time. ``dead_checkouts`` are those Polar would say
+    expired or failed; ``event_passes`` the orders it would say are ours."""
 
+    clock: FakeClock = field(default_factory=FakeClock)
+    lifetime: timedelta = timedelta(hours=1)
     requests: list[CheckoutRequest] = field(default_factory=list)
+    dead_checkouts: set[str] = field(default_factory=set)
     event_passes: set[str] = field(default_factory=set)
 
     async def create_checkout(self, request: CheckoutRequest) -> Checkout:
         self.requests.append(request)
-        n = len(self.requests)
-        return Checkout(f"cs_test_{n}", f"https://checkout.stripe.test/c/pay/cs_test_{n}")
+        checkout_id = f"checkout-{len(self.requests)}"
+        url = f"https://sandbox.polar.test/checkout/{checkout_id}"
+        return Checkout(checkout_id, url, self.clock() + self.lifetime)
 
-    async def is_event_pass(self, payment_intent: str) -> bool:
-        return payment_intent in self.event_passes
+    async def is_checkout_live(self, checkout_id: str) -> bool:
+        return checkout_id not in self.dead_checkouts
+
+    async def is_event_pass(self, order_id: str) -> bool:
+        return order_id in self.event_passes

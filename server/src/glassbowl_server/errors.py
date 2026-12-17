@@ -58,13 +58,13 @@ class PlanLimitExceededError(DomainError):
 
 class InvalidWebhookError(DomainError):
     """A webhook delivery whose signature doesn't check out against its raw body (forged,
-    altered or too old), or that isn't a Stripe event at all."""
+    altered or too old), or that isn't a Polar event it can read."""
 
     code = "invalid_webhook"
 
 
 class PaymentsUnavailableError(DomainError):
-    """Payments aren't set up on this server, or Stripe couldn't be reached."""
+    """Payments aren't set up on this server, or Polar couldn't be reached."""
 
     code = "payments_unavailable"
 
@@ -107,8 +107,8 @@ class ConflictError(DomainError):
 
 
 class PaymentNotRecordedError(ConflictError):
-    """A refund or dispute for a payment the webhook hasn't recorded yet: Stripe doesn't promise
-    to deliver events in order, so it's refused, and Stripe's retry comes after the payment."""
+    """A refund or dispute for an order the webhook hasn't recorded yet: Polar doesn't promise
+    to deliver events in order, so it's refused, and Polar's retry comes after the payment."""
 
     code = "payment_not_recorded"
 

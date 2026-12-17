@@ -18,12 +18,12 @@ from app_settings import local_settings
 from fakes import FakeBeacons, FakeClock, FakeGateway, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from polar_events import WEBHOOK_SECRET
 from sqlalchemy import make_url, text
-from stripe_events import WEBHOOK_SECRET
 
 from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
-from glassbowl_server.config import LiveSettings, StripeSettings
+from glassbowl_server.config import LiveSettings, PolarSettings
 from glassbowl_server.db import Base, create_engine
 
 SERVER_DIR = Path(__file__).parents[1]
@@ -120,8 +120,8 @@ def beacons() -> FakeBeacons:
 
 
 @pytest.fixture
-def payment_gateway() -> FakeGateway:
-    return FakeGateway()
+def payment_gateway(clock: FakeClock) -> FakeGateway:
+    return FakeGateway(clock)
 
 
 @pytest.fixture
@@ -138,7 +138,7 @@ def make_app(
         settings = local_settings(
             database_url,
             live=LiveSettings(version_cache_ttl=timedelta(0)),  # tests see every change at once
-            stripe=StripeSettings(webhook_secret=WEBHOOK_SECRET),
+            polar=PolarSettings(webhook_secret=WEBHOOK_SECRET),
         )
         return create_app(
             settings,

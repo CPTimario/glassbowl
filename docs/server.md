@@ -37,7 +37,7 @@ flowchart TD
 | `services/` | One service per area: auth, events, entries, draws, live, bundle, plans, payments, logos, retention; and `permissions.py`. |
 | `repositories/` | Queries, by table or area; `event_rows.py` for the event-row lock. |
 | `rules/` | Pure business rules, no I/O: `plans.py` (what each plan allows), `retention.py` (when private columns fall due), `logos.py` (the PNG checks and the SVG allowlist). |
-| `integrations/` | Adapters for outside services: `email.py` (Resend, or the log locally) and `payments.py` (Stripe Checkout and webhook signatures). |
+| `integrations/` | Adapters for outside services: `email.py` (Resend, or the log locally) and `payments.py` (Polar's SDK: checkout, order lookups and webhook signatures). |
 | `audit/` | `chain.py`: the audit record format, its hash and `verify_chain`. |
 | `draws/` | `log.py` (the draw log over the audit chain), `replays.py` (kept replays), `cold.py` (replaying a log, run in the CPU worker when from scratch), `beacons.py` (drand, or made-up beacons locally), `resolver.py` (reveals due batches). |
 | `entries/` | `parsing.py` (CSV, Excel, TXT and paste), `preparing.py` (reading an upload into entries, hashing them and the pool root, in the CPU worker). |
@@ -72,7 +72,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `POST /events/{id}/entries/freeze` | owner | Lock the list in |
 | `PUT /events/{id}/logo`, `DELETE /events/{id}/logo` | owner | Organiser logo (paid plans) |
 | `POST /events/{id}/checkout` | owner | Start an Event Pass checkout |
-| `POST /stripe/webhook` | Stripe | Payment events (signed) |
+| `POST /polar/webhook` | Polar | Payment events (signed) |
 
 ### Rounds and draws
 

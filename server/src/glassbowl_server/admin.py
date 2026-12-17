@@ -52,7 +52,7 @@ def _parser() -> argparse.ArgumentParser:
     grant.add_argument(
         "--reference",
         required=True,
-        help="the Stripe invoice, payment or Checkout Session ID it was paid with",
+        help="the ID of the Polar order it was paid with",
     )
     grant.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     return parser

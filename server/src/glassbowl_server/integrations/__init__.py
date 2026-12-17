@@ -1,1 +1,1 @@
-"""Adapters for outside services: email (Resend) and payments (Stripe)."""
+"""Adapters for outside services: email (Resend) and payments (Polar)."""

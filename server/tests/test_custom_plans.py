@@ -6,7 +6,6 @@ import io
 import uuid
 from collections.abc import Callable
 from importlib.metadata import entry_points
-from types import SimpleNamespace
 
 import pytest
 from app_settings import local_settings
@@ -14,16 +13,17 @@ from fakes import FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from paid import event_with
+from polar_events import PASS_PRICE, pay, refund
 from sqlalchemy import make_url
-from stripe_events import PASS_PRICE, charge_refunded, deliver, pay
 
 from glassbowl_server import admin
 from glassbowl_server.audit.chain import AuditRecord, verify_chain
 from glassbowl_server.db import create_engine, create_sessionmaker
-from glassbowl_server.integrations.payments import StripeGateway
+from glassbowl_server.integrations.payments import pass_event
 from glassbowl_server.repositories.audit import AuditRepository
 
-REFERENCE = "in_1QxYzAbCdEfGhIjK"
+REFERENCE = "3f2b8c1e-6a4d-4e2f-9b7a-0c5d1e8f2a64"
+"""A Polar order ID."""
 
 
 def _admin(database_url: str, *argv: str, answer: str = "y") -> tuple[int, str, list[str]]:
@@ -102,7 +102,7 @@ def test_granting_again_changes_the_limit(sign_in: SignIn, database_url: str) ->
     assert "Plan:    CUSTOM (5,000 entries)" in out
     assert ada.get(f"/events/{event_id}").json()["limits"]["entries"] == 8000
     # The same limit again, for a second payment: nothing changes but the payment is logged.
-    other = "pi_3QxYzAbCdEfGhIjK"
+    other = "9d4e2a7b-1c3f-4b8e-a6d5-2f0e9c7b1a38"
     assert (
         _admin(database_url, "grant", event_id, "--reference", other, "--yes", "--entries", "8000")[
             0
@@ -118,26 +118,18 @@ def test_granting_again_changes_the_limit(sign_in: SignIn, database_url: str) ->
 
 
 @pytest.mark.db
-@pytest.mark.parametrize(
-    "reference",
-    [
-        "in_1QxYzAbCdEfGhIjKlMnOpQrS",
-        "pi_3QxYzAbCdEfGhIjK0aBcDeFg",
-        "ch_3QxYzAbCdEfGhIjK0aBcDeFg",
-        "py_3QxYzAbCdEfGhIjK0aBcDeFg",
-        "cs_live_a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZa1B2c3D4e5F6g7H8i9J0kLmNoPq",
-        "cs_test_a11YYufWQzNY63zpQ6QSNRQhkUpVph4WRmzW0zWJO2znZKdVujZ0N0S22u",
-    ],
-)
-def test_every_kind_of_stripe_payment_id_is_a_reference(
-    sign_in: SignIn, database_url: str, reference: str
+def test_a_reference_is_logged_the_way_polar_spells_the_order(
+    sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
     event_id = event_with(ada, 10)
-    code, out, _ = _admin(
-        database_url, "grant", event_id, "--entries", "5000", "--reference", reference, "--yes"
-    )
-    assert code == 0, out
+    shouted = REFERENCE.upper()
+    grant = ("grant", event_id, "--entries", "5000", "--reference", shouted, "--yes")
+
+    assert _admin(database_url, *grant)[0] == 0
+
+    [granted] = [r.payload for r in _records(database_url, event_id) if r.type == "plan.granted"]
+    assert granted["reference"] == REFERENCE
 
 
 @pytest.mark.db
@@ -156,12 +148,12 @@ def test_refunding_an_earlier_pass_leaves_the_custom_plan(
 ) -> None:
     ada = sign_in("ada@example.com")
     event_id = event_with(ada, 10)
-    assert pay(client, event_id, payment_intent="pi_pass").status_code == 200
+    assert pay(client, event_id, "order-pass").status_code == 200
     assert ada.get(f"/events/{event_id}").json()["plan"] == "PASS"
     grant = ("grant", event_id, "--entries", "5000", "--reference", REFERENCE, "--yes")
     assert _admin(database_url, *grant)[0] == 0
 
-    refunded = deliver(client, "charge.refunded", charge_refunded("pi_pass", PASS_PRICE))
+    refunded = refund(client, event_id, "order-pass", PASS_PRICE)
     assert refunded.status_code == 200
     assert ada.get(f"/events/{event_id}").json()["plan"] == "CUSTOM"
     types = [r.type for r in _records(database_url, event_id)]
@@ -189,9 +181,8 @@ def test_a_grant_is_refused_once_the_list_is_locked_in(sign_in: SignIn, database
         (("--entries", "3000", "--reference", REFERENCE), "more than the Event Pass's 3,000"),
         (("--entries", "300", "--reference", REFERENCE), "more than the Event Pass's 3,000"),
         (("--entries", "20001", "--reference", REFERENCE), "entry limit of 1 to 20,000"),
-        (("--entries", "5000", "--reference", "card 4242"), "Stripe invoice"),
-        (("--entries", "5000", "--reference", "in_1"), "Stripe invoice"),
-        (("--entries", "5000", "--reference", "cs_1234567890abc"), "Stripe invoice"),
+        (("--entries", "5000", "--reference", "card 4242"), "Polar order ID"),
+        (("--entries", "5000", "--reference", "in_1QxYzAbCdEfGhIjK"), "Polar order ID"),
     ],
 )
 def test_a_grant_with_a_bad_limit_or_reference_changes_nothing(
@@ -259,7 +250,7 @@ def test_organisers_cant_grant_or_change_a_plan(
         assert created.status_code == 422
     assert ada.get(f"/events/{event_id}").json()["plan"] == "FREE"
 
-    # No route reaches a plan change but the signed Stripe webhook.
+    # No route reaches a plan change but the signed Polar webhook.
     paths = {getattr(route, "path", "") for route in make_app().routes}
     assert not [p for p in paths if "grant" in p or "plan" in p or "admin" in p]
 
@@ -280,17 +271,8 @@ def test_the_admin_command_needs_a_command() -> None:
         )
 
 
-def test_only_an_event_pass_checkout_counts_as_one() -> None:
-    gateway = StripeGateway("rk_test_x", "price_x")
-
-    def stub(metadata: dict[str, str]) -> None:
-        found = SimpleNamespace(metadata=metadata)
-        retrieve = lambda *_: found  # noqa: E731
-        gateway.client = SimpleNamespace(  # type: ignore[assignment]
-            v1=SimpleNamespace(payment_intents=SimpleNamespace(retrieve=retrieve))
-        )
-
-    stub({"event_id": "e1", "plan": "PASS"})
-    assert asyncio.run(gateway.is_event_pass("pi_1"))
-    stub({"event_id": "e1"})  # a custom plan's invoice tagged with the event
-    assert not asyncio.run(gateway.is_event_pass("pi_1"))
+def test_only_an_event_pass_order_counts_as_one() -> None:
+    event_id = uuid.uuid4()
+    assert pass_event({"event_id": str(event_id), "plan": "PASS"}) == event_id
+    assert pass_event({"event_id": str(event_id)}) is None  # a custom plan's order, tagged
+    assert pass_event({"event_id": "e1", "plan": "PASS"}) is None

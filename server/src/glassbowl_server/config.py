@@ -6,7 +6,7 @@ Settings come in groups, and each environment variable is named after its group:
 """
 
 from datetime import timedelta
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -129,19 +129,27 @@ class EmailSettings(BaseModel):
     development only: anyone who can read the log could sign in as anyone."""
 
 
-class StripeSettings(BaseModel):
-    """``GB_STRIPE_*``: Event Pass checkout and its webhook."""
+PolarServer = Literal["sandbox", "production"]
 
-    api_key: SecretStr | None = None
-    """Key for creating Checkout Sessions: a restricted key (``rk_…``) that may write Checkout
-    Sessions. Without it, "Upgrade this event" answers that payments aren't set up."""
+
+class PolarSettings(BaseModel):
+    """``GB_POLAR_*``: Event Pass checkout through Polar, the merchant of record, and its
+    webhook."""
+
+    access_token: SecretStr | None = None
+    """An organization access token (``polar_oat_…``) scoped to ``checkouts:write`` and
+    ``orders:read``. Without it, "Upgrade this event" answers that payments aren't set up."""
+
+    event_pass_product: str | None = None
+    """The Event Pass product's ID in Polar (a UUID)."""
 
     webhook_secret: SecretStr | None = None
     """The webhook endpoint's signing secret (``whsec_…``). Without it, the webhook refuses
     every delivery."""
 
-    event_pass_price: str | None = None
-    """The Event Pass's one-time Price ID (``price_…``)."""
+    server: PolarServer = "sandbox"
+    """Which Polar the token belongs to: sandbox takes test cards only. Tokens, products and
+    secrets differ between the two."""
 
 
 class LimitSettings(BaseModel):
@@ -188,7 +196,7 @@ class ProxySettings(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        # Ours alone: a DATABASE_URL or STRIPE_API_KEY that other tools set can't leak in.
+        # Ours alone: a DATABASE_URL or POLAR_ACCESS_TOKEN that other tools set can't leak in.
         env_prefix="GB_",
         env_file=".env",
         extra="ignore",
@@ -203,7 +211,7 @@ class Settings(BaseSettings):
     live: LiveSettings = LiveSettings()
     retention: RetentionSettings = RetentionSettings()
     email: EmailSettings = EmailSettings()
-    stripe: StripeSettings = StripeSettings()
+    polar: PolarSettings = PolarSettings()
     limits: LimitSettings = LimitSettings()
     proxy: ProxySettings = ProxySettings()
 
