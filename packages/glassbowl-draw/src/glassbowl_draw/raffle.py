@@ -153,7 +153,7 @@ _FIELDS: dict[str, tuple[set[str], set[str]]] = {
     "disqualify": ({"round", "entryId", "reason"}, set()),
     "void": ({"round", "batch", "reason"}, set()),
 }
-_HEX_32 = frozenset("0123456789abcdef")
+_LOWERCASE_HEX = frozenset("0123456789abcdef")
 
 
 def _invalid(message: str) -> ReplayError:
@@ -180,7 +180,7 @@ def _str(data: Mapping[str, Any], key: str) -> str:
 
 def _hash(data: Mapping[str, Any], key: str) -> bytes:
     value = _str(data, key)
-    if len(value) != 2 * HASH_SIZE or not set(value) <= _HEX_32:
+    if len(value) != 2 * HASH_SIZE or not set(value) <= _LOWERCASE_HEX:
         raise _invalid(f"{key} must be {2 * HASH_SIZE} lowercase hex characters")
     return bytes.fromhex(value)
 
@@ -457,6 +457,27 @@ class _Raffle:
     # -- events
 
     def _commit(self, event: Commit) -> None:
+        self._check_can_commit(event)
+        pool = self._pool_for(event.round, event.prior_winners)
+        if len(pool) < event.batch_size:
+            raise ReplayError(
+                ErrorCode.POOL_TOO_SMALL,
+                f"{len(pool)} eligible entries for a batch of {event.batch_size}",
+            )
+        commitment = self._commitment(event, pool)
+        self.batches.append(
+            Batch(
+                round=event.round,
+                batch=event.batch,
+                prior_winners=event.prior_winners,
+                pool=pool,
+                commitment=commitment,
+                commitment_hash=commitment_hash(commitment),
+            )
+        )
+
+    def _check_can_commit(self, event: Commit) -> None:
+        """The sequencing rules a commit must meet before its pool is worked out."""
         if self.batches and self.batches[-1].status is BatchStatus.COMMITTED:
             raise ReplayError(
                 ErrorCode.OUT_OF_SEQUENCE, "the previous batch must be revealed or voided first"
@@ -484,14 +505,9 @@ class _Raffle:
                     f"beacon round {event.beacon_round} is not after {previous_round}",
                 )
 
-        pool = self._pool_for(event.round, event.prior_winners)
-        if len(pool) < event.batch_size:
-            raise ReplayError(
-                ErrorCode.POOL_TOO_SMALL,
-                f"{len(pool)} eligible entries for a batch of {event.batch_size}",
-            )
+    def _commitment(self, event: Commit, pool: list[str]) -> dict[str, CanonicalValue]:
         previous_hash = self.batches[-1].commitment_hash if self.batches else GENESIS_HASH
-        commitment: dict[str, CanonicalValue] = {
+        return {
             "raffleId": self.raffle_id,
             "round": event.round,
             "batch": event.batch,
@@ -503,16 +519,6 @@ class _Raffle:
             "beaconRound": event.beacon_round,
             "prevCommitmentHash": previous_hash.hex(),
         }
-        self.batches.append(
-            Batch(
-                round=event.round,
-                batch=event.batch,
-                prior_winners=event.prior_winners,
-                pool=pool,
-                commitment=commitment,
-                commitment_hash=commitment_hash(commitment),
-            )
-        )
 
     def _reveal(self, event: Reveal) -> None:
         batch = self._latest(event.round, event.batch)
