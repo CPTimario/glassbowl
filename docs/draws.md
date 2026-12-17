@@ -31,10 +31,10 @@ sequenceDiagram
     P->>API: poll version, fetch the result (cached, immutable)
 ```
 
-1. **Commit.** Anyone with the owner or operator role can draw the next batch, once the list is frozen. Under the event's row lock, the server replays the draw log, then commits the next batch to the drand quicknet round `DRAWS_BEACON_LEAD` ahead by its clock (10 s by default). It logs a `draw.commit` record and adds a row to `pending_batches`.
+1. **Commit.** Anyone with the owner or operator role can draw the next batch, once the list is frozen. Under the event's row lock, the server replays the draw log, then commits the next batch to the drand quicknet round `GB_DRAWS_BEACON_LEAD` ahead by its clock (10 s by default). It logs a `draw.commit` record and adds a row to `pending_batches`.
 2. **Guards before committing:**
    - It asks drand for its latest published round, verified. A commitment to a round already published is refused (409 `beacon_round_already_past`: the server's clock is behind). If drand can't be reached, nothing is committed (503 `beacon_unavailable`).
-   - Just before logging, at least `DRAWS_BEACON_MIN_LEAD` (3 s) must remain, by the server's clock and by drand's latest round plus the time since it was fetched. Otherwise (a slow replay or database) nothing is committed (503 `beacon_lead_too_short`), and drawing again picks a later round.
+   - Just before logging, at least `GB_DRAWS_BEACON_MIN_LEAD` (3 s) must remain, by the server's clock and by drand's latest round plus the time since it was fetched. Otherwise (a slow replay or database) nothing is committed (503 `beacon_lead_too_short`), and drawing again picks a later round.
    - A new batch while one is pending is refused.
 3. **Reveal.** The **resolver** runs inside the server process. For each due pending batch it fetches and verifies the beacon. Then, holding the event's lock and only if the pending row is still there, it logs `draw.reveal` and deletes the row in one transaction. So each batch resolves exactly once, across restarts and concurrent instances, with no client connected.
 4. **Show.** The operator console gets every audit record over Server-Sent Events. The projector and phones poll a cheap version endpoint and fetch immutable results (see [Live updates](live-updates.md)).
@@ -45,11 +45,11 @@ sequenceDiagram
 
 ### The resolver stays quiet when idle
 
-The database is on Neon's free plan, whose compute sleeps only after 5 minutes without a query, and the budget is 100 compute-hours a month. So **nothing on a timer may query Postgres while idle**. The resolver checks `pending_batches` once at startup (picking up batches left by a restart), sleeps until the earliest is due, retries every `DRAWS_RESOLVER_INTERVAL` (1 s) until it's resolved, and with nothing pending waits for a commit in its own process to wake it. With several instances, each resolves its own commits; another instance's commit is seen at the next wake or restart.
+The database is on Neon's free plan, whose compute sleeps only after 5 minutes without a query, and the budget is 100 compute-hours a month. So **nothing on a timer may query Postgres while idle**. The resolver checks `pending_batches` once at startup (picking up batches left by a restart), sleeps until the earliest is due, retries every `GB_DRAWS_RESOLVER_INTERVAL` (1 s) until it's resolved, and with nothing pending waits for a commit in its own process to wake it. With several instances, each resolves its own commits; another instance's commit is seen at the next wake or restart.
 
 ## When drand is down
 
-The resolver tries drand's relays. If drand stays unavailable for `DRAWS_BEACON_UNAVAILABLE_AFTER` (2 minutes), the batch is voided with reason `BeaconUnavailable`, and the next draw commits it afresh to a new future round. If relays served only forged beacons, the reason is `BeaconSignatureInvalid`; each forged beacon is logged at error level and the other relays are tried.
+The resolver tries drand's relays. If drand stays unavailable for `GB_DRAWS_BEACON_UNAVAILABLE_AFTER` (2 minutes), the batch is voided with reason `BeaconUnavailable`, and the next draw commits it afresh to a new future round. If relays served only forged beacons, the reason is `BeaconSignatureInvalid`; each forged beacon is logged at error level and the other relays are tried.
 
 If the venue loses its connection mid-batch, nothing is voided: the server fetches drand and reveals on its own, and the console and projector show the result when they reconnect.
 

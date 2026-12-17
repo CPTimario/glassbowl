@@ -73,7 +73,7 @@ serve:
 
 # The API as `just serve` does, drawing against made-up beacons instead of drand (local only)
 serve-fixture:
-    DRAWS_FIXTURE_BEACONS=true uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
+    GB_DRAWS_FIXTURE_BEACONS=true uv run uvicorn --factory glassbowl_server.app:create_app --reload --app-dir server/src
 
 # Run the server tests against the Docker database
 test-server *args:

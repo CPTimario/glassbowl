@@ -55,15 +55,15 @@ def test_anything_else_is_not_a_rate(text_: str) -> None:
 
 def test_every_limit_is_set_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in {
-        "DATABASE_URL": "postgresql+asyncpg://app@localhost/glassbowl",
-        "LIMITS_FREE_EVENTS_PER_MONTH": "3/30d",
-        "LIMITS_SIGN_IN_PER_EMAIL": "2/10m",
-        "LIMITS_SIGN_IN_PER_IP": "50/h",
-        "LIMITS_IMPORTS_PER_ACCOUNT": "20/h",
-        "LIMITS_SIGN_IN_OVERALL": "500/h",
-        "PROXY_CLIENT_IP_HEADER": "CF-Connecting-IP",
-        "PROXY_EDGE_SECRET": "s3cret",
-        "PROXY_TRUST_FORWARDED_FOR": "true",
+        "GB_DATABASE_URL": "postgresql+asyncpg://app@localhost/glassbowl",
+        "GB_LIMITS_FREE_EVENTS_PER_MONTH": "3/30d",
+        "GB_LIMITS_SIGN_IN_PER_EMAIL": "2/10m",
+        "GB_LIMITS_SIGN_IN_PER_IP": "50/h",
+        "GB_LIMITS_IMPORTS_PER_ACCOUNT": "20/h",
+        "GB_LIMITS_SIGN_IN_OVERALL": "500/h",
+        "GB_PROXY_CLIENT_IP_HEADER": "CF-Connecting-IP",
+        "GB_PROXY_EDGE_SECRET": "s3cret",
+        "GB_PROXY_TRUST_FORWARDED_FOR": "true",
     }.items():
         monkeypatch.setenv(name, value)
     settings = Settings(_env_file=None)

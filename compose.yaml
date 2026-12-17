@@ -31,10 +31,10 @@ services:
       dockerfile: server/Dockerfile
     environment:
       # The app runs as the restricted login; migrations run as the owner.
-      DATABASE_URL: postgresql+asyncpg://${LOCAL_APP_LOGIN}@db:5432/glassbowl
-      DATABASE_MIGRATION_URL: postgresql+asyncpg://${POSTGRES_USER}@db:5432/glassbowl
-      AUTH_SECURE_COOKIES: "false"  # local HTTP only
-      EMAIL_LOG_ONLY: "true"  # local only: sign-in links appear in the log, not sent
+      GB_DATABASE_URL: postgresql+asyncpg://${LOCAL_APP_LOGIN}@db:5432/glassbowl
+      GB_DATABASE_MIGRATION_URL: postgresql+asyncpg://${POSTGRES_USER}@db:5432/glassbowl
+      GB_AUTH_SECURE_COOKIES: "false"  # local HTTP only
+      GB_EMAIL_LOG_ONLY: "true"  # local only: sign-in links appear in the log, not sent
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

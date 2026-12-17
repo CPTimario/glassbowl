@@ -1,7 +1,7 @@
 """Settings, read from the environment or a local ``.env`` file.
 
 Settings come in groups, and each environment variable is named after its group:
-``DATABASE_URL`` sets ``settings.database.url``, and ``LIMITS_SIGN_IN_PER_IP`` sets
+``GB_DATABASE_URL`` sets ``settings.database.url``, and ``GB_LIMITS_SIGN_IN_PER_IP`` sets
 ``settings.limits.sign_in_per_ip``. ``.env.example`` lists them all.
 """
 
@@ -9,13 +9,7 @@ from datetime import timedelta
 from typing import Annotated, Self
 
 from pydantic import BaseModel, PostgresDsn, SecretStr, model_validator
-from pydantic_settings import (
-    BaseSettings,
-    EnvSettingsSource,
-    NoDecode,
-    PydanticBaseSettingsSource,
-    SettingsConfigDict,
-)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from glassbowl_draw.drand import PERIOD_SECONDS
 from glassbowl_server.integrations.email import DEFAULT_SENDER
@@ -27,7 +21,7 @@ RateEnv = Annotated[RateSetting, NoDecode]
 
 
 class DatabaseSettings(BaseModel):
-    """``DATABASE_*``: where Postgres is."""
+    """``GB_DATABASE_*``: where Postgres is."""
 
     url: PostgresDsn
     """Async SQLAlchemy URL the app connects with (required). Its login is a member of the
@@ -42,7 +36,7 @@ class DatabaseSettings(BaseModel):
 
 
 class AppSettings(BaseModel):
-    """``APP_*``: the web app this API serves."""
+    """``GB_APP_*``: the web app this API serves."""
 
     url: str = "http://localhost:5173"
     """Where the web app runs: sign-in links point at ``{url}/sign-in?token=...``, and its origin
@@ -55,7 +49,7 @@ class AppSettings(BaseModel):
 
 
 class AuthSettings(BaseModel):
-    """``AUTH_*``: sign-in links and sessions."""
+    """``GB_AUTH_*``: sign-in links and sessions."""
 
     sign_in_link_lifetime: timedelta = timedelta(minutes=15)
     session_lifetime: timedelta = timedelta(days=30)
@@ -65,7 +59,7 @@ class AuthSettings(BaseModel):
 
 
 class DrawSettings(BaseModel):
-    """``DRAWS_*``: commitments, drand beacons and the resolver that reveals batches."""
+    """``GB_DRAWS_*``: commitments, drand beacons and the resolver that reveals batches."""
 
     beacon_lead: timedelta = timedelta(seconds=10)
     """How far ahead a commitment's drand round is: enough to log and publish the commitment
@@ -96,21 +90,21 @@ class DrawSettings(BaseModel):
         period = timedelta(seconds=PERIOD_SECONDS)
         if self.beacon_min_lead > self.beacon_lead - 2 * period:
             raise ValueError(
-                "DRAWS_BEACON_MIN_LEAD must be at least two drand periods (6 s) below"
-                " DRAWS_BEACON_LEAD"
+                "GB_DRAWS_BEACON_MIN_LEAD must be at least two drand periods (6 s) below"
+                " GB_DRAWS_BEACON_LEAD"
             )
         return self
 
 
 class LiveSettings(BaseModel):
-    """``LIVE_*``: the public live view and its stream."""
+    """``GB_LIVE_*``: the public live view and its stream."""
 
     version_cache_ttl: timedelta = timedelta(seconds=1)
     """How long each event's public version is held in memory between database reads."""
 
 
 class RetentionSettings(BaseModel):
-    """``RETENTION_*``: deleting private columns once they're due."""
+    """``GB_RETENTION_*``: deleting private columns once they're due."""
 
     sweep_every: timedelta = timedelta(hours=1)
     """How often, at most, the sweep looks for private columns due for deletion. It runs only
@@ -121,7 +115,7 @@ class RetentionSettings(BaseModel):
 
 
 class EmailSettings(BaseModel):
-    """``EMAIL_*``: outgoing email (sign-in links, invites)."""
+    """``GB_EMAIL_*``: outgoing email (sign-in links, invites)."""
 
     resend_api_key: SecretStr | None = None
     """A Resend API key with sending access only (``re_…``): email goes through Resend's HTTPS
@@ -136,7 +130,7 @@ class EmailSettings(BaseModel):
 
 
 class StripeSettings(BaseModel):
-    """``STRIPE_*``: Event Pass checkout and its webhook."""
+    """``GB_STRIPE_*``: Event Pass checkout and its webhook."""
 
     api_key: SecretStr | None = None
     """Key for creating Checkout Sessions: a restricted key (``rk_…``) that may write Checkout
@@ -151,7 +145,7 @@ class StripeSettings(BaseModel):
 
 
 class LimitSettings(BaseModel):
-    """``LIMITS_*``: free-tier abuse limits, written like ``5/15m`` or ``30/h`` (units s, m, h,
+    """``GB_LIMITS_*``: free-tier abuse limits, written like ``5/15m`` or ``30/h`` (units s, m, h,
     d). Changing one needs a restart with the new value, not a new build."""
 
     free_events_per_month: RateEnv = FREE_EVENTS_PER_MONTH
@@ -176,7 +170,7 @@ class LimitSettings(BaseModel):
 
 
 class ProxySettings(BaseModel):
-    """``PROXY_*``: finding the client's address behind the proxies in front of the API."""
+    """``GB_PROXY_*``: finding the client's address behind the proxies in front of the API."""
 
     trust_forwarded_for: bool = False
     """Take the client's address from the last ``X-Forwarded-For`` entry, the one the hosting
@@ -194,29 +188,13 @@ class ProxySettings(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
+        # Ours alone: a DATABASE_URL or STRIPE_API_KEY that other tools set can't leak in.
+        env_prefix="GB_",
         env_file=".env",
         extra="ignore",
         env_nested_delimiter="_",
-        env_nested_max_split=1,  # EMAIL_RESEND_API_KEY is email.resend_api_key
+        env_nested_max_split=1,  # GB_EMAIL_RESEND_API_KEY is email.resend_api_key
     )
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        # Without a prefix, a common variable named exactly after a group, such as EMAIL (git's
-        # fallback author address) or PROXY, would be read as the whole group, as JSON, and stop
-        # the app from starting. Only GROUP_FIELD names are settings.
-        groups = set(settings_cls.model_fields)
-        for source in (env_settings, dotenv_settings):
-            if isinstance(source, EnvSettingsSource):  # the dotenv source is one too
-                source.env_vars = {k: v for k, v in source.env_vars.items() if k not in groups}
-        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     database: DatabaseSettings
     app: AppSettings = AppSettings()
@@ -239,8 +217,8 @@ class Settings(BaseSettings):
         # Draws against predictable beacons go into an append-only log for good.
         if self.draws.fixture_beacons and self.looks_deployed:
             raise ValueError(
-                "DRAWS_FIXTURE_BEACONS is for local development only: set"
-                " AUTH_SECURE_COOKIES=false and serve the app over plain HTTP to use it"
+                "GB_DRAWS_FIXTURE_BEACONS is for local development only: set"
+                " GB_AUTH_SECURE_COOKIES=false and serve the app over plain HTTP to use it"
             )
         return self
 
@@ -249,7 +227,7 @@ class Settings(BaseSettings):
         # A sign-in link in a log signs in whoever reads it.
         if self.email.log_only and self.looks_deployed:
             raise ValueError(
-                "EMAIL_LOG_ONLY is for local development only: set EMAIL_RESEND_API_KEY to send"
-                " email, or set AUTH_SECURE_COOKIES=false and serve the app over plain HTTP"
+                "GB_EMAIL_LOG_ONLY is for local development only: set GB_EMAIL_RESEND_API_KEY to"
+                " send email, or set GB_AUTH_SECURE_COOKIES=false and serve the app over plain HTTP"
             )
         return self

@@ -23,7 +23,7 @@ Every change to an event is appended to its audit chain (`audit_events`) in the 
 The log can't be changed in place, for two reasons:
 
 - A trigger rejects `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` for every user. That stops accidents, not the owner or a superuser, who can disable it; so the app never connects as the owner.
-- The app connects as a login in the `glassbowl_app` role, which has only `SELECT` and `INSERT` on it. Migrations run as the schema owner (`DATABASE_MIGRATION_URL`).
+- The app connects as a login in the `glassbowl_app` role, which has only `SELECT` and `INSERT` on it. Migrations run as the schema owner (`GB_DATABASE_MIGRATION_URL`).
 
 What neither guard can stop, a cut-off tail or a rewritten chain, `verify_chain(..., published=head)` catches against a head shown earlier.
 

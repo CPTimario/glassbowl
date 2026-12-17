@@ -28,7 +28,7 @@ Related: [Development](development.md) · [Testing](testing.md) · [Server](serv
 - **Permissions:** services call `authorize`/`permissions.require` before acting.
 - **Audit:** every change to an event appends to its audit chain in the same transaction. Payloads hold account IDs, never emails or other personal data, because the log becomes public. A payload's shape is part of what verifiers check: changing it is a compatibility decision.
 - **Idle means no queries:** nothing on a timer may touch Postgres while idle.
-- **Settings:** grouped models in `config.py`, read from `GROUP_FIELD` variables ([Configuration](configuration.md)).
+- **Settings:** grouped models in `config.py`, read from `GB_GROUP_FIELD` variables ([Configuration](configuration.md)).
 - **Migrations:** never edit a merged migration; models must match migrations.
 
 ### Draw engine

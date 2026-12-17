@@ -51,7 +51,7 @@ Routes (`api/`) → services (`services/`) → repositories (`repositories/`), S
 - Every change to an event appends to its hash-chained audit log in the same transaction. Payloads hold account IDs, never emails (the log becomes public), and their shape is checked by verifiers.
 - The app's database role (`glassbowl_app`) gets SELECT and INSERT by default; a migration needing UPDATE or DELETE grants it. Never edit a merged migration; models must match migrations.
 - **Nothing on a timer may query Postgres while idle** (Neon free tier: 100 compute-hours a month). Caches and rate limits live in memory.
-- Settings are grouped models in `config.py`, each read from `GROUP_FIELD` variables with no prefix (`DATABASE_URL`, `EMAIL_RESEND_API_KEY`, `LIMITS_SIGN_IN_PER_IP`). `.env.example` and `docs/configuration.md` list them all. In tests build settings with `local_settings(...)` from `server/tests/app_settings.py`, which pins every group so `.env` can't leak in.
+- Settings are grouped models in `config.py`, each read from a `GB_GROUP_FIELD` variable (`GB_DATABASE_URL`, `GB_EMAIL_RESEND_API_KEY`, `GB_LIMITS_SIGN_IN_PER_IP`). `.env.example` and `docs/configuration.md` list them all. In tests build settings with `local_settings(...)` from `server/tests/app_settings.py`, which pins every group so `.env` can't leak in.
 - Tests use fakes from `server/tests/fakes.py` (clock, outbox, beacons, payment gateway); nothing reaches the network.
 
 ## Rules for the draw engine

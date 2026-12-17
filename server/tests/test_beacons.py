@@ -29,7 +29,7 @@ def test_fixture_beacons_come_out_on_drands_schedule() -> None:
 
 
 def test_the_app_draws_against_drand_unless_told_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@localhost/db")
+    monkeypatch.setenv("GB_DATABASE_URL", "postgresql+asyncpg://u:p@localhost/db")
     clock = FakeClock()
     assert isinstance(app_module._default_beacon_source(Settings(), clock), DrandBeaconSource)
     local = local_settings(draws=DrawSettings(fixture_beacons=True))
@@ -47,5 +47,5 @@ def test_the_app_draws_against_drand_unless_told_otherwise(monkeypatch: pytest.M
 def test_fixture_beacons_are_refused_where_the_app_looks_deployed(
     auth: AuthSettings, app: AppSettings
 ) -> None:
-    with pytest.raises(ValueError, match="DRAWS_FIXTURE_BEACONS is for local development only"):
+    with pytest.raises(ValueError, match="GB_DRAWS_FIXTURE_BEACONS is for local development only"):
         local_settings(draws=DrawSettings(fixture_beacons=True), auth=auth, app=app)

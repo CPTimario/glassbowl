@@ -166,9 +166,9 @@ def test_the_sender_can_be_closed_and_used_again() -> None:
 
 
 def test_logging_email_is_refused_wherever_the_app_looks_deployed() -> None:
-    with pytest.raises(ValueError, match="EMAIL_LOG_ONLY is for local development only"):
+    with pytest.raises(ValueError, match="GB_EMAIL_LOG_ONLY is for local development only"):
         local_settings(email=LOG_ONLY, auth=AuthSettings(secure_cookies=True))
-    with pytest.raises(ValueError, match="EMAIL_LOG_ONLY is for local development only"):
+    with pytest.raises(ValueError, match="GB_EMAIL_LOG_ONLY is for local development only"):
         local_settings(email=LOG_ONLY, app=AppSettings(url="https://glassbowl.app"))
     local_settings(email=LOG_ONLY)
 
@@ -180,7 +180,7 @@ def test_the_app_sends_through_resend_when_it_has_a_key() -> None:
     asyncio.run(sender.close())
     local = local_settings(email=LOG_ONLY)
     assert isinstance(create_app(local).state.email_sender, LogEmailSender)
-    with pytest.raises(RuntimeError, match="EMAIL_RESEND_API_KEY"):
+    with pytest.raises(RuntimeError, match="GB_EMAIL_RESEND_API_KEY"):
         create_app(local_settings())
 
 

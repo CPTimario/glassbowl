@@ -11,13 +11,13 @@ Related: [How a draw works](draws.md) · [Verification](verification.md) · [Arc
 - The console opens it with `?after=<seq>`, the audit head it loaded its state at, so nothing in between is missed. A reconnecting browser sends `Last-Event-ID`, which wins.
 - Access is checked when the stream opens, and the stream holds no pooled connection while it waits.
 - Every audit append sends `NOTIFY glassbowl_audit` in its own transaction, so records from any process (the resolver included) or instance arrive.
-- The server holds a `LISTEN` connection only while a console is connected, so an idle event costs no database time. `LISTEN` needs a session-level connection: with Neon, point `DATABASE_LISTEN_URL` at the direct endpoint, not the pooler (it defaults to `DATABASE_URL`).
+- The server holds a `LISTEN` connection only while a console is connected, so an idle event costs no database time. `LISTEN` needs a session-level connection: with Neon, point `GB_DATABASE_LISTEN_URL` at the direct endpoint, not the pooler (it defaults to `GB_DATABASE_URL`).
 
 ## Projector and phones: polling immutable results
 
 The projector and phones need no account.
 
-1. They poll `GET /public/events/{id}/version` every 1–2 s: `{"version", "index"}` with an ETag, answering `304` while the version hasn't moved. The server holds each event's version in memory for `LIVE_VERSION_CACHE_TTL` (1 s), so polling costs at most one query a second per event, and none once clients stop.
+1. They poll `GET /public/events/{id}/version` every 1–2 s: `{"version", "index"}` with an ETag, answering `304` while the version hasn't moved. The server holds each event's version in memory for `GB_LIVE_VERSION_CACHE_TTL` (1 s), so polling costs at most one query a second per event, and none once clients stop.
 2. When the version moves, they fetch its index, `GET /public/events/{id}/versions/{v}`: round settings, and each batch's status and latest result URL.
 3. Then any result they haven't seen, `GET /public/events/{id}/results/{seq}`: the batch as it stood once audit record `seq` was logged (commitment and hash, beacon with its signature, winners and redraws, void reason).
 

@@ -42,9 +42,9 @@ flowchart LR
 
 ## Production setup, once
 
-1. **Database roles.** Migration 0003 creates the `glassbowl_app` role. Create a login for the app as the owner, `CREATE ROLE <name> LOGIN PASSWORD '…' IN ROLE glassbowl_app`, and point `DATABASE_URL` at it (pooled endpoint), with `DATABASE_MIGRATION_URL` as the owner (direct endpoint) and `DATABASE_LISTEN_URL` on the direct endpoint as the app login. Not yet checked: that Neon lets the owner create roles this way.
-2. **Settings.** Set the production column of [Configuration](configuration.md) on Render: `APP_URL`, `EMAIL_RESEND_API_KEY`, the payment provider's settings, and the three `PROXY_*` settings.
-3. **Cloudflare Transform Rule** that sets `X-Glassbowl-Edge` to `PROXY_EDGE_SECRET` on requests to `api.glassbowl.app`, so the API trusts `CF-Connecting-IP` only from Cloudflare.
+1. **Database roles.** Migration 0003 creates the `glassbowl_app` role. Create a login for the app as the owner, `CREATE ROLE <name> LOGIN PASSWORD '…' IN ROLE glassbowl_app`, and point `GB_DATABASE_URL` at it (pooled endpoint), with `GB_DATABASE_MIGRATION_URL` as the owner (direct endpoint) and `GB_DATABASE_LISTEN_URL` on the direct endpoint as the app login. Not yet checked: that Neon lets the owner create roles this way.
+2. **Settings.** Set the production column of [Configuration](configuration.md) on Render: `GB_APP_URL`, `GB_EMAIL_RESEND_API_KEY`, the payment provider's settings, and the three `GB_PROXY_*` settings.
+3. **Cloudflare Transform Rule** that sets `X-Glassbowl-Edge` to `GB_PROXY_EDGE_SECRET` on requests to `api.glassbowl.app`, so the API trusts `CF-Connecting-IP` only from Cloudflare.
 4. **Cache rules:** never cache `/health`; cache the immutable per-batch results and finished audit bundles. A rate-limiting rule on `/public/*/bundles/*` backs up the server's own bundle limits.
 5. **Load test** before launch: 500 simulated phones polling the version endpoint every 2 s against the free instance.
 

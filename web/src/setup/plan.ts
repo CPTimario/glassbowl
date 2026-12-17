@@ -1,7 +1,7 @@
 import type { EventSummary } from '../api'
 
 /** What each plan allows and the Event Pass costs, for the copy (the pricing page). The server's limits (``rules/plans.py``) decide
- * what it covers, and the Stripe Price (``STRIPE_EVENT_PASS_PRICE``) what it costs: keep
+ * what it covers, and the Stripe Price (``GB_STRIPE_EVENT_PASS_PRICE``) what it costs: keep
  * the price here in step with it. */
 export const FREE_ENTRIES = 1_000
 export const FREE_ROUNDS = 3

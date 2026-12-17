@@ -12,6 +12,6 @@ just test-server  # the server tests, including those that need Postgres
 Documentation:
 
 - [Server](../docs/server.md): layers, code map and every route.
-- [Configuration](../docs/configuration.md): settings (`DATABASE_URL`, `EMAIL_*`, `LIMITS_*`…).
+- [Configuration](../docs/configuration.md): settings (`GB_DATABASE_URL`, `GB_EMAIL_*`, `GB_LIMITS_*`…).
 - Behaviour: [draws](../docs/draws.md), [verification](../docs/verification.md), [live updates](../docs/live-updates.md), [entry lists](../docs/entry-lists.md), [plans and payments](../docs/plans-and-payments.md), [accounts and security](../docs/accounts-and-security.md).
 - [Development](../docs/development.md) (migrations included), [testing](../docs/testing.md) and [deployment](../docs/deployment.md).

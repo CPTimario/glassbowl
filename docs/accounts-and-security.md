@@ -6,23 +6,23 @@ Related: [Configuration](configuration.md) · [Entry lists](entry-lists.md) · [
 
 ## Sign-in
 
-- `POST /auth/sign-in` emails a one-time link, valid for `AUTH_SIGN_IN_LINK_LIFETIME` (15 minutes). `POST /auth/sign-in/complete` redeems it and sets the `glassbowl_session` cookie: HttpOnly, SameSite=Lax, Secure in production, for `AUTH_SESSION_LIFETIME` (30 days).
+- `POST /auth/sign-in` emails a one-time link, valid for `GB_AUTH_SIGN_IN_LINK_LIFETIME` (15 minutes). `POST /auth/sign-in/complete` redeems it and sets the `glassbowl_session` cookie: HttpOnly, SameSite=Lax, Secure in production, for `GB_AUTH_SESSION_LIFETIME` (30 days).
 - The database keeps only SHA-256 hashes of link and session tokens.
 - **Verified email:** an account's `verified_at` is set the first time it uses a sign-in link. An invited operator's account has it unset until then. Freezing a list needs it (403 `email_unverified`).
 
 ### Email
 
-Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `EMAIL_SENDER` (`Glassbowl <noreply@mail.glassbowl.app>`) with `EMAIL_RESEND_API_KEY`, a sending-only key.
+Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB_EMAIL_SENDER` (`Glassbowl <noreply@mail.glassbowl.app>`) with `GB_EMAIL_RESEND_API_KEY`, a sending-only key.
 
 - A server error, a rate limit (waiting as `Retry-After` asks, at most 2 s), a timeout (3 s to connect, 5 s per request) or an unreachable Resend is retried once with the same idempotency key. A refusal (bad key, sender or address) or a used-up quota isn't.
 - Either way the caller gets 503 `email_unavailable` within 12 s, except an operator invite, which stands without its email.
 - Only the status and Resend's error name are logged, never the message, the address or the key.
-- Locally, `EMAIL_LOG_ONLY=true` writes messages, sign-in links included, to the log instead. The app refuses it wherever it looks deployed (secure cookies or an HTTPS app URL), and refuses to start with neither a Resend key nor log-only.
+- Locally, `GB_EMAIL_LOG_ONLY=true` writes messages, sign-in links included, to the log instead. The app refuses it wherever it looks deployed (secure cookies or an HTTPS app URL), and refuses to start with neither a Resend key nor log-only.
 
 ## Requests from the browser
 
 - **CSRF:** every unsafe request (POST, PATCH, PUT, DELETE) must send the `X-Glassbowl-Client` header (any value). Cross-site forms can't set it. The payment webhook is the one exception: the provider can't send the header, and it doesn't use a cookie.
-- **CORS** allows only the web app's exact origin, from `APP_URL`, with credentials, never a wildcard. `APP_EXTRA_CORS_ORIGINS` (a JSON list) adds more for local development. `glassbowl.app` and `api.glassbowl.app` are the same site, so the SameSite=Lax cookie works; preview deployments on `pages.dev` are cross-site, so sign-in doesn't work there.
+- **CORS** allows only the web app's exact origin, from `GB_APP_URL`, with credentials, never a wildcard. `GB_APP_EXTRA_CORS_ORIGINS` (a JSON list) adds more for local development. `glassbowl.app` and `api.glassbowl.app` are the same site, so the SameSite=Lax cookie works; preview deployments on `pages.dev` are cross-site, so sign-in doesn't work there.
 - **Content Security Policy:** the web app's (`web/public/_headers`) allows only the API's origin and drand's relays besides itself.
 
 ## Tenancy and roles
@@ -44,11 +44,11 @@ Each limit is set by an environment variable (see [Configuration](configuration.
 
 | Variable | Default | Limits | Over it |
 |---|---|---|---|
-| `LIMITS_FREE_EVENTS_PER_MONTH` | `10/30d` | Events still on the free plan that one account started in any window. Every new event starts free, so this caps creating events too; one since put on a paid plan stops counting, and a refund back to Free counts it again. Checked under the account's row lock, so two at once can't both slip under. | 429 `free_event_cap` |
-| `LIMITS_SIGN_IN_PER_EMAIL` | `5/15m` | Links sent to one inbox (`+tags` ignored). | Still 202, but nothing more is sent: nobody can flood an inbox, and its owner can use the links already there. |
-| `LIMITS_SIGN_IN_PER_IP` | `30/h` | Links asked for from one address (an IPv6 /64 counts as one). | 429 `rate_limited` |
-| `LIMITS_SIGN_IN_OVERALL` | `90/d` | Every link sent, kept under Resend's free daily quota so other email still goes out. Raise it with the Resend plan. | 429 `rate_limited` |
-| `LIMITS_IMPORTS_PER_ACCOUNT` | `60/h` | List uploads (inspect, import, paste), counted once the upload has arrived. The body-size cap limits the bandwidth. | 429 `rate_limited` |
+| `GB_LIMITS_FREE_EVENTS_PER_MONTH` | `10/30d` | Events still on the free plan that one account started in any window. Every new event starts free, so this caps creating events too; one since put on a paid plan stops counting, and a refund back to Free counts it again. Checked under the account's row lock, so two at once can't both slip under. | 429 `free_event_cap` |
+| `GB_LIMITS_SIGN_IN_PER_EMAIL` | `5/15m` | Links sent to one inbox (`+tags` ignored). | Still 202, but nothing more is sent: nobody can flood an inbox, and its owner can use the links already there. |
+| `GB_LIMITS_SIGN_IN_PER_IP` | `30/h` | Links asked for from one address (an IPv6 /64 counts as one). | 429 `rate_limited` |
+| `GB_LIMITS_SIGN_IN_OVERALL` | `90/d` | Every link sent, kept under Resend's free daily quota so other email still goes out. Raise it with the Resend plan. | 429 `rate_limited` |
+| `GB_LIMITS_IMPORTS_PER_ACCOUNT` | `60/h` | List uploads (inspect, import, paste), counted once the upload has arrived. The body-size cap limits the bandwidth. | 429 `rate_limited` |
 
 The sign-in limits answer the same for every address, so neither reveals who has an account.
 
@@ -58,8 +58,8 @@ The limits count in memory, never in Postgres: no query per request, and nothing
 
 It comes from the most trusted source that gives a valid one:
 
-1. `PROXY_CLIENT_IP_HEADER` (`CF-Connecting-IP`), only on requests carrying `PROXY_EDGE_SECRET` in `X-Glassbowl-Edge`;
-2. else the last `X-Forwarded-For` entry, when `PROXY_TRUST_FORWARDED_FOR=true` (the entry Render's proxy adds);
+1. `GB_PROXY_CLIENT_IP_HEADER` (`CF-Connecting-IP`), only on requests carrying `GB_PROXY_EDGE_SECRET` in `X-Glassbowl-Edge`;
+2. else the last `X-Forwarded-For` entry, when `GB_PROXY_TRUST_FORWARDED_FOR=true` (the entry Render's proxy adds);
 3. else the connection's address.
 
 In production, set all three and add a Cloudflare Transform Rule that sets `X-Glassbowl-Edge` to the secret. Without the secret, anyone reaching the Render address directly could pick their own address with the header.

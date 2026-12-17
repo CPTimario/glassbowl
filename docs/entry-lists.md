@@ -21,7 +21,7 @@ The owner imports the list as CSV, Excel (.xlsx, choosing the sheet), TXT, or a 
 | ID length | 200 characters |
 | Label length | 500 characters |
 | Unpacked workbook | 200 MB |
-| Uploads per account | `LIMITS_IMPORTS_PER_ACCOUNT` (60 an hour) |
+| Uploads per account | `GB_LIMITS_IMPORTS_PER_ACCOUNT` (60 an hour) |
 
 Plan limits (Free 1,000 entries, Event Pass 3,000, custom up to 20,000) are checked at the freeze: see [Plans and payments](plans-and-payments.md).
 
@@ -43,7 +43,7 @@ Every column but the ID (the label included) is private. It's kept for the event
 
 "After the event" counts from the end of the later of the event's date and the day of its last audit record, in the event's time zone (UTC without one). So a wrongly set date, or draws that run past it, can't get the list deleted while the event is still going. An event with neither a date nor a frozen list isn't over, so nothing is due for it.
 
-The sweep runs at most every `RETENTION_SWEEP_EVERY` (1 hour), and only when a request uses the database, never on a timer, so it never wakes the database on its own.
+The sweep runs at most every `GB_RETENTION_SWEEP_EVERY` (1 hour), and only when a request uses the database, never on a timer, so it never wakes the database on its own.
 
 ## Large lists
 

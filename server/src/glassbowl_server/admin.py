@@ -2,7 +2,7 @@
 
 Granting a custom plan (#50) happens here rather than behind an admin route, so there is no
 endpoint to protect or to get wrong: whoever can run this already holds the database's
-credentials. It connects with ``DATABASE_URL`` as the app does, as the
+credentials. It connects with ``GB_DATABASE_URL`` as the app does, as the
 ``glassbowl_app`` role, so it can't touch the audit log beyond appending to it.
 
     uv run --env-file .env.production glassbowl-admin show EVENT_ID

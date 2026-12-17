@@ -32,8 +32,8 @@ Through Stripe Checkout (hosted, one-time), so card details never reach Glassbow
   - The session carries the event ID in `client_reference_id` and its metadata, with `plan: PASS`.
   - Stripe sends the organiser back to the setup step named in the optional body `{"step": "details" | "check" | "rounds" | "lock"}` (default `check`), with `?checkout=done` or `cancelled`.
   - A list over the pass's 3,000 entries gets 402 `plan_limit_exceeded` with `lift: "contact"` instead.
-  - Without `STRIPE_API_KEY` and `STRIPE_EVENT_PASS_PRICE` it answers 503 `payments_unavailable`.
-- **Webhook:** `POST /stripe/webhook`, signed with `STRIPE_WEBHOOK_SECRET`. The signature is checked against the raw body, and deliveries over 5 minutes old are refused (400 `invalid_webhook`). It handles `checkout.session.completed` (only when `payment_status` is `paid`), `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.dispute.created`, and answers 200 to every other type.
+  - Without `GB_STRIPE_API_KEY` and `GB_STRIPE_EVENT_PASS_PRICE` it answers 503 `payments_unavailable`.
+- **Webhook:** `POST /stripe/webhook`, signed with `GB_STRIPE_WEBHOOK_SECRET`. The signature is checked against the raw body, and deliveries over 5 minutes old are refused (400 `invalid_webhook`). It handles `checkout.session.completed` (only when `payment_status` is `paid`), `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.dispute.created`, and answers 200 to every other type.
 - **Idempotency:** each Stripe event is handled once (`stripe_events`) and each Checkout Session is recorded once (`payments`), in the same transaction as the effects. A failure is retried by Stripe, and a redelivery changes nothing.
 
 ### Effects
@@ -59,7 +59,7 @@ uv run --env-file .env.production glassbowl-admin grant EVENT_ID --entries 8000 
 
 - `grant` prints which database it's on, shows the event (name, owner, plan, list size) and asks for confirmation (`--yes` skips it).
 - The limit must be over 3,000 and at least the list's size. Like a pass, it works only before the freeze. Granting again changes the limit, or with the same limit records another payment.
-- It connects as the app (`DATABASE_URL`) and logs `plan.granted` with the payment's reference and no billing details or operator identity.
+- It connects as the app (`GB_DATABASE_URL`) and logs `plan.granted` with the payment's reference and no billing details or operator identity.
 - An invoice or payment link may carry the event ID in its metadata, but never `plan: PASS`: the webhook treats only payments marked so as Event Passes. A refund of a custom plan is handled by hand; it doesn't change the plan.
 - Keep production settings in `.env.production`, which git ignores.
 

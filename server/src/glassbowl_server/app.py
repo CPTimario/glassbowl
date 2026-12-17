@@ -121,8 +121,8 @@ def _default_email_sender(settings: Settings) -> EmailSender:
     if settings.email.log_only:
         return LogEmailSender()
     raise RuntimeError(
-        "no email provider is configured: set EMAIL_RESEND_API_KEY, or"
-        " EMAIL_LOG_ONLY=true for local development"
+        "no email provider is configured: set GB_EMAIL_RESEND_API_KEY, or"
+        " GB_EMAIL_LOG_ONLY=true for local development"
     )
 
 
