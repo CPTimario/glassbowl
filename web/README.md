@@ -1,12 +1,12 @@
 # Glassbowl web app
 
-React app: sign-in and the organiser's events so far; event setup, operator console, presenter window and audit page come next.
+React app: sign-in, the organiser's events and their setup, the operator console, the presenter window and the public audit page.
 
 Vite, React, TypeScript, react-router; pnpm.
 
 ## Code layout
 
-One folder per feature under `src/`: `setup/` (the event setup steps), `events/`, `console/` (the operator console), `presenter/` (the projector window), `audit/` (the public record and its check), `public/` (the public views those two poll), `pages/`, `layouts/`, `auth/` and `wake/`. `api.ts` is the signed-in API client; `lib/` holds the helpers several features share (dates, the ticking clock, error messages); `components/` the design system.
+One folder per feature under `src/`: `setup/` (the event setup steps), `events/`, `console/` (the operator console), `presenter/` (the projector window), `audit/` (the public record and its check), `public/` (the public views those two poll), `pages/`, `layouts/`, `auth/` and `wake/`. `api.ts` is the signed-in API client and `paths.ts` builds the app's own event paths; `lib/` holds what several features share (dates, the ticking clock, error messages, `useLoaded`); `components/` the design system and the whole-page load states; `test/fakeApi.ts` the fake API the tests use.
 
 ## Design system
 
