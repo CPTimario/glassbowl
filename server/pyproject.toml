@@ -20,6 +20,9 @@ dependencies = [
     "uvicorn[standard]>=0.57.0",
 ]
 
+[project.scripts]
+glassbowl-admin = "glassbowl_server.admin:main"
+
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"

@@ -8,6 +8,12 @@ export const FREE_ROUNDS = 3
 export const EVENT_PASS_ENTRIES = 3_000
 export const EVENT_PASS_PRICE = '$9'
 export const CONTACT = 'hello@glassbowl.app'
+/** How soon we answer a request for a custom plan: keep in step with ``CONTACT_REPLY`` in ``plans.py``. */
+export const CONTACT_REPLY = 'within one working day'
+
+/** A mailto link for a custom plan, naming the event so the quote and the grant can name it too. */
+export const customPlanMailto = (event?: { id: string; name: string }) =>
+  `mailto:${CONTACT}?subject=${encodeURIComponent(event ? `Custom plan for ${event.name} (${event.id})` : 'Custom plan')}`
 
 const NAMES = { FREE: 'Free', PASS: 'Event Pass', CUSTOM: 'Custom plan' } as const
 

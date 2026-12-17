@@ -43,8 +43,9 @@ class PaymentGateway(Protocol):
         ...
 
     async def is_event_pass(self, payment_intent: str) -> bool:
-        """Whether the PaymentIntent was made by one of our Event Pass checkouts (it carries the
-        event's ID in its metadata), for a refund or dispute that arrives before its payment."""
+        """Whether the PaymentIntent was made by one of our Event Pass checkouts (its metadata
+        carries the event's ID and ``plan: PASS``), for a refund or dispute that arrives before
+        its payment."""
         ...
 
 
@@ -61,7 +62,7 @@ class StripeGateway:
             "client_reference_id": event_id,
             "metadata": {"event_id": event_id, "plan": Plan.PASS.value},
             # Charges, refunds and disputes then carry the event too, in Stripe's dashboard.
-            "payment_intent_data": {"metadata": {"event_id": event_id}},
+            "payment_intent_data": {"metadata": {"event_id": event_id, "plan": Plan.PASS.value}},
             "success_url": request.success_url,
             "cancel_url": request.cancel_url,
             "expires_at": int(request.expires_at.timestamp()),
@@ -83,7 +84,11 @@ class StripeGateway:
             return False  # not on this account
         except stripe.StripeError as error:
             raise PaymentsUnavailableError("Stripe couldn't be reached") from error
-        return "event_id" in (found.metadata or {})
+        # The plan marker too: a custom plan's invoice may carry the event's ID as well.
+        metadata = found.metadata
+        if not metadata or "event_id" not in metadata or "plan" not in metadata:
+            return False
+        return bool(metadata["plan"] == Plan.PASS.value)
 
 
 class NoGateway:

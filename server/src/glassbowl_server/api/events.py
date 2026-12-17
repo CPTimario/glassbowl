@@ -8,7 +8,7 @@ from functools import cache
 from typing import Annotated
 
 from fastapi import APIRouter, status
-from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from glassbowl_server import plans, retention
 from glassbowl_server.api.deps import EventServiceDep, SettingsDep
@@ -39,6 +39,9 @@ RetentionDays = Annotated[int, Field(ge=0, le=retention.MAX_DAYS, strict=True)]
 
 
 class EventIn(BaseModel):
+    # Unknown fields are refused, not dropped: a plan, say, is never the organiser's to set.
+    model_config = ConfigDict(extra="forbid")
+
     name: EventName
     date: dt.date | None = None
     """The day the event happens, in its time zone."""
@@ -54,6 +57,8 @@ class EventIn(BaseModel):
 
 class EventPatch(BaseModel):
     """Only the fields sent change; send ``null`` to clear a detail. The name can't be cleared."""
+
+    model_config = ConfigDict(extra="forbid")
 
     name: EventName | None = None
     date: dt.date | None = None

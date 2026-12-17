@@ -493,8 +493,9 @@ test('a list over the Event Pass is offered contact, not checkout', async () => 
 
   expect(within(callout).queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
   expect(within(callout).getByRole('link', { name: 'Contact us' }).getAttribute('href')).toBe(
-    'mailto:hello@glassbowl.app',
+    'mailto:hello@glassbowl.app?subject=Custom%20plan%20for%20Spring%20Fair%20(e1)',
   )
+  expect(callout.textContent).toContain('We reply with a quote within one working day')
   expect(screen.getByText('Contact us or use a smaller list to continue.')).toBeDefined()
 })
 
