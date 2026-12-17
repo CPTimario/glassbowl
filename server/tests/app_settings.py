@@ -32,23 +32,26 @@ class Groups(TypedDict, total=False):
     proxy: ProxySettings
 
 
+LOCAL: Groups = {
+    "app": AppSettings(),
+    "auth": AuthSettings(secure_cookies=False),
+    "draws": DrawSettings(resolver_enabled=False),
+    "live": LiveSettings(),
+    "retention": RetentionSettings(),
+    "email": EmailSettings(),
+    "stripe": StripeSettings(),
+    "limits": LimitSettings(),
+    "proxy": ProxySettings(),
+}
+"""Every group but the database, as on a developer's machine: plain HTTP, and no resolver task
+(tests call it). Giving them all means nothing comes from ``.env`` or the environment, which
+``just`` loads ``.env`` into."""
+
+
 def local_settings(database_url: str = UNREACHABLE_DATABASE, **groups: Unpack[Groups]) -> Settings:
-    """Settings as on a developer's machine (plain HTTP, no resolver task: tests call it), with
-    ``groups`` replacing whole groups. Every group is given, so nothing comes from ``.env`` or
-    the environment (``just`` loads ``.env`` into it)."""
-    local: Groups = {
-        "app": AppSettings(),
-        "auth": AuthSettings(secure_cookies=False),
-        "draws": DrawSettings(resolver_enabled=False),
-        "live": LiveSettings(),
-        "retention": RetentionSettings(),
-        "email": EmailSettings(),
-        "stripe": StripeSettings(),
-        "limits": LimitSettings(),
-        "proxy": ProxySettings(),
-    }
+    """``LOCAL`` settings on ``database_url``, with ``groups`` replacing whole groups."""
     return Settings(
         _env_file=None,
         database=DatabaseSettings(url=database_url),
-        **(local | groups),
+        **(LOCAL | groups),
     )

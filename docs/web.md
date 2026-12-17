@@ -26,12 +26,12 @@ One folder per feature under `web/src/`:
 | Folder | Holds |
 |---|---|
 | `setup/` | The setup steps, round configuration (`RoundEditor`, `rounds.ts`, `reveal.ts`, also used by the console) and the plan and checkout prompts |
-| `events/` | The events list and the event page |
+| `events/` | The event page and its entry table |
 | `console/` | The operator console: its state hooks (`useRoundStates`, `usePresenterLink`, `useEventStream`), the round panel, dialogs and the pre-draw check |
 | `presenter/` | The presenter window: the link to the console (`channel.ts`, `useConsoleLink`), the controls (keys, clicker, full screen) and the screens |
 | `audit/` | The public record and its check (`verify.ts`, the browser verifier) |
 | `public/` | The public API client and polling (`usePublicState`) that the presenter and audit page share, and drand helpers |
-| `pages/`, `layouts/` | Stand-alone pages (sign-in, pricing, not found) and the app's frames |
+| `pages/`, `layouts/` | Stand-alone pages (your events, sign-in, pricing, not found, the design preview) and the app's frames |
 | `auth/`, `wake/` | The signed-in account; the "Waking up the server…" gate |
 | `lib/` | What several features share: dates, the ticking clock, error messages, `useLoaded` |
 | `components/` | The design system (`ui/`, `presenter/`) and the whole-page load states |

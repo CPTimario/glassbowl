@@ -18,7 +18,7 @@ Related: [Overview](overview.md) · [Entry lists](entry-lists.md) · [Configurat
 | Live free events | One at a time per account | | |
 | Verification | Everything | Everything | Everything |
 
-- Limits are checked at the freeze, when a round is added and when an operator is invited. A request over a limit gets 402 `plan_limit_exceeded`, whose details say what lifts it (`lift: "pass"` or `"contact"`).
+- Limits are checked at the freeze, when a round is added and when an operator is invited. A request over a limit gets 402 `plan_limit_exceeded`, whose details say what lifts it (`lift: "event_pass"` or `"contact"`).
 - One free event per account can be live at a time: from the freeze until the end of its event day (and at least the day after the freeze).
 - The plan is bound to the event once its list is frozen: it can't change after that (a trigger enforces it).
 - Plan changes are logged (`plan.changed`, or `plan.granted` for a custom plan with its limit and the payment's reference; never billing details), so the public log shows an event's plan.

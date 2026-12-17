@@ -13,6 +13,8 @@ Related: [Development](development.md) · [Deployment](deployment.md) · [Accoun
 
 Changing a setting takes a restart with the new value, not a new build.
 
+The names have no prefix, so the app reads only `GROUP_FIELD` names: a variable named exactly after a group (`EMAIL`, `PROXY`) is ignored, and names outside the groups (`POSTGRES_USER`, `LOCAL_APP_LOGIN`, `TEST_*`) aren't settings. A variable exported in your shell wins over `.env`, so beware of a stray `DATABASE_URL` or `STRIPE_API_KEY` from another project.
+
 ## Settings
 
 Only `DATABASE_URL` is required. The production column says what a deployment needs that differs from the default.
@@ -104,7 +106,7 @@ These aren't API settings; Docker, `just` and the tests read them.
 | Variable | Read by | Meaning |
 |---|---|---|
 | `POSTGRES_USER` | Docker Compose | The local database's owner role |
-| `DATABASE_APP_LOGIN` | Docker Compose, `just db-up` | The app's local login, created as a member of `glassbowl_app` |
+| `LOCAL_APP_LOGIN` | Docker Compose, `just db-up` | The app's local login, created as a member of `glassbowl_app` |
 | `TEST_DATABASE_URL` | Server tests | The test database, as the owner. Without it, database tests are skipped. |
 | `TEST_APP_LOGIN` | Server tests | The restricted login the tests connect as |
 | `TEST_REQUIRE_DB` | Server tests | Fail instead of skipping when the test database is missing (`just test-server` and CI set it) |

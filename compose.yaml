@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
       POSTGRES_DB: glassbowl
-      DATABASE_APP_LOGIN: ${DATABASE_APP_LOGIN:?copy .env.example to .env}
+      LOCAL_APP_LOGIN: ${LOCAL_APP_LOGIN:?copy .env.example to .env}
       POSTGRES_HOST_AUTH_METHOD: trust
     # The file also applies to a volume created before trust was set up.
     command: postgres -c hba_file=/etc/postgresql/pg_hba.conf
@@ -31,7 +31,7 @@ services:
       dockerfile: server/Dockerfile
     environment:
       # The app runs as the restricted login; migrations run as the owner.
-      DATABASE_URL: postgresql+asyncpg://${DATABASE_APP_LOGIN}@db:5432/glassbowl
+      DATABASE_URL: postgresql+asyncpg://${LOCAL_APP_LOGIN}@db:5432/glassbowl
       DATABASE_MIGRATION_URL: postgresql+asyncpg://${POSTGRES_USER}@db:5432/glassbowl
       AUTH_SECURE_COOKIES: "false"  # local HTTP only
       EMAIL_LOG_ONLY: "true"  # local only: sign-in links appear in the log, not sent

@@ -9,7 +9,13 @@ from datetime import timedelta
 from typing import Annotated, Self
 
 from pydantic import BaseModel, PostgresDsn, SecretStr, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from glassbowl_draw.drand import PERIOD_SECONDS
 from glassbowl_server.integrations.email import DEFAULT_SENDER
@@ -193,6 +199,24 @@ class Settings(BaseSettings):
         env_nested_delimiter="_",
         env_nested_max_split=1,  # EMAIL_RESEND_API_KEY is email.resend_api_key
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Without a prefix, a common variable named exactly after a group, such as EMAIL (git's
+        # fallback author address) or PROXY, would be read as the whole group, as JSON, and stop
+        # the app from starting. Only GROUP_FIELD names are settings.
+        groups = set(settings_cls.model_fields)
+        for source in (env_settings, dotenv_settings):
+            if isinstance(source, EnvSettingsSource):  # the dotenv source is one too
+                source.env_vars = {k: v for k, v in source.env_vars.items() if k not in groups}
+        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     database: DatabaseSettings
     app: AppSettings = AppSettings()
