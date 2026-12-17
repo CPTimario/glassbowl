@@ -23,11 +23,13 @@ import {
   VoidIcon,
 } from '../components/icons'
 import { Button } from '../components/ui/Button'
+import { PageLoadFailed, PageLoading } from '../components/PageStatus'
 import { Dialog } from '../components/ui/Dialog'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { TopbarActionsContext, useCrumb } from '../layouts/crumb'
 import { messageOf } from '../lib/errorMessages'
 import { useNow } from '../lib/time'
+import { useLoaded } from '../lib/useLoaded'
 import { openPresenter, type PresenterMessage, type PresenterStatus, presenterChannel } from '../presenter/channel'
 import { RoundEditor } from '../setup/RoundEditor'
 import { REVEAL_OPTIONS } from '../setup/reveal'
@@ -54,44 +56,18 @@ type Loaded = { event: EventSummary; rounds: RoundState[]; head: number }
 /** Screens 4.1–4.5: where the operator draws the event's batches, round by round. */
 export function ConsolePage() {
   const { eventId = '' } = useParams()
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
-  useCrumb(loaded?.event.name)
-
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<Loaded> => {
     // The head first: the stream starts after it, so nothing committed while loading is missed.
     const head = await auditHead(eventId)
     const [event, rounds] = await Promise.all([getEvent(eventId), listRounds(eventId)])
     const states = await Promise.all(rounds.map((round) => getRoundState(eventId, round.number)))
     return { event, rounds: states, head: head.seq }
   }, [eventId])
+  const { value: loaded, failed, error } = useLoaded(load)
+  useCrumb(loaded?.event.name)
 
-  useEffect(() => {
-    let current = true
-    load()
-      .then((found) => current && setLoaded(found))
-      .catch((error: unknown) => current && setFailure(messageOf(error)))
-    return () => {
-      current = false
-    }
-  }, [load])
-
-  if (failure) {
-    return (
-      <main className="page">
-        <p role="alert" className="alert">
-          The console didn’t load. {failure}
-        </p>
-      </main>
-    )
-  }
-  if (!loaded) {
-    return (
-      <main className="page" aria-busy="true">
-        <p className="muted">Loading the console…</p>
-      </main>
-    )
-  }
+  if (failed) return <PageLoadFailed>The console didn’t load. {messageOf(error)}</PageLoadFailed>
+  if (!loaded) return <PageLoading>Loading the console…</PageLoading>
   if (loaded.event.frozen_at === null) return <Navigate to={`/events/${encodeURIComponent(eventId)}`} replace />
   return <Console eventId={eventId} initial={loaded} />
 }

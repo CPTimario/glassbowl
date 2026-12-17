@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 
 import { entriesExportUrl, type EventSummary, getEvent, listEntries, listRounds, type Round } from '../api'
 import { DownloadIcon } from '../components/icons'
+import { PageLoadFailed, PageLoading } from '../components/PageStatus'
 import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
 import { FingerprintChip } from '../components/ui/FingerprintChip'
 import { useCrumb } from '../layouts/crumb'
 import { formatDay } from '../lib/dates'
 import { messageOf } from '../lib/errorMessages'
+import { useLoaded } from '../lib/useLoaded'
 import { roundSummary } from '../setup/rounds'
 import { setupPath } from '../setup/steps'
 
@@ -22,36 +24,19 @@ type Loaded = { event: EventSummary; rounds: Round[]; entries: number }
  * the list is locked in (or for an operator), it shows the list and the rounds, read-only. */
 export function EventPage() {
   const { eventId = '' } = useParams()
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
+  const load = useCallback(async (): Promise<Loaded> => {
+    const [event, rounds, page] = await Promise.all([
+      getEvent(eventId),
+      listRounds(eventId),
+      listEntries(eventId, { limit: 1 }),
+    ])
+    return { event, rounds, entries: page.total }
+  }, [eventId])
+  const { value: loaded, failed, error } = useLoaded(load)
   useCrumb(loaded?.event.name)
 
-  useEffect(() => {
-    let current = true
-    Promise.all([getEvent(eventId), listRounds(eventId), listEntries(eventId, { limit: 1 })])
-      .then(([event, rounds, page]) => current && setLoaded({ event, rounds, entries: page.total }))
-      .catch((error: unknown) => current && setFailure(messageOf(error)))
-    return () => {
-      current = false
-    }
-  }, [eventId])
-
-  if (failure) {
-    return (
-      <main className="page">
-        <p role="alert" className="alert">
-          This event didn’t load. {failure}
-        </p>
-      </main>
-    )
-  }
-  if (!loaded) {
-    return (
-      <main className="page" aria-busy="true">
-        <p className="muted">Loading the event…</p>
-      </main>
-    )
-  }
+  if (failed) return <PageLoadFailed>This event didn’t load. {messageOf(error)}</PageLoadFailed>
+  if (!loaded) return <PageLoading>Loading the event…</PageLoading>
 
   const { event, rounds, entries } = loaded
   const owner = event.role === 'owner'
