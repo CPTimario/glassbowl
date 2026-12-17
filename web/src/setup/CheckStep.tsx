@@ -44,7 +44,7 @@ export function CheckStep() {
           ? 'Your payment is on its way to us.'
           : passCovers(event, summary.total)
           ? 'Buy an Event Pass or use a smaller list to continue.'
-          : 'Contact us or use a smaller list to continue.')
+          : 'Use a smaller list to continue.')
       }
       onContinue={() => navigate(setupPath(event.id, 'rounds'))}
     >

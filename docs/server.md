@@ -32,7 +32,6 @@ flowchart TD
 | `db.py`, `clock.py` | Engine and sessions (a session that uses the database may start the retention sweep); the current time behind a type tests can move. |
 | `cpu.py` | The worker process for CPU-heavy work (parsing, hashing, replays from scratch). |
 | `rate_limits.py` | In-memory sliding-window limiters and how a client is keyed (IP, IPv6 /64, inbox). |
-| `admin.py` | `glassbowl-admin`, the service operator's command line. Never reachable from the API. |
 | `api/` | Routes by area, `deps.py` (dependencies), and the HTTP guards: `csrf.py` (the client header on unsafe requests), `cors.py` (the app's exact origin), `body_limit.py` (a size cap checked before anything reads the body), and `health.py` (`GET /health`). |
 | `services/` | One service per area: auth, events, entries, draws, live, bundle, plans, payments, logos, retention; and `permissions.py`. |
 | `repositories/` | Queries, by table or area; `event_rows.py` for the event-row lock. |
@@ -107,5 +106,5 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 - [Verification](verification.md): the audit log and the bundle.
 - [Live updates](live-updates.md): the stream, the public views and their caching.
 - [Entry lists](entry-lists.md): imports, the freeze, retention, large lists.
-- [Plans and payments](plans-and-payments.md): plans, checkout, the webhook, custom plans, logos.
+- [Plans and payments](plans-and-payments.md): plans, checkout, the webhook, logos.
 - [Accounts and security](accounts-and-security.md): sign-in, CSRF and CORS, tenancy, roles, abuse limits.

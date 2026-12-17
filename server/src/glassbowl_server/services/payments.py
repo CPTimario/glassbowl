@@ -62,9 +62,9 @@ class CheckoutService:
     async def start(self, event_id: uuid.UUID, step: str = "check") -> str:
         """The URL of Polar's payment page for this event's Event Pass. Owners only, before the
         list is locked in, and only while the pass would cover the list: over that, the error
-        says to contact us. While an earlier checkout is still live (another tab, a reload),
-        it's that one again, so the pass isn't paid for twice. Polar sends the organiser back to
-        the setup ``step`` they bought it from."""
+        says it's the largest plan for now. While an earlier checkout is still live (another
+        tab, a reload), it's that one again, so the pass isn't paid for twice. Polar sends the
+        organiser back to the setup ``step`` they bought it from."""
         await self.events.authorize(event_id, Action.BUY_PASS)
         payments = PaymentRepository(self.session)
         # Locked so two tabs take turns: the second finds the first's checkout.

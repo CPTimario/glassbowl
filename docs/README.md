@@ -18,7 +18,7 @@ Glassbowl is a hosted tool for organisers to run multi-round raffle draws at the
 - [Verification](verification.md): the audit log, the audit bundle, the verifiers, the algorithm contract.
 - [Live updates](live-updates.md): the operator's event stream, the public views the projector and phones poll, the publishing rule.
 - [Entry lists](entry-lists.md): imports, limits, the freeze, retention, large lists.
-- [Plans and payments](plans-and-payments.md): Free, Event Pass and custom plans, checkout, the webhook, organiser logos.
+- [Plans and payments](plans-and-payments.md): Free and the Event Pass, checkout, the webhook, organiser logos.
 - [Accounts and security](accounts-and-security.md): sign-in, email, CSRF and CORS, tenancy and roles, abuse limits.
 
 ## The code

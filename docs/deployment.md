@@ -32,7 +32,7 @@ flowchart LR
 | Web app | Cloudflare Pages, `glassbowl.app` | Built from `web/` after `pnpm install --frozen-lockfile` at the repository root (the app depends on the TypeScript draw engine through the workspace). `www` redirects to the apex with a Cloudflare rule. |
 | DNS, proxy, cache | Cloudflare | TLS mode Full. Caches the immutable public results and bundles. |
 | Email | Resend, from `mail.glassbowl.app` | SPF and DKIM records unproxied in Cloudflare DNS, plus a DMARC record. Free plan: 100 emails a day. |
-| Inbound mail | Cloudflare Email Routing | `hello@glassbowl.app` for custom-plan enquiries. |
+| Inbound mail | Cloudflare Email Routing | `hello@glassbowl.app` for help, such as a payment that's slow to arrive. |
 
 ## What the free tiers ask of the code
 

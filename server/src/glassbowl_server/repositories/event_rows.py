@@ -1,7 +1,7 @@
 """One event's row, not scoped to an account: locking it and changing its plan.
 
 Callers have already authorised the caller for the event, or act for no account at all (the
-payment webhook, the resolver, the retention sweep, the admin command).
+payment webhook, the resolver, the retention sweep).
 """
 
 import uuid

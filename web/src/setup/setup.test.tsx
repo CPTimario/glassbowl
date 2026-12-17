@@ -486,17 +486,17 @@ test('a list over the free plan offers the Event Pass, paid on Polar’s page', 
   expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_1')
 })
 
-test('a list over the Event Pass is offered contact, not checkout', async () => {
+test('a list over the Event Pass hears it is the largest plan, with nothing to buy or contact', async () => {
   fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(3001)) })
   open('/events/e1/setup/check')
   const callout = await screen.findByRole('region', { name: /This list has 3,001 entries/ })
 
   expect(within(callout).queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
-  expect(within(callout).getByRole('link', { name: 'Contact us' }).getAttribute('href')).toBe(
-    'mailto:hello@glassbowl.app?subject=Custom%20plan%20for%20Spring%20Fair%20(e1)',
-  )
-  expect(callout.textContent).toContain('We reply with a quote within one working day')
-  expect(screen.getByText('Contact us or use a smaller list to continue.')).toBeDefined()
+  expect(within(callout).queryByRole('link', { name: /Contact/ })).toBeNull()
+  expect(callout.textContent).toContain('The Event Pass, up to 3,000 entries, is the largest plan for now')
+  expect(callout.textContent).not.toMatch(/quote|@/)
+  expect(within(callout).getByRole('link', { name: 'Use a different file' })).toBeDefined()
+  expect(screen.getByText('Use a smaller list to continue.')).toBeDefined()
 })
 
 test('a list within the plan has no upgrade prompt', async () => {

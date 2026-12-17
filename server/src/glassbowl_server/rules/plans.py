@@ -22,13 +22,13 @@ CUSTOM_MAX_ENTRIES = MAX_ENTRIES
 constraint (models and migration 0007) repeats it as 20000; a test keeps them equal."""
 
 CONTACT = "hello@glassbowl.app"
-CONTACT_REPLY = "within one working day"
-"""How soon a request for a custom plan is answered; the web app states it too (``plan.ts``)."""
 
 FREE_EVENTS_PER_MONTH = Rate(10, timedelta(days=30))
 """The default cap on free events one account may start (``GB_LIMITS_FREE_EVENTS_PER_MONTH``)."""
 
-Lift = Literal["event_pass", "contact"]
+Lift = Literal["event_pass"] | None
+"""What lifts a limit; ``None`` (JSON ``null``) when nothing does: the Event Pass is the largest
+plan until custom plans are designed (#50)."""
 
 
 @dataclass(frozen=True)
@@ -66,17 +66,17 @@ def _exceeded(
     plan: Plan, limit: str, what: str, allowed: int | None, requested: int | None
 ) -> PlanLimitExceededError:
     """The error for ``limit``, saying what lifts it: the Event Pass from Free when the pass
-    allows it, contact otherwise."""
+    allows it, nothing otherwise."""
     passing = limits_of(Plan.PASS)
     lifts_to_pass = plan == Plan.FREE and (
         limit != "entries" or (requested is not None and requested <= passing.entries)
     )
-    lift: Lift = "event_pass" if lifts_to_pass else "contact"
+    lift: Lift = "event_pass" if lifts_to_pass else None
     to_pass = f" to {passing.entries:,} entries" if limit == "entries" else ""
     remedy = (
         f"The Event Pass lifts it{to_pass}."
-        if lift == "event_pass"
-        else f"For more, contact us at {CONTACT}: we reply with a quote {CONTACT_REPLY}."
+        if lifts_to_pass
+        else f"The Event Pass, up to {passing.entries:,} entries, is the largest plan for now."
     )
     details: dict[str, object] = {"limit": limit, "plan": plan.value, "lift": lift}
     if allowed is not None:
