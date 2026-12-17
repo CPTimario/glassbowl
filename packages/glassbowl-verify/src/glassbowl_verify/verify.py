@@ -18,7 +18,6 @@ names the record it checked and its hash, to compare with one shown at the event
 """
 
 import hashlib
-import re
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -41,6 +40,7 @@ from glassbowl_draw.drand import (
 from glassbowl_draw.merkle import entry_leaf_from_hash, leaf_hash, merkle_root_from_hashes
 from glassbowl_draw.raffle import Batch, BatchStatus, Entry, ReplayError, replay_json
 from glassbowl_verify import relays
+from glassbowl_verify.shape import is_well_formed
 
 BUNDLE_FORMAT = "glassbowl-bundle/v1"
 GENESIS = "0" * 64
@@ -51,6 +51,8 @@ REVEAL_CLOCK_SLACK_MS = 5000
 behind drand's. A commit gets no such allowance: it must come before its round."""
 
 Transport = Callable[[str, float], bytes]
+Source = Literal["drand", "bundle"]
+"""Where one random number was confirmed: drand's relays, or the bundle's signed copy."""
 Sources = Literal["drand", "bundle", "mixed", "none"]
 
 
@@ -125,14 +127,15 @@ def verify_bundle(
     ``transport`` ``None``, drand isn't asked and the bundle's own signatures are checked. Never
     raises: the verdict says what's wrong."""
     summary = Summary()
-    sources: set[str] = set()
+    sources: set[Source] = set()
     checked: list[str] = []
     upto, head = _position(bundle)
 
     def verdict(
-        ok: bool,
-        inconclusive: bool,
-        problem: str | None,
+        *,
+        ok: bool = False,
+        inconclusive: bool = False,
+        problem: str | None = None,
         at: int | None = None,
         difference: Difference | None = None,
     ) -> Verdict:
@@ -169,11 +172,12 @@ def verify_bundle(
             _check_batch(bundle, i, batch, fetched, sources)
             checked.append(_name(batch))
             summary.add(batch, revealed=_reveal_of(bundle, i) is not None)
-        return verdict(True, False, None)
+        return verdict(ok=True)
     except Mismatch as error:
-        return verdict(False, False, error.problem, error.at, error.difference)
+        return verdict(problem=error.problem, at=error.at, difference=error.difference)
     except Exception as error:
-        return verdict(False, True, f"The check couldn't finish on this machine ({error}).")
+        problem = f"The check couldn't finish on this machine ({error})."
+        return verdict(inconclusive=True, problem=problem)
 
 
 def _position(bundle: Any) -> tuple[int, str | None]:
@@ -197,101 +201,8 @@ def _check_shape(bundle: Any) -> None:
         raise Mismatch(
             f"This record is in a format this tool can't check ({bundle.get('format')})."
         )
-    fine = (
-        isinstance(bundle.get("event"), str)
-        and isinstance(bundle.get("raffleId"), str)
-        and _is_int(bundle.get("upto"))
-        and isinstance(bundle.get("audit"), list)
-        and all(_is_audit_record(r) for r in bundle["audit"])
-        and isinstance(bundle.get("draws"), list)
-        and isinstance(bundle.get("batches"), list)
-        and all(_is_batch(b) for b in bundle["batches"])
-        and "entries" in bundle
-        and (bundle["entries"] is None or _is_entries(bundle["entries"]))
-    )
-    if not fine:
+    if not is_well_formed(bundle):
         raise Mismatch("This record is incomplete or malformed: it can't be checked.")
-
-
-# The shape every verifier holds a bundle to, the same in the audit page's (``verify.ts``), so an
-# odd field gets the same verdict from both: integers are never booleans or fractions, and times
-# are UTC, ``YYYY-MM-DDTHH:MM:SS[.ffffff]Z``, and real dates.
-
-_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z", re.ASCII)
-_MAX_SAFE = 2**53 - 1
-
-
-def _is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and abs(value) <= _MAX_SAFE
-
-
-def _is_text_list(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(v, str) for v in value)
-
-
-def is_time(value: object) -> bool:
-    if not isinstance(value, str) or not _TIME.fullmatch(value):
-        return False
-    try:
-        datetime.fromisoformat(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _is_audit_record(r: object) -> bool:
-    return (
-        isinstance(r, dict)
-        and _is_int(r.get("seq"))
-        and isinstance(r.get("type"), str)
-        and is_time(r.get("at"))
-        and isinstance(r.get("payload"), dict)
-        and isinstance(r.get("prevHash"), str)
-        and isinstance(r.get("hash"), str)
-    )
-
-
-def _is_beacon_copy(b: object) -> bool:
-    return b is None or (
-        isinstance(b, dict)
-        and _is_int(b.get("round"))
-        and isinstance(b.get("randomness"), str)
-        and isinstance(b.get("signature"), str)
-    )
-
-
-def _is_batch(b: object) -> bool:
-    return (
-        isinstance(b, dict)
-        and _is_int(b.get("round"))
-        and _is_int(b.get("batch"))
-        and isinstance(b.get("status"), str)
-        and isinstance(b.get("commitment"), dict)
-        and isinstance(b.get("commitmentHash"), str)
-        and "beacon" in b
-        and _is_beacon_copy(b["beacon"])
-        and _is_text_list(b.get("winners"))
-        and isinstance(b.get("replacements"), list)
-        and all(isinstance(r, dict) for r in b["replacements"])
-        and "voidReason" in b
-        and (b["voidReason"] is None or isinstance(b["voidReason"], str))
-    )
-
-
-def _is_entries(e: object) -> bool:
-    return (
-        isinstance(e, dict)
-        and _is_int(e.get("count"))
-        and isinstance(e.get("poolRoot"), str)
-        and isinstance(e.get("list"), list)
-        and all(
-            isinstance(x, dict)
-            and isinstance(x.get("id"), str)
-            and isinstance(x.get("privateHash"), str)
-            and isinstance(x.get("leafHash"), str)
-            for x in e["list"]
-        )
-    )
 
 
 # --- the audit log ------------------------------------------------------------------------
@@ -410,13 +321,31 @@ def _replay(bundle: dict[str, Any], entries: list[Entry]) -> list[Batch]:
         raise Mismatch(f"The draws couldn't be re-run: {error}") from None
 
 
-def _check_batch(  # noqa: C901 - the browser's checks, one after another
+def _check_batch(
     bundle: dict[str, Any],
     i: int,
     replayed: Batch,
     beacons: Mapping[int, Beacon],
-    sources: set[str],
+    sources: set[Source],
 ) -> None:
+    """The browser's checks of one batch, in its order: what was locked in and when, what the
+    draw gave, then the random number it used. Where that number was confirmed goes into
+    ``sources`` as soon as it is, so a verdict that it wasn't the one used still says."""
+    published = bundle["batches"][i]
+    _check_commitment(bundle, i, replayed)
+    _check_outcome(published, i, replayed)
+    reveal = _reveal_of(bundle, i)
+    if reveal is None:
+        return
+    used, revealed_at = reveal
+    genuine, source = _confirm_beacon(published, i, replayed, revealed_at, beacons)
+    sources.add(source)
+    _check_randomness_used(published, i, replayed, used, genuine)
+
+
+def _check_commitment(bundle: dict[str, Any], i: int, replayed: Batch) -> None:
+    """The published commitment is the replayed one, the audit log locked in the same, and it was
+    locked in before its drand round came out."""
     published = bundle["batches"][i]
     name = _name(replayed)
     commit = next((r for r in _records_about(bundle, i) if r["type"] == "draw.commit"), None)
@@ -429,14 +358,18 @@ def _check_batch(  # noqa: C901 - the browser's checks, one after another
         commit["payload"].get("commitmentHash"), replayed.commitment_hash.hex()
     ):
         raise Mismatch(f"{name}: the audit log locked in something else.", i)
-    round_ = replayed.commitment["beaconRound"]
-    assert isinstance(round_, int)
+    round_ = _beacon_round(replayed)
     if not _ms(commit["at"]) < round_time(round_) * 1000:
         raise Mismatch(
             f"{name} was locked in after drand's round {round_} was already out, so its random"
             " number was known.",
             i,
         )
+
+
+def _check_outcome(published: dict[str, Any], i: int, replayed: Batch) -> None:
+    """The published status, winners, redraws and void are the replayed ones."""
+    name = _name(replayed)
     status = str(replayed.status)
     if published.get("status") != status:
         raise Mismatch(
@@ -461,10 +394,18 @@ def _check_batch(  # noqa: C901 - the browser's checks, one after another
     ):
         raise Mismatch(f"{name}: its redraws or void aren't the ones in the audit log.", i)
 
-    reveal = _reveal_of(bundle, i)
-    if reveal is None:
-        return
-    used, revealed_at = reveal
+
+def _confirm_beacon(
+    published: dict[str, Any],
+    i: int,
+    replayed: Batch,
+    revealed_at: str,
+    beacons: Mapping[int, Beacon],
+) -> tuple[Beacon, Source]:
+    """drand's genuine beacon for the batch's round, revealed no earlier than that round:
+    confirmed by drand's relays or, failing that, the bundle's signed copy."""
+    name = _name(replayed)
+    round_ = _beacon_round(replayed)
     if _ms(revealed_at) < round_time(round_) * 1000 - REVEAL_CLOCK_SLACK_MS:
         raise Mismatch(f"{name} was revealed before drand's round {round_} came out.", i)
     copy = published.get("beacon")
@@ -481,26 +422,45 @@ def _check_batch(  # noqa: C901 - the browser's checks, one after another
         raise Mismatch(
             f"{name}: the record's copy of drand's signature for round {round_} isn't drand's.", i
         )
-    genuine = from_drand or (_signed_in_bundle(copy, round_) if copy is not None else None)
-    if genuine is None:
+    if from_drand is not None:
+        return from_drand, "drand"
+    signed = _signed_in_bundle(copy, round_) if copy is not None else None
+    if signed is None:
         raise Mismatch(
             f"{name}: drand's round {round_} couldn't be confirmed, and the record's copy isn't"
             " signed by drand.",
             i,
         )
-    sources.add("drand" if from_drand is not None else "bundle")
-    if genuine.randomness.hex() != used or (copy or {}).get("randomness") != used:
-        raise Mismatch(
-            f"{name}: the random number used isn't drand's round {round_}.",
-            i,
-            Difference(
-                label="Random number",
-                published=_short_hex(used),
-                rerun=_short_hex(genuine.randomness.hex()),
-                note=f"drand's round {round_:,} is a different number, so this batch wasn't drawn"
-                " with the random number it was locked in to.",
-            ),
-        )
+    return signed, "bundle"
+
+
+def _check_randomness_used(
+    published: dict[str, Any], i: int, replayed: Batch, used: str, genuine: Beacon
+) -> None:
+    """The random number the reveal used, and the bundle's copy of it, are drand's."""
+    if (
+        genuine.randomness.hex() == used
+        and (published.get("beacon") or {}).get("randomness") == used
+    ):
+        return
+    round_ = _beacon_round(replayed)
+    raise Mismatch(
+        f"{_name(replayed)}: the random number used isn't drand's round {round_}.",
+        i,
+        Difference(
+            label="Random number",
+            published=_short_hex(used),
+            rerun=_short_hex(genuine.randomness.hex()),
+            note=f"drand's round {round_:,} is a different number, so this batch wasn't drawn"
+            " with the random number it was locked in to.",
+        ),
+    )
+
+
+def _beacon_round(batch: Batch) -> int:
+    round_ = batch.commitment["beaconRound"]
+    assert isinstance(round_, int)
+    return round_
 
 
 # --- drand ----------------------------------------------------------------------------------
@@ -573,8 +533,8 @@ def _reveal_of(bundle: dict[str, Any], index: int) -> tuple[str, str] | None:
 # --- helpers ------------------------------------------------------------------------------
 
 
-def _sources(sources: set[str]) -> Sources:
-    if len(sources) == 2:  # noqa: PLR2004 - both kinds
+def _sources(sources: set[Source]) -> Sources:
+    if sources == {"drand", "bundle"}:
         return "mixed"
     if sources == {"drand"}:
         return "drand"
