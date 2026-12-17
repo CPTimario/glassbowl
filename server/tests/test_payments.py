@@ -120,7 +120,12 @@ def test_without_stripe_settings_checkout_is_unavailable() -> None:
 
 
 def test_a_server_without_stripe_settings_gets_no_gateway() -> None:
-    settings = Settings(database_url="postgresql+asyncpg://u@localhost/db", log_emails=True)
+    settings = Settings(
+        database_url="postgresql+asyncpg://u@localhost/db",
+        log_emails=True,
+        secure_cookies=False,
+        _env_file=None,
+    )
     assert isinstance(create_app(settings).state.payment_gateway, NoGateway)
 
 

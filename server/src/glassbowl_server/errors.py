@@ -169,6 +169,12 @@ class BeaconLeadTooShortError(DomainError):
     code = "beacon_lead_too_short"
 
 
+class EmailUnavailableError(DomainError):
+    """The email provider didn't take the message."""
+
+    code = "email_unavailable"
+
+
 class WorkerUnavailableError(DomainError):
     """The CPU worker process died during the job (most likely out of memory)."""
 
@@ -187,6 +193,7 @@ STATUS_CODES: dict[type[DomainError], int] = {
     BeaconLeadTooShortError: 503,
     WorkerUnavailableError: 503,
     PaymentsUnavailableError: 503,
+    EmailUnavailableError: 503,
     RateLimitedError: 429,
 }
 
