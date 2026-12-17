@@ -1,9 +1,8 @@
 import type { RevealMode } from '../api'
 import type { Winner } from '../components/ui/cards'
 import { shortHash } from '../components/ui/shortHash'
-import { formatRound } from '../console/progress'
+import { formatRound, roundTime } from '../public/drand'
 import type { PresenterStatus } from './channel'
-import { roundTime } from '../public/drand'
 import type { PublicIndex, PublicResult, PublicRound } from '../public/publicApi'
 import { type BatchKey, keyOf, type ShowState, screensOf, WINNERS_PER_SCREEN, winnersOn } from './show'
 

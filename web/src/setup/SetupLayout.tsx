@@ -3,9 +3,9 @@ import { Navigate, Outlet, useParams } from 'react-router'
 
 import { type EventSummary, getEvent } from '../api'
 import { useCrumb } from '../layouts/crumb'
+import { messageOf } from '../lib/errorMessages'
 
 import { type Setup, SetupContext, type Upload } from './context'
-import { messageOf } from './messages'
 
 /** The setup steps of one event. Holds what the steps share (the event, a file being mapped) and
  * sends anyone who can't set it up (an operator, or the list is locked in) to the event's page.

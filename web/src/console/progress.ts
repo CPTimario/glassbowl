@@ -37,6 +37,3 @@ export function ordinal(n: number): string {
   const words = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']
   return words[n - 1] ?? `${n}th`
 }
-
-/** A drand round number with thousands separators, as the design shows it: "12,483,281". */
-export const formatRound = (beaconRound: number) => beaconRound.toLocaleString('en-US')

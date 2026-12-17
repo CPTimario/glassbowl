@@ -4,7 +4,7 @@ import { Outlet } from 'react-router'
 import { useAuth } from '../auth/context'
 import { Lockup } from '../components/Logo'
 import { Button } from '../components/ui/Button'
-import { initials } from '../initials'
+import { initials } from './initials'
 
 import { CrumbContext, TopbarActionsContext } from './crumb'
 import './AppLayout.css'

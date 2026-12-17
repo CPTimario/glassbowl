@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { apiUrl, type EventSummary, removeLogo, uploadLogo } from '../api'
 import { DropZone } from '../components/ui/controls'
 import { Button } from '../components/ui/Button'
+import { messageOf } from '../lib/errorMessages'
 
-import { messageOf } from './messages'
 import { CheckoutNote, UpgradeCallout } from './UpgradeCallout'
 import { paying, useCheckoutReturn } from './useCheckoutReturn'
 

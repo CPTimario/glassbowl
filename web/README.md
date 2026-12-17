@@ -4,6 +4,10 @@ React app: sign-in and the organiser's events so far; event setup, operator cons
 
 Vite, React, TypeScript, react-router; pnpm.
 
+## Code layout
+
+One folder per feature under `src/`: `setup/` (the event setup steps), `events/`, `console/` (the operator console), `presenter/` (the projector window), `audit/` (the public record and its check), `public/` (the public views those two poll), `pages/`, `layouts/`, `auth/` and `wake/`. `api.ts` is the signed-in API client; `lib/` holds the helpers several features share (dates, the ticking clock, error messages); `components/` the design system.
+
 ## Design system
 
 From the Glassbowl Penpot file ("Brand" tokens, the "1 · Components" board and, for large displays, "5 · Presenter window").

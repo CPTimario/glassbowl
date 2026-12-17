@@ -2,10 +2,9 @@ import type { Batch } from '../api'
 import { LockIcon, ProjectorIcon, WinnerIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
+import { clock } from '../lib/time'
 import type { PresenterStatus } from '../presenter/channel'
-
-import { formatRound } from './progress'
-import { clock } from './time'
+import { formatRound } from '../public/drand'
 
 const timeOfDay = (at: number) =>
   new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(at)

@@ -5,7 +5,7 @@ import { Symbol } from '../components/Logo'
 import { ProjectorWinner, ProjectorWinnerGrid, type ProofKind, ProofStrip } from '../components/presenter/Projector'
 import { ProjectorPool } from '../components/presenter/ProjectorPool'
 import type { Winner } from '../components/ui/cards'
-import { clock } from '../console/time'
+import { clock } from '../lib/time'
 import { QrCode } from './QrCode'
 
 /** The presenter window's screens, 5.1–5.6 on the "5 · Presenter window" boards: a 1920 × 1080

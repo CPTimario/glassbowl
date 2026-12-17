@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { API_URL } from './api'
-import { initials } from './initials'
+import { initials } from './layouts/initials'
 import { routes } from './routes'
 
 type Call = { method: string; path: string; body: unknown; headers: Record<string, string> }

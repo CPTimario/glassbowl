@@ -2,7 +2,7 @@ import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { useParams } from 'react-router'
 
 import { apiUrl, type RevealMode } from '../api'
-import { useNow } from '../console/time'
+import { useNow } from '../lib/time'
 import { auditPath, type PresenterMessage, type PresenterStatus, presenterChannel } from './channel'
 import { type PublicIndex, publicEvent } from '../public/publicApi'
 import { BetweenScreen, CountdownScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'

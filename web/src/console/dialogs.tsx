@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button'
 import { Callout } from '../components/ui/controls'
 import { Dialog } from '../components/ui/Dialog'
 import { SelectField, TextField } from '../components/ui/TextField'
-import { fieldError, messageOf } from '../setup/messages'
+import { fieldError, messageOf } from '../lib/errorMessages'
 
 import { ordinal } from './progress'
 

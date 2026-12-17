@@ -5,7 +5,7 @@ import { type EventSummary, listEvents } from '../api'
 import { PlusIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
-import { formatDay } from '../dates'
+import { formatDay } from '../lib/dates'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
