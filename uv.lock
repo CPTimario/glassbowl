@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "glassbowl-draw",
     "glassbowl-server",
+    "glassbowl-verify",
     "glassbowl-workspace",
 ]
 
@@ -642,12 +643,24 @@ requires-dist = [
 ]
 
 [[package]]
+name = "glassbowl-verify"
+version = "0.0.1"
+source = { editable = "packages/glassbowl-verify" }
+dependencies = [
+    { name = "glassbowl-draw" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "glassbowl-draw", editable = "packages/glassbowl-draw" }]
+
+[[package]]
 name = "glassbowl-workspace"
 version = "0"
 source = { virtual = "." }
 dependencies = [
     { name = "glassbowl-draw" },
     { name = "glassbowl-server" },
+    { name = "glassbowl-verify" },
 ]
 
 [package.dev-dependencies]
@@ -666,6 +679,7 @@ dev = [
 requires-dist = [
     { name = "glassbowl-draw", editable = "packages/glassbowl-draw" },
     { name = "glassbowl-server", editable = "server" },
+    { name = "glassbowl-verify", editable = "packages/glassbowl-verify" },
 ]
 
 [package.metadata.requires-dev]

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CPTimario/glassbowl/blob/main/vectors/schema/bundles/cases.schema.json",
+  "title": "Audit bundle cases: the verdict each bundle must get from every verifier",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["description", "cases"],
+  "properties": {
+    "description": { "type": "string" },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description", "bundle", "drand", "ok", "inconclusive", "at"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "bundle": { "type": "string", "pattern": "^[a-z0-9-]+\\.json$" },
+          "drand": {
+            "description": "How drand's relays answer: see packages/glassbowl-verify/scripts/generate_bundle_cases.py.",
+            "enum": ["up", "down", "forged", "wrong-round", "first-only", "not-first", "truncated"]
+          },
+          "ok": { "type": "boolean" },
+          "inconclusive": { "type": "boolean" },
+          "at": {
+            "description": "The index of the batch the first difference is in, if it's in one.",
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "beacons": { "enum": ["drand", "bundle", "mixed", "none"] },
+          "event": { "type": "string" }
+        },
+        "if": { "properties": { "ok": { "const": true } } },
+        "then": { "properties": { "inconclusive": { "const": false }, "at": { "const": null } } }
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { PublicIndex, PublicResult, PublicRound } from '../public/publicApi'
 import { routes } from '../routes'
 import { fakeApi, ok, type Replies } from '../test/fakeApi'
-import raw from './fixtures/real-bundle.json?raw'
+import raw from '../../../vectors/bundles/real.json?raw'
 import { resultsOf } from './fixtures/results'
 import type { Bundle } from './verify'
 

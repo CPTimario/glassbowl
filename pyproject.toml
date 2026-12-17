@@ -3,7 +3,7 @@
 name = "glassbowl-workspace"
 version = "0"
 requires-python = ">=3.12"
-dependencies = ["glassbowl-draw", "glassbowl-server"]
+dependencies = ["glassbowl-draw", "glassbowl-server", "glassbowl-verify"]
 
 [dependency-groups]
 dev = [
@@ -21,11 +21,12 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["packages/glassbowl-draw", "server"]
+members = ["packages/glassbowl-draw", "packages/glassbowl-verify", "server"]
 
 [tool.uv.sources]
 glassbowl-draw = { workspace = true }
 glassbowl-server = { workspace = true }
+glassbowl-verify = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -35,7 +36,7 @@ target-version = "py312"
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "PL", "C90"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["glassbowl_draw", "glassbowl_server"]
+known-first-party = ["glassbowl_draw", "glassbowl_server", "glassbowl_verify"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["PLR2004", "PLR0913"]
@@ -47,6 +48,9 @@ files = [
     "packages/glassbowl-draw/src",
     "packages/glassbowl-draw/tests",
     "packages/glassbowl-draw/scripts",
+    "packages/glassbowl-verify/src",
+    "packages/glassbowl-verify/tests",
+    "packages/glassbowl-verify/scripts",
     "server/src",
     "server/tests",
     "server/migrations",
@@ -54,7 +58,7 @@ files = [
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/glassbowl-draw/tests", "server/tests"]
+testpaths = ["packages/glassbowl-draw/tests", "packages/glassbowl-verify/tests", "server/tests"]
 addopts = "--strict-markers -m 'not benchmark'"
 markers = [
     "slow: long-running statistical tests",

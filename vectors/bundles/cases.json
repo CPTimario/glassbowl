@@ -1,0 +1,302 @@
+{
+  "description": "Audit bundles (glassbowl-bundle/v1) and the verdict each must get from every verifier. drand: how drand's relays answer (see the generator's docstring). at: the index of the batch the first difference is in, if it's in one.",
+  "cases": [
+    {
+      "name": "real",
+      "description": "A real event's bundle, every random number confirmed by drand.",
+      "bundle": "real.json",
+      "drand": "up",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "drand"
+    },
+    {
+      "name": "real, drand down",
+      "description": "With drand out of reach, the bundle's signed copies are checked instead.",
+      "bundle": "real.json",
+      "drand": "down",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "bundle"
+    },
+    {
+      "name": "real, relays forging",
+      "description": "A relay can withhold a beacon but not forge one.",
+      "bundle": "real.json",
+      "drand": "forged",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "bundle"
+    },
+    {
+      "name": "real, relay serving another round",
+      "description": "A beacon for another round is not believed.",
+      "bundle": "real.json",
+      "drand": "wrong-round",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "bundle"
+    },
+    {
+      "name": "real, drand answering once",
+      "description": "Some random numbers from drand, the rest from the bundle.",
+      "bundle": "real.json",
+      "drand": "first-only",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "mixed"
+    },
+    {
+      "name": "real, for another event",
+      "description": "A sound bundle for an event other than the one named is refused.",
+      "bundle": "real.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null,
+      "event": "6b0d5f7e-0000-4000-8000-000000000000"
+    },
+    {
+      "name": "entry altered",
+      "description": "One entry's private hash changed: its leaf no longer matches.",
+      "bundle": "entry-altered.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "entry rehashed",
+      "description": "One entry changed with its leaf recomputed: the root no longer matches.",
+      "bundle": "entry-rehashed.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "audit record altered",
+      "description": "A redraw's reason changed in the audit log alone: the chain breaks.",
+      "bundle": "audit-record-altered.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "draw log altered",
+      "description": "A commit changed in the draw log alone: it disagrees with the audit log.",
+      "bundle": "draw-log-altered.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "redraw rewritten",
+      "description": "Another winner redrawn in both logs, chain re-hashed: the replay differs.",
+      "bundle": "redraw-rewritten.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": 1
+    },
+    {
+      "name": "beacon forged",
+      "description": "Another random number, consistent everywhere: it isn't drand's.",
+      "bundle": "beacon-forged.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": 3
+    },
+    {
+      "name": "signature forged, drand down",
+      "description": "A bundle signature that isn't drand's, and drand can't be asked.",
+      "bundle": "signature-forged.json",
+      "drand": "down",
+      "ok": false,
+      "inconclusive": false,
+      "at": 0
+    },
+    {
+      "name": "signature forged, drand up",
+      "description": "The bundle's copy of a signature must be drand's even when drand answers.",
+      "bundle": "signature-forged.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": 0
+    },
+    {
+      "name": "another format",
+      "description": "A bundle in another format isn't guessed at.",
+      "bundle": "other-format.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "ending at a commit",
+      "description": "Taken during the event, its last batch locked in but not yet drawn.",
+      "bundle": "ending-at-commit.json",
+      "drand": "up",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "drand"
+    },
+    {
+      "name": "extra batch",
+      "description": "More published batches than the draw log makes.",
+      "bundle": "extra-batch.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "missing batch",
+      "description": "Fewer published batches than the draw log makes.",
+      "bundle": "missing-batch.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "audit cut short",
+      "description": "The audit log stops before the record the bundle claims.",
+      "bundle": "audit-cut-short.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "frozen twice",
+      "description": "The entry list locked in twice.",
+      "bundle": "frozen-twice.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "committed late",
+      "description": "A batch locked in after its random number was already out.",
+      "bundle": "committed-late.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": 0
+    },
+    {
+      "name": "malformed",
+      "description": "A bundle missing its batches: malformed, not inconclusive.",
+      "bundle": "malformed.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "real, first relay cut short",
+      "description": "An answer cut short is passed over for the next relay's.",
+      "bundle": "real.json",
+      "drand": "truncated",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "drand"
+    },
+    {
+      "name": "void reason missing",
+      "description": "A batch without its voidReason: malformed.",
+      "bundle": "void-reason-missing.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "beacon not an object",
+      "description": "A batch whose beacon copy is neither a beacon nor null: malformed.",
+      "bundle": "beacon-junk.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "entries missing",
+      "description": "A bundle without its entry list: malformed.",
+      "bundle": "entries-missing.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "number as boolean",
+      "description": "true where a batch number belongs, consistent everywhere: malformed.",
+      "bundle": "number-as-boolean.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "count as text",
+      "description": "The frozen entry count as text, chain re-hashed: it doesn't match.",
+      "bundle": "count-as-text.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "time without zone",
+      "description": "An audit time with no zone, chain re-hashed: malformed.",
+      "bundle": "time-without-zone.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "impossible time",
+      "description": "An audit time that can't be (30 February, 25:61), re-hashed: malformed.",
+      "bundle": "time-impossible.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": null
+    },
+    {
+      "name": "beacon copy missing",
+      "description": "A revealed batch published without its copy of drand's beacon.",
+      "bundle": "beacon-copy-missing.json",
+      "drand": "up",
+      "ok": false,
+      "inconclusive": false,
+      "at": 1
+    },
+    {
+      "name": "real, drand skipping the first",
+      "description": "The first round from the bundle; drand asked for the rest of the group.",
+      "bundle": "real.json",
+      "drand": "not-first",
+      "ok": true,
+      "inconclusive": false,
+      "at": null,
+      "beacons": "mixed"
+    }
+  ]
+}

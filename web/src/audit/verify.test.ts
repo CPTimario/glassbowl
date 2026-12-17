@@ -2,12 +2,13 @@ import { bytesToHex, canonicalJson, concatBytes, entryLeafFromHash, hexToBytes, 
 import { describe, expect, test } from 'vitest'
 
 import type { PublicResult } from '../public/publicApi'
-import raw from './fixtures/real-bundle.json?raw'
+import raw from '../../../vectors/bundles/real.json?raw'
 import { resultsOf } from './fixtures/results'
 import { type Bundle, verifyBundle } from './verify'
 
-/** A real bundle: an event drawn against drand quicknet itself (round 1 drawn; round 2 batch 1
- * redrawn; batch 2 revealed, voided by the owner and locked in again). */
+/** A real bundle, shared with glassbowl-verify (``vectors/bundles``): an event drawn against
+ * drand quicknet itself (round 1 drawn; round 2 batch 1 redrawn; batch 2 revealed, voided by the
+ * owner and locked in again). */
 const fresh = () => parseJson(raw) as Bundle
 
 /** ``hex`` with its last bit flipped. */
