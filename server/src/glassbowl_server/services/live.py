@@ -6,23 +6,20 @@ results are fixed once they exist (see ``live/publication.py``), so they're cach
 They hold entry IDs only, never labels: labels are private columns.
 """
 
-import asyncio
 import json
-import time
 import uuid
-from collections import OrderedDict
-from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_draw.raffle import Batch
-from glassbowl_server import plans
 from glassbowl_server.audit.chain import AuditRecord, format_time
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
 from glassbowl_server.live.broker import Broker
+from glassbowl_server.live.caches import ResultCache, VersionCache
 from glassbowl_server.live.publication import (
     DRAW_PREFIX,
     ROUND_CONFIGURED,
@@ -37,6 +34,7 @@ from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.logos import LogoRepository
+from glassbowl_server.rules import plans
 
 PUBLIC_PREFIX = "/public/events"
 FROZEN = "entries.frozen"
@@ -53,83 +51,6 @@ def index_url(event_id: uuid.UUID, version: int) -> str:
 
 def result_url(event_id: uuid.UUID, seq: int) -> str:
     return f"{PUBLIC_PREFIX}/{event_id}/results/{seq}"
-
-
-class SingleFlight[T]:
-    """At most one computation per key at a time: callers that arrive while one runs share its
-    result. When the version moves, every phone asks for the same new result at once."""
-
-    def __init__(self) -> None:
-        self._running: dict[Hashable, asyncio.Future[T]] = {}
-
-    async def run(self, key: Hashable, compute: Callable[[], Awaitable[T]]) -> T:
-        running = self._running.get(key)
-        if running is not None:
-            try:
-                return await asyncio.shield(running)
-            except asyncio.CancelledError:
-                if running.cancelled():  # its caller went away, not ours: compute it ourselves
-                    return await self.run(key, compute)
-                raise
-        future: asyncio.Future[T] = asyncio.get_running_loop().create_future()
-        future.add_done_callback(lambda f: f.cancelled() or f.exception())  # no "never retrieved"
-        self._running[key] = future
-        try:
-            value = await compute()
-        except asyncio.CancelledError:
-            future.cancel()
-            raise
-        except Exception as error:
-            future.set_exception(error)
-            raise
-        else:
-            future.set_result(value)
-            return value
-        finally:
-            del self._running[key]
-
-
-class VersionCache:
-    """Each event's public version, held for ``ttl`` seconds: polling clients cost at most one
-    query per event per ``ttl``, and none at all once they stop."""
-
-    def __init__(self, ttl: float) -> None:
-        self.ttl = ttl
-        self._versions: dict[uuid.UUID, tuple[float, int]] = {}
-        self.flights: SingleFlight[int] = SingleFlight()
-
-    def get(self, event_id: uuid.UUID) -> int | None:
-        held = self._versions.get(event_id)
-        if held is None or held[0] <= time.monotonic():
-            return None
-        return held[1]
-
-    def put(self, event_id: uuid.UUID, version: int) -> None:
-        if self.ttl > 0:
-            self._versions[event_id] = (time.monotonic() + self.ttl, version)
-
-
-class ResultCache[V]:
-    """Rendered public views, least recently used first out. They never change, so the only
-    limit is memory."""
-
-    def __init__(self, size: int = 256) -> None:
-        self.size = size
-        self._results: OrderedDict[tuple[uuid.UUID, int], V] = OrderedDict()
-        self.flights: SingleFlight[V] = SingleFlight()
-
-    def get(self, key: tuple[uuid.UUID, int]) -> V | None:
-        if key in self._results:
-            self._results.move_to_end(key)
-        return self._results.get(key)
-
-    def put(self, key: tuple[uuid.UUID, int], value: V) -> None:
-        self._results[key] = value
-        if len(self._results) > self.size:
-            self._results.popitem(last=False)
-
-    def clear(self) -> None:
-        self._results.clear()
 
 
 @dataclass(frozen=True)
@@ -176,6 +97,23 @@ def batch_json(batch: Batch, beacon: dict[str, Any] | None) -> dict[str, Any]:
         ],
         "voidReason": batch.void_reason,
     }
+
+
+async def require_event(session: AsyncSession, event_id: uuid.UUID) -> Event:
+    """The event, for a public view; anyone may ask, so no account or role is checked."""
+    event = await session.get(Event, event_id)
+    if event is None:
+        raise NotFoundError("there's no such event")
+    return event
+
+
+async def publication_of(
+    session: AsyncSession, event_id: uuid.UUID, records: Sequence[AuditRecord]
+) -> Publication:
+    """Which of the event's ``records`` are public, and from when, by its rounds' settings."""
+    rounds = await RoundRepository(session, event_id).all()
+    rules = {r.number: RoundRule(r.winners, r.live_view) for r in rounds}
+    return publish((LogRecord(r.seq, r.type, r.payload) for r in records), rules)
 
 
 def _status(commitment: Commitment, records: Mapping[int, AuditRecord], upto: int) -> str:
@@ -245,9 +183,7 @@ class LiveService:
         publicly, as the organiser was told when entering them), and the frozen list's size,
         fingerprint and when it was locked in. One row and one record: cheap, and cached briefly
         by the browser and Cloudflare."""
-        event = await self.session.get(Event, event_id)
-        if event is None:
-            raise NotFoundError("there's no such event")
+        event = await require_event(self.session, event_id)
         entries = None
         frozen = await AuditRepository(self.session, event_id).records(types=(FROZEN,))
         if frozen and event.frozen_at is not None:
@@ -299,13 +235,10 @@ class LiveService:
         return body
 
     async def _log(self, event_id: uuid.UUID) -> _PublicLog:
-        if await self.session.get(Event, event_id) is None:
-            raise NotFoundError("there's no such event")
+        await require_event(self.session, event_id)
         audit = AuditRepository(self.session, event_id)
         records = await audit.records(types=(ROUND_CONFIGURED,), prefixes=(DRAW_PREFIX,))
-        rounds = await RoundRepository(self.session, event_id).all()
-        rules = {r.number: RoundRule(r.winners, r.live_view) for r in rounds}
-        publication = publish((LogRecord(r.seq, r.type, r.payload) for r in records), rules)
+        publication = await publication_of(self.session, event_id, records)
         return _PublicLog(publication, {r.seq: r for r in records})
 
 

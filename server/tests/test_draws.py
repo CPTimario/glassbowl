@@ -29,8 +29,7 @@ from paid import paid_event
 
 from glassbowl_draw.drand import round_at
 from glassbowl_draw.raffle import Entry, Reveal, replay_json
-from glassbowl_server.csrf import CLIENT_HEADER
-from glassbowl_server.db import create_engine, create_sessionmaker
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.draws.log import event_json
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.models import PendingBatch
@@ -296,9 +295,10 @@ def test_the_resolver_queries_only_while_batches_are_pending(
     monkeypatch.setattr(PendingBatchRepository, "due", due)
     monkeypatch.setattr(PendingBatchRepository, "next_due", next_due)
     resolver: Resolver = ada.app.state.resolver  # type: ignore[attr-defined]
-    resolver.settings = resolver.settings.model_copy(
+    draws = resolver.settings.draws.model_copy(
         update={"resolver_interval": timedelta(milliseconds=50)}
     )
+    resolver.settings = resolver.settings.model_copy(update={"draws": draws})
     assert ada.portal is not None
     task = ada.portal.start_task_soon(resolver.run)
     try:
@@ -355,28 +355,20 @@ def test_a_round_keeps_its_reveal_mode_out_of_the_audit_log(
     assert ada.post(f"/events/{event_id}/rounds", json=plain).json()["reveal_mode"] == "batch"
     bad = ada.post(f"/events/{event_id}/rounds", json={**body, "reveal_mode": "slow"})
     assert bad.status_code == 422
-    payloads = [
-        p for t, p in asyncio.run(_audit(database_url, event_id)) if t == "round.configured"
-    ]
+    payloads = _round_configurations(database_url, event_id)
     assert payloads and all("revealMode" not in p and "reveal_mode" not in p for p in payloads)
 
     # Changing only the reveal mode changes nothing audited, so it adds no record.
     switched = ada.put(f"/events/{event_id}/rounds/1", json={**body, "reveal_mode": "batch"})
     assert switched.status_code == 200 and switched.json()["reveal_mode"] == "batch"
-    after = [t for t, _ in asyncio.run(_audit(database_url, event_id)) if t == "round.configured"]
-    assert len(after) == len(payloads)
+    assert len(_round_configurations(database_url, event_id)) == len(payloads)
     renamed = ada.put(f"/events/{event_id}/rounds/1", json={**body, "prize": "Car"})
     assert renamed.status_code == 200
-    after = [t for t, _ in asyncio.run(_audit(database_url, event_id)) if t == "round.configured"]
-    assert len(after) == len(payloads) + 1
+    assert len(_round_configurations(database_url, event_id)) == len(payloads) + 1
 
 
-async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]:
-    engine = create_engine(url)
-    async with create_sessionmaker(engine)() as session:
-        records = await AuditRepository(session, uuid.UUID(event_id)).records()
-    await engine.dispose()
-    return [(r.type, dict(r.payload)) for r in records]
+def _round_configurations(url: str, event_id: str) -> list[dict[str, Any]]:
+    return [p for t, p in asyncio.run(audit_records(url, event_id)) if t == "round.configured"]
 
 
 def test_operators_draw_but_only_the_owner_configures_rounds(

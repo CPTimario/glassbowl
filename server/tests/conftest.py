@@ -1,7 +1,7 @@
-"""Server test fixtures. Tests marked ``db`` need Postgres at GLASSBOWL_TEST_DATABASE_URL.
+"""Server test fixtures. Tests marked ``db`` need Postgres at TEST_DATABASE_URL.
 
 ``just db-up`` starts one (with a ``glassbowl_test`` database); without the variable those tests
-are skipped, unless GLASSBOWL_REQUIRE_DB is set, as in CI, where a skip is a failure.
+are skipped, unless TEST_REQUIRE_DB is set, as in CI, where a skip is a failure.
 """
 
 import asyncio
@@ -14,29 +14,30 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from app_settings import local_settings
 from fakes import FakeBeacons, FakeClock, FakeGateway, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
 from stripe_events import WEBHOOK_SECRET
 
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
-from glassbowl_server.config import Settings
-from glassbowl_server.csrf import CLIENT_HEADER
+from glassbowl_server.config import LiveSettings, StripeSettings
 from glassbowl_server.db import Base, create_engine
 
 SERVER_DIR = Path(__file__).parents[1]
 CLIENT_HEADERS = {CLIENT_HEADER: "tests"}
-TEST_DATABASE_URL = os.environ.get("GLASSBOWL_TEST_DATABASE_URL")
-REQUIRE_DB = bool(os.environ.get("GLASSBOWL_REQUIRE_DB"))
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+REQUIRE_DB = bool(os.environ.get("TEST_REQUIRE_DB"))
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     if TEST_DATABASE_URL:
         return
     if REQUIRE_DB:
-        raise pytest.UsageError("GLASSBOWL_REQUIRE_DB is set but GLASSBOWL_TEST_DATABASE_URL isn't")
-    skip = pytest.mark.skip(reason="set GLASSBOWL_TEST_DATABASE_URL (see `just db-up`)")
+        raise pytest.UsageError("TEST_REQUIRE_DB is set but TEST_DATABASE_URL isn't")
+    skip = pytest.mark.skip(reason="set TEST_DATABASE_URL (see `just db-up`)")
     for item in items:
         if "db" in item.keywords:
             item.add_marker(skip)
@@ -48,10 +49,10 @@ def alembic_config() -> Config:
 
 
 def _app_test_login() -> str:
-    """The restricted login the tests connect as, named in GLASSBOWL_TEST_APP_LOGIN."""
-    name = os.environ.get("GLASSBOWL_TEST_APP_LOGIN", "")
+    """The restricted login the tests connect as, named in TEST_APP_LOGIN."""
+    name = os.environ.get("TEST_APP_LOGIN", "")
     if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", name):
-        raise pytest.UsageError("set GLASSBOWL_TEST_APP_LOGIN to a lowercase Postgres role name")
+        raise pytest.UsageError("set TEST_APP_LOGIN to a lowercase Postgres role name")
     return name
 
 
@@ -134,12 +135,10 @@ def make_app(
     """Apps for the test database. The resolver doesn't run on its own: tests call it."""
 
     def make() -> FastAPI:
-        settings = Settings(
-            database_url=database_url,
-            secure_cookies=False,
-            resolver_enabled=False,
-            version_cache_ttl=timedelta(0),  # tests see every change at once
-            stripe_webhook_secret=WEBHOOK_SECRET,
+        settings = local_settings(
+            database_url,
+            live=LiveSettings(version_cache_ttl=timedelta(0)),  # tests see every change at once
+            stripe=StripeSettings(webhook_secret=WEBHOOK_SECRET),
         )
         return create_app(
             settings,

@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from drawing import audit_records
 from fakes import SignIn
 from fastapi.testclient import TestClient
 from paid import set_plan
@@ -20,8 +21,7 @@ from glassbowl_draw.merkle import (
     merkle_root,
     private_columns_hash,
 )
-from glassbowl_server.db import create_engine, create_sessionmaker
-from glassbowl_server.repositories.audit import AuditRepository
+from glassbowl_server.db import create_engine
 
 pytestmark = pytest.mark.db
 
@@ -184,14 +184,6 @@ def test_the_id_to_row_export_is_spreadsheet_safe(sign_in: SignIn) -> None:
     ]
 
 
-async def _audit_types(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]:
-    engine = create_engine(url)
-    async with create_sessionmaker(engine)() as session:
-        records = await AuditRepository(session, uuid.UUID(event_id)).records()
-    await engine.dispose()
-    return [(r.type, dict(r.payload)) for r in records]
-
-
 def test_freezing_logs_the_merkle_root_and_ends_changes(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
     event_id = _event(ada)
@@ -209,7 +201,7 @@ def test_freezing_logs_the_merkle_root_and_ends_changes(sign_in: SignIn, databas
     assert event["pool_root"] == expected.hex() and event["frozen_at"] is not None
     assert ada.get(f"/events/{event_id}/entries").json()["frozen"] is True
 
-    audit = asyncio.run(_audit_types(database_url, event_id))
+    audit = asyncio.run(audit_records(database_url, event_id))
     assert audit[-2] == ("entries.imported", {"source": "csv", "count": 2, "autoIds": False})
     assert audit[-1] == ("entries.frozen", {"count": 2, "poolRoot": expected.hex()})
 

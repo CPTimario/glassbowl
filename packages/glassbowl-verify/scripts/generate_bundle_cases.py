@@ -110,11 +110,10 @@ def beacon_forged() -> Bundle:
     rechain(bundle)
     entries = [Entry(e["id"], private_hash=e["privateHash"]) for e in bundle["entries"]["list"]]
     replayed = replay_json(bundle["raffleId"], entries, bundle["draws"])
-    for i, (published, batch) in enumerate(zip(bundle["batches"], replayed, strict=True)):
+    for published, batch in zip(bundle["batches"], replayed, strict=True):
         published["winners"] = batch.winners
         published["replacements"] = batch.to_json()["replacements"]
-        if i == 3:  # noqa: PLR2004 - the last batch, the one revealed with the forged number
-            published["beacon"]["randomness"] = forged
+    bundle["batches"][-1]["beacon"]["randomness"] = forged  # the batch revealed with it
     return bundle
 
 

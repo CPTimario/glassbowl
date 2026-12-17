@@ -12,6 +12,7 @@ import { CanonicalJSONError, canonicalJson } from './canonical.ts'
 const LEAF_PREFIX = Uint8Array.of(0)
 const NODE_PREFIX = Uint8Array.of(1)
 const PRIVATE_HASH = /^[0-9a-f]{64}$/
+const NOT_STRINGS = 'entry IDs and private columns must be strings'
 
 /** A pool with no entries: there is nothing to draw from or commit to. */
 export class EmptyPoolError extends Error {}
@@ -19,14 +20,14 @@ export class EmptyPoolError extends Error {}
 /** Leaf bytes for one entry: ``{"id": publicId, "private": sha256hex(canonical(private))}``. The
  * public ID and every private column name and value must be strings. */
 export function entryLeaf(publicId: string, privateColumns: Readonly<Record<string, string>>): Uint8Array {
-  if (typeof publicId !== 'string') throw new CanonicalJSONError('entry IDs and private columns must be strings')
+  if (typeof publicId !== 'string') throw new CanonicalJSONError(NOT_STRINGS)
   return entryLeafFromHash(publicId, privateColumnsHash(privateColumns))
 }
 
 /** ``sha256hex(canonical(private))``: what a leaf keeps of an entry's private columns. */
 export function privateColumnsHash(privateColumns: Readonly<Record<string, string>>): string {
   if (!Object.values(privateColumns).every((value) => typeof value === 'string')) {
-    throw new CanonicalJSONError('entry IDs and private columns must be strings')
+    throw new CanonicalJSONError(NOT_STRINGS)
   }
   return bytesToHex(sha256(canonicalJson(privateColumns)))
 }
@@ -34,7 +35,7 @@ export function privateColumnsHash(privateColumns: Readonly<Record<string, strin
 /** The same leaf as {@link entryLeaf}, from a stored {@link privateColumnsHash}: what the public
  * entry list gives, since it never holds the private columns themselves. */
 export function entryLeafFromHash(publicId: string, privateHash: string): Uint8Array {
-  if (typeof publicId !== 'string') throw new CanonicalJSONError('entry IDs and private columns must be strings')
+  if (typeof publicId !== 'string') throw new CanonicalJSONError(NOT_STRINGS)
   if (typeof privateHash !== 'string' || !PRIVATE_HASH.test(privateHash)) {
     throw new Error('the private hash must be 64 lowercase hex characters')
   }

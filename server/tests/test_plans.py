@@ -15,12 +15,12 @@ from sqlalchemy import CheckConstraint, Table, text
 from sqlalchemy.exc import DBAPIError
 
 from glassbowl_draw.raffle import Entry, replay_json
-from glassbowl_server import plans
 from glassbowl_server.audit.chain import AuditRecord, verify_chain
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import ConflictError, PlanLimitExceededError, status_code_for
 from glassbowl_server.models import Event, Plan
 from glassbowl_server.repositories.accounts import AccountRepository
+from glassbowl_server.rules import plans
 from glassbowl_server.services.entries import EntryService
 from glassbowl_server.services.events import EventService
 

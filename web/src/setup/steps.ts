@@ -1,3 +1,5 @@
+import { eventPath } from '../paths'
+
 export const STEPS = [
   { path: 'details', name: 'Event' },
   { path: 'entries', name: 'Entries' },
@@ -10,4 +12,4 @@ export const STEPS = [
 export type StepPath = (typeof STEPS)[number]['path']
 
 export const setupPath = (eventId: string, step: StepPath) =>
-  `/events/${encodeURIComponent(eventId)}/setup/${step}`
+  `${eventPath(eventId)}/setup/${step}`

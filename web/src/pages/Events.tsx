@@ -1,29 +1,19 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { type EventSummary, listEvents } from '../api'
 import { PlusIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
-import { formatDay } from '../dates'
+import { formatDay } from '../lib/dates'
+import { useLoaded } from '../lib/useLoaded'
+import { consolePath, eventPath } from '../paths'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
 
 /** Screen 2.3, the signed-in start page: the events this account owns or helps run. */
 export function Events() {
-  const [events, setEvents] = useState<EventSummary[] | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    let current = true
-    listEvents()
-      .then((found) => current && setEvents(found))
-      .catch(() => current && setFailed(true))
-    return () => {
-      current = false
-    }
-  }, [])
+  const { value: events, failed } = useLoaded(listEvents)
 
   return (
     <main className="page">
@@ -82,7 +72,7 @@ function EventCard({ event }: { event: EventSummary }) {
           </Badge>
         )}
         <Link
-          to={locked ? `/events/${event.id}/console` : `/events/${event.id}`}
+          to={locked ? consolePath(event.id) : eventPath(event.id)}
           className={buttonClass(locked ? 'primary' : 'secondary', 'small')}
         >
           {locked ? 'Open console' : settingUp ? 'Continue setup' : 'View'}

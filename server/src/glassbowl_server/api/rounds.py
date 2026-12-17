@@ -11,6 +11,7 @@ from glassbowl_draw.drand import round_time
 from glassbowl_draw.raffle import Batch, PriorWinners
 from glassbowl_server.api.deps import ClockDep, EventServiceDep, SettingsDep
 from glassbowl_server.db import SessionDep
+from glassbowl_server.draws.log import committed_round
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.entries.parsing import MAX_ENTRIES
 from glassbowl_server.models import Round
@@ -136,8 +137,7 @@ class BatchOut(BaseModel):
 
     @classmethod
     def of(cls, batch: Batch, labels: dict[str, str]) -> "BatchOut":
-        beacon_round = batch.commitment["beaconRound"]
-        assert isinstance(beacon_round, int)
+        beacon_round = committed_round(batch)
 
         def entry(entry_id: str) -> WinnerOut:
             return WinnerOut(id=entry_id, label=labels.get(entry_id, entry_id))

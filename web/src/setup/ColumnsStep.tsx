@@ -4,10 +4,10 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { ApiError, type Duplicate, importUpload, inspectUpload } from '../api'
 import { FileIcon } from '../components/icons'
 import { SelectField } from '../components/ui/TextField'
+import { messageOf } from '../lib/errorMessages'
 
 import { useSetup } from './context'
 import { autoId, autoIdRange } from './ids'
-import { messageOf } from './messages'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
 

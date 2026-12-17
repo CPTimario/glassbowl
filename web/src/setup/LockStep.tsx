@@ -4,12 +4,13 @@ import { useNavigate } from 'react-router'
 import { ApiError, freezeEntries, listRounds, type Round } from '../api'
 import { DownloadIcon, LockIcon, VerifiedIcon } from '../components/icons'
 import { Checkbox } from '../components/ui/controls'
-import { formatDay } from '../dates'
 import { useListSummary } from '../events/listSummary'
+import { formatDay } from '../lib/dates'
+import { messageOf } from '../lib/errorMessages'
+import { eventPath } from '../paths'
 
 import { useSetup } from './context'
 import { idRange } from './ids'
-import { messageOf } from './messages'
 import { planSummary } from './plan'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
@@ -54,7 +55,7 @@ export function LockStep() {
     setLimit(null)
     try {
       await freezeEntries(event.id)
-      navigate(`/events/${encodeURIComponent(event.id)}`, { replace: true })
+      navigate(eventPath(event.id), { replace: true })
     } catch (error) {
       const reached = limitOf(error, summary?.total ?? 0)
       if (reached) setLimit(reached)

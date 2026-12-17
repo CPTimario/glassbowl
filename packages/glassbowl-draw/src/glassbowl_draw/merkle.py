@@ -14,6 +14,7 @@ LEAF_PREFIX = b"\x00"
 NODE_PREFIX = b"\x01"
 PRIVATE_HASH_LENGTH = 64
 """Characters in a private-columns hash: SHA-256 as lowercase hex."""
+_NOT_STRINGS = "entry IDs and private columns must be strings"
 
 
 class EmptyPoolError(ValueError):
@@ -26,7 +27,7 @@ def entry_leaf(public_id: str, private_columns: Mapping[str, str]) -> bytes:
     The public ID and every private column name and value must be strings.
     """
     if not isinstance(public_id, str):
-        raise CanonicalJSONError("entry IDs and private columns must be strings")
+        raise CanonicalJSONError(_NOT_STRINGS)
     return entry_leaf_from_hash(public_id, private_columns_hash(private_columns))
 
 
@@ -35,7 +36,7 @@ def private_columns_hash(private_columns: Mapping[str, str]) -> str:
     if not all(
         isinstance(key, str) and isinstance(value, str) for key, value in private_columns.items()
     ):
-        raise CanonicalJSONError("entry IDs and private columns must be strings")
+        raise CanonicalJSONError(_NOT_STRINGS)
     return hashlib.sha256(canonical_json(private_columns)).hexdigest()
 
 
@@ -43,7 +44,7 @@ def entry_leaf_from_hash(public_id: str, private_hash: str) -> bytes:
     """The same leaf as :func:`entry_leaf`, from a stored ``private_columns_hash``: lets a pool
     root be recomputed after the private columns themselves are deleted."""
     if not isinstance(public_id, str):
-        raise CanonicalJSONError("entry IDs and private columns must be strings")
+        raise CanonicalJSONError(_NOT_STRINGS)
     if len(private_hash) != PRIVATE_HASH_LENGTH or not set(private_hash) <= set("0123456789abcdef"):
         raise ValueError("the private hash must be 64 lowercase hex characters")
     return canonical_json({"id": public_id, "private": private_hash})

@@ -1,0 +1,73 @@
+# Development
+
+Everything runs through [`just`](https://just.systems), whose recipes wrap uv and pnpm. `just check` is what CI runs and what "done" means.
+
+Related: [Testing](testing.md) · [Configuration](configuration.md) · [Architecture](architecture.md) · [Conventions](conventions.md)
+
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 if you don't have it)
+- [just](https://just.systems)
+- Node 24 with [pnpm](https://pnpm.io): `corepack enable` gives you the version `web/package.json` asks for
+- Docker, for Postgres
+
+## First run
+
+```sh
+cp .env.example .env   # local settings; pick your own role names if you like
+just sync              # .venv with the packages and dev tools, and the Node packages
+just db-up             # Postgres 18 on 127.0.0.1:5432, with glassbowl and glassbowl_test databases
+just migrate           # apply migrations to the development database
+just serve             # the API on http://localhost:8000, with reload
+just web               # the web app on http://localhost:5173, calling the local API
+```
+
+The local database trusts connections and listens on 127.0.0.1 only, so there are no passwords anywhere in the repository. Locally, sign-in links are written to the API's log (`GB_EMAIL_LOG_ONLY=true` in `.env.example`): copy the link from there.
+
+`just serve-fixture` runs the API drawing against made-up beacons instead of drand, for working offline. Never deploy with it (the app refuses where it looks deployed).
+
+`docker compose up` builds the API image (`server/Dockerfile`) and runs it with the database; the container migrates, then serves.
+
+## Recipes
+
+| Recipe | Does |
+|---|---|
+| `just` | List every recipe |
+| `just sync` | Install the Python packages and dev tools into `.venv`, and the Node packages |
+| `just check` | Everything CI runs: `check-python`, `check-draw-ts`, `check-web` |
+| `just check-python` | Ruff lint, format check, mypy (strict), pytest |
+| `just check-draw-ts` | Lint, type check and vector tests of the TypeScript draw engine |
+| `just check-web` | oxlint, tsc, vitest and the production build of the web app |
+| `just fix` | Apply ruff fixes and formatting |
+| `just test -k x` | pytest with arguments |
+| `just test-fast` | pytest without the slow statistical tests |
+| `just test-server` | The server tests, failing if the test database is missing |
+| `just benchmark` | The large-list benchmark (5,000 and 20,000 entries) |
+| `just vectors` | Regenerate `vectors/` from the Python implementation |
+| `just db-up` / `just db-down` | Start or stop Postgres in Docker (the data volume is kept) |
+| `just migrate` | Apply migrations to the development database |
+| `just serve` / `just serve-fixture` | Run the API (against drand, or made-up beacons) |
+| `just web` | Run the web app's dev server |
+
+## Workspaces
+
+- **Python:** a [uv](https://docs.astral.sh/uv/) workspace. The root `pyproject.toml` holds the shared dev tools and their settings (ruff, mypy strict, pytest markers); each package under `packages/` and `server/` has its own `pyproject.toml`.
+- **Node:** a pnpm workspace (`pnpm-workspace.yaml`) with `packages/glassbowl-draw-ts` and `web`. The web app depends on the TypeScript draw engine through the workspace.
+
+## Database migrations
+
+Migrations are in `server/migrations/` (Alembic), run as the schema owner (`GB_DATABASE_MIGRATION_URL`).
+
+```sh
+cd server && uv run alembic revision -m "add something"   # then write upgrade() and downgrade()
+just migrate
+```
+
+- Models must match the migrations: a test compares them.
+- Never edit a migration that has been merged; add a new one.
+- Tables created by later migrations are `SELECT` and `INSERT` only for the app's role by default; a migration that needs `UPDATE` or `DELETE` on a table grants it explicitly.
+- Default privileges apply to tables created by the login that ran migration 0003, so migrations must always run as that same owner.
+
+## Working on an issue
+
+Work items are GitHub issues in this repository, grouped into epics on the "glassbowl" GitHub Project. Each issue's body is its spec, and its "Done when" list is the acceptance criteria. Reference the issue in commits (`Closes #N`, or `Refs #N` when it's not fully done). CI runs `just check` (Python and web as separate jobs, with a Postgres service for the database tests) on every pull request and on pushes to `main`.

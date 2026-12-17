@@ -10,20 +10,21 @@ from typing import Any
 import pytest
 from alembic import command
 from alembic.config import Config
+from app_settings import local_settings
 from fakes import FakeClock, Outbox
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from paid import event_with, set_plan
 from sqlalchemy import text
 
-from glassbowl_server import plans
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
-from glassbowl_server.config import Settings
-from glassbowl_server.csrf import CLIENT_HEADER
+from glassbowl_server.config import LimitSettings, ProxySettings, RetentionSettings, Settings
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import FreeEventCapError, RateLimitedError
 from glassbowl_server.rate_limits import Rate, RateLimiter, email_key, ip_key
 from glassbowl_server.repositories.accounts import AccountRepository
+from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 
 CLIENT_HEADERS = {CLIENT_HEADER: "tests"}
@@ -54,27 +55,29 @@ def test_anything_else_is_not_a_rate(text_: str) -> None:
 
 def test_every_limit_is_set_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in {
-        "DATABASE_URL": "postgresql+asyncpg://app@localhost/glassbowl",
-        "FREE_EVENTS_PER_MONTH": "3/30d",
-        "SIGN_IN_RATE_PER_EMAIL": "2/10m",
-        "SIGN_IN_RATE_PER_IP": "50/h",
-        "IMPORT_RATE_PER_ACCOUNT": "20/h",
-        "SIGN_IN_RATE_OVERALL": "500/h",
-        "CLIENT_IP_HEADER": "CF-Connecting-IP",
-        "EDGE_SECRET": "s3cret",
-        "TRUST_FORWARDED_FOR": "true",
+        "GB_DATABASE_URL": "postgresql+asyncpg://app@localhost/glassbowl",
+        "GB_LIMITS_FREE_EVENTS_PER_MONTH": "3/30d",
+        "GB_LIMITS_SIGN_IN_PER_EMAIL": "2/10m",
+        "GB_LIMITS_SIGN_IN_PER_IP": "50/h",
+        "GB_LIMITS_IMPORTS_PER_ACCOUNT": "20/h",
+        "GB_LIMITS_SIGN_IN_OVERALL": "500/h",
+        "GB_PROXY_CLIENT_IP_HEADER": "CF-Connecting-IP",
+        "GB_PROXY_EDGE_SECRET": "s3cret",
+        "GB_PROXY_TRUST_FORWARDED_FOR": "true",
     }.items():
-        monkeypatch.setenv(f"GLASSBOWL_{name}", value)
+        monkeypatch.setenv(name, value)
     settings = Settings(_env_file=None)
-    assert settings.free_events_per_month == Rate(3, MONTH)
-    assert settings.sign_in_rate_per_email == Rate(2, timedelta(minutes=10))
-    assert settings.sign_in_rate_per_ip == Rate(50, HOUR)
-    assert settings.import_rate_per_account == Rate(20, HOUR)
-    assert settings.sign_in_rate_overall == Rate(500, HOUR)
-    assert settings.client_ip_header == "CF-Connecting-IP"
-    assert settings.edge_secret is not None
-    assert settings.edge_secret.get_secret_value() == "s3cret"
-    assert settings.trust_forwarded_for
+    assert settings.limits == LimitSettings(
+        free_events_per_month=Rate(3, MONTH),
+        sign_in_per_email=Rate(2, timedelta(minutes=10)),
+        sign_in_per_ip=Rate(50, HOUR),
+        imports_per_account=Rate(20, HOUR),
+        sign_in_overall=Rate(500, HOUR),
+    )
+    assert settings.proxy.client_ip_header == "CF-Connecting-IP"
+    assert settings.proxy.edge_secret is not None
+    assert settings.proxy.edge_secret.get_secret_value() == "s3cret"
+    assert settings.proxy.trust_forwarded_for
 
 
 def test_a_key_acts_its_share_in_any_window_then_waits_for_the_oldest() -> None:
@@ -168,13 +171,12 @@ def test_the_free_event_cap_counts_the_window_and_says_when_one_frees_up() -> No
 def make_limited_app(database_url: str, clock: FakeClock, outbox: Outbox) -> Callable[..., FastAPI]:
     """Apps like the shared fixture's, with tight limits a test can set."""
 
-    def make(**limits: object) -> FastAPI:
-        settings = Settings(
-            database_url=database_url,
-            secure_cookies=False,
-            resolver_enabled=False,
-            retention_enabled=False,
-            **limits,  # type: ignore[arg-type]
+    def make(limits: LimitSettings | None = None, proxy: ProxySettings | None = None) -> FastAPI:
+        settings = local_settings(
+            database_url,
+            retention=RetentionSettings(enabled=False),
+            limits=limits or LimitSettings(),
+            proxy=proxy or ProxySettings(),
         )
         return create_app(settings, email_sender=outbox, clock=clock)
 
@@ -210,9 +212,11 @@ def test_sign_in_links_are_limited_per_inbox_per_ip_and_overall(
     clock: FakeClock,
 ) -> None:
     app = make_limited_app(
-        sign_in_rate_per_email=Rate(2, timedelta(minutes=15)),
-        sign_in_rate_per_ip=Rate(5, HOUR),
-        sign_in_rate_overall=Rate(4, HOUR),
+        LimitSettings(
+            sign_in_per_email=Rate(2, timedelta(minutes=15)),
+            sign_in_per_ip=Rate(5, HOUR),
+            sign_in_overall=Rate(4, HOUR),
+        )
     )
     client = open_client(app)
 
@@ -243,7 +247,9 @@ def test_the_overall_limit_protects_the_email_quota(
     open_client: Callable[[FastAPI], TestClient],
     outbox: Outbox,
 ) -> None:
-    app = make_limited_app(sign_in_rate_overall=Rate(2, HOUR), trust_forwarded_for=True)
+    app = make_limited_app(
+        LimitSettings(sign_in_overall=Rate(2, HOUR)), ProxySettings(trust_forwarded_for=True)
+    )
     client = open_client(app)
     for n in (1, 2, 3):
         response = client.post(
@@ -258,7 +264,7 @@ def test_the_overall_limit_protects_the_email_quota(
 
 @pytest.mark.db
 @pytest.mark.parametrize(
-    ("settings", "headers", "counted_as"),
+    ("proxy", "headers", "counted_as"),
     [
         ({}, {"CF-Connecting-IP": "203.0.113.1", "X-Forwarded-For": "203.0.113.2"}, "peer"),
         ({"trust_forwarded_for": True}, {"X-Forwarded-For": "6.6.6.6, 203.0.113.2"}, "203.0.113.2"),
@@ -296,11 +302,11 @@ def test_the_overall_limit_protects_the_email_quota(
 )
 def test_the_client_address_comes_from_the_most_trusted_source(
     make_limited_app: Callable[..., FastAPI],
-    settings: dict[str, object],
+    proxy: dict[str, object],
     headers: dict[str, str],
     counted_as: str,
 ) -> None:
-    app = make_limited_app(**settings)
+    app = make_limited_app(proxy=ProxySettings.model_validate(proxy))
     with TestClient(app, headers=CLIENT_HEADERS) as client:
         assert client.post("/auth/sign-in", json={"email": "ada@example.com"}, headers=headers)
         seen = app.state.rate_limits.sign_in_per_ip._seen
@@ -314,7 +320,7 @@ def test_uploads_are_rate_limited_per_account(
     open_client: Callable[[FastAPI], TestClient],
     outbox: Outbox,
 ) -> None:
-    app = make_limited_app(import_rate_per_account=Rate(3, HOUR))
+    app = make_limited_app(LimitSettings(imports_per_account=Rate(3, HOUR)))
     ada = _signed_in(open_client(app), outbox, "ada@example.com")
     event_id = event_with(ada, 3)  # one upload
     paste = {"text": "Ada\nBen"}
@@ -341,7 +347,7 @@ def test_an_account_starts_a_capped_number_of_free_events_a_month(
     clock: FakeClock,
     database_url: str,
 ) -> None:
-    app = make_limited_app(free_events_per_month=Rate(2, MONTH))
+    app = make_limited_app(LimitSettings(free_events_per_month=Rate(2, MONTH)))
     ada = _signed_in(open_client(app), outbox, "ada@example.com")
 
     def create(name: str) -> tuple[int, Any]:

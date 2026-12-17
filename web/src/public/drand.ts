@@ -11,3 +11,6 @@ const CHAIN_HASH = '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84
 
 /** Where anyone can fetch ``round``'s randomness and signature from drand itself. */
 export const beaconUrl = (round: number) => `https://api.drand.sh/${CHAIN_HASH}/public/${round}`
+
+/** A drand round number with thousands separators, as the design shows it: "12,483,281". */
+export const formatRound = (beaconRound: number) => beaconRound.toLocaleString('en-US')

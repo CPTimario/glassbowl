@@ -1,4 +1,5 @@
-"""Request dependencies: settings, the clock, email, the signed-in account and the services."""
+"""Request dependencies: settings, the clock, email, rate limits, the signed-in account, the
+client's address and the services."""
 
 import hmac
 from typing import Annotated
@@ -8,7 +9,7 @@ from fastapi import Cookie, Depends, Request
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.db import SessionDep
-from glassbowl_server.email import EmailSender
+from glassbowl_server.integrations.email import EmailSender
 from glassbowl_server.models import Account
 from glassbowl_server.rate_limits import RateLimits, ip_key
 from glassbowl_server.services.auth import AuthService
@@ -32,8 +33,15 @@ def get_email_sender(request: Request) -> EmailSender:
     return sender
 
 
+def get_rate_limits(request: Request) -> RateLimits:
+    limits: RateLimits = request.app.state.rate_limits
+    return limits
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ClockDep = Annotated[Clock, Depends(get_clock)]
 EmailDep = Annotated[EmailSender, Depends(get_email_sender)]
+RateLimitsDep = Annotated[RateLimits, Depends(get_rate_limits)]
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
 
 
@@ -41,9 +49,10 @@ def get_auth_service(
     session: SessionDep,
     settings: SettingsDep,
     email: EmailDep,
-    clock: Annotated[Clock, Depends(get_clock)],
+    clock: ClockDep,
+    limits: RateLimitsDep,
 ) -> AuthService:
-    return AuthService(session, settings, email, clock)
+    return AuthService(session, settings, email, clock, limits)
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
@@ -56,9 +65,6 @@ async def get_current_account(auth: AuthServiceDep, session_token: SessionCookie
 CurrentAccount = Annotated[Account, Depends(get_current_account)]
 
 
-ClockDep = Annotated[Clock, Depends(get_clock)]
-
-
 def get_event_service(
     session: SessionDep,
     account: CurrentAccount,
@@ -66,18 +72,10 @@ def get_event_service(
     settings: SettingsDep,
     clock: ClockDep,
 ) -> EventService:
-    return EventService(session, account, email, settings.app_url, clock)
+    return EventService(session, account, email, settings.app.url, clock)
 
 
 EventServiceDep = Annotated[EventService, Depends(get_event_service)]
-
-
-def get_rate_limits(request: Request) -> RateLimits:
-    limits: RateLimits = request.app.state.rate_limits
-    return limits
-
-
-RateLimitsDep = Annotated[RateLimits, Depends(get_rate_limits)]
 
 
 EDGE_HEADER = "X-Glassbowl-Edge"
@@ -91,11 +89,11 @@ def client_ip(request: Request, settings: SettingsDep) -> str:
     2. the last ``X-Forwarded-For`` entry, added by the platform's proxy, if trusted;
     3. the connection's own address."""
     candidates: list[str] = []
-    if settings.client_ip_header and settings.edge_secret:
+    if settings.proxy.client_ip_header and settings.proxy.edge_secret:
         sent = request.headers.get(EDGE_HEADER, "").encode()
-        if hmac.compare_digest(sent, settings.edge_secret.get_secret_value().encode()):
-            candidates.append(request.headers.get(settings.client_ip_header, ""))
-    if settings.trust_forwarded_for:
+        if hmac.compare_digest(sent, settings.proxy.edge_secret.get_secret_value().encode()):
+            candidates.append(request.headers.get(settings.proxy.client_ip_header, ""))
+    if settings.proxy.trust_forwarded_for:
         candidates.append(request.headers.get("X-Forwarded-For", "").rpartition(",")[2])
     candidates.append(request.client.host if request.client else "")
     for candidate in candidates:

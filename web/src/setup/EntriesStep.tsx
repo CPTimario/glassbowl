@@ -5,10 +5,10 @@ import { importPaste, importUpload, inspectUpload, listEntries } from '../api'
 import { DropZone } from '../components/ui/controls'
 import { pastedLines } from '../components/ui/pasted'
 import { PasteBox } from '../components/ui/TextField'
+import { messageOf } from '../lib/errorMessages'
 
 import { useSetup } from './context'
 import { autoIdRange } from './ids'
-import { messageOf } from './messages'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
 

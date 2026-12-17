@@ -81,24 +81,31 @@ def main(
 
 
 def _text(verdict: Verdict) -> str:
+    return _checked_text(verdict) if verdict.ok else _failed_text(verdict)
+
+
+def _checked_text(verdict: Verdict) -> str:
     s = verdict.summary
-    head = f"Up to audit record {verdict.upto}, fingerprint {verdict.head or 'none'}."
-    if verdict.ok:
-        counts = (
-            f"{s.batches} {'batch' if s.batches == 1 else 'batches'}, {s.winners}"
-            f" {'winner' if s.winners == 1 else 'winners'}, {s.redraws}"
-            f" {'redraw' if s.redraws == 1 else 'redraws'}, {s.voids}"
-            f" {'void' if s.voids == 1 else 'voids'}"
-        )
-        return "\n".join(
-            [
-                f"✓ Checked: {counts}.",
-                f"  Random numbers: {_SOURCES[verdict.beacons]}.",
-                f"  {_safe(head)}",
-                "  Compare that fingerprint with one shown at the event: a record cut short or"
-                " rewritten afterwards would still check out on its own.",
-            ]
-        )
+    counts = ", ".join(
+        [
+            _count(s.batches, "batch", "batches"),
+            _count(s.winners, "winner", "winners"),
+            _count(s.redraws, "redraw", "redraws"),
+            _count(s.voids, "void", "voids"),
+        ]
+    )
+    return "\n".join(
+        [
+            f"✓ Checked: {counts}.",
+            f"  Random numbers: {_SOURCES[verdict.beacons]}.",
+            f"  {_safe(_head(verdict))}",
+            "  Compare that fingerprint with one shown at the event: a record cut short or"
+            " rewritten afterwards would still check out on its own.",
+        ]
+    )
+
+
+def _failed_text(verdict: Verdict) -> str:
     heading = "? Not checked" if verdict.inconclusive else "✗ Doesn't match"
     lines = [f"{heading}: {_safe(verdict.problem or '')}"]
     if verdict.difference:
@@ -109,8 +116,16 @@ def _text(verdict: Verdict) -> str:
         ]
     if verdict.checked:
         lines.append(f"  Checked before that: {', '.join(verdict.checked)}.")
-    lines.append(f"  {_safe(head)}")
+    lines.append(f"  {_safe(_head(verdict))}")
     return "\n".join(lines)
+
+
+def _head(verdict: Verdict) -> str:
+    return f"Up to audit record {verdict.upto}, fingerprint {verdict.head or 'none'}."
+
+
+def _count(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
 
 
 def _safe(text: str) -> str:

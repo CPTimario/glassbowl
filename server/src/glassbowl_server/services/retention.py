@@ -3,7 +3,7 @@
 It runs inside the server, but never on a timer of its own: Neon's free compute sleeps only after
 five minutes without queries, and an hourly query would keep it awake for good. Instead a request
 that opens a database session pokes it (``db.get_session``), and it runs at most once every
-``retention_sweep_every``. While nobody uses the app, nothing runs; deletion then waits for the
+``GB_RETENTION_SWEEP_EVERY``. While nobody uses the app, nothing runs; deletion then waits for the
 next request, which comes with the next sign-in, audit page or draw.
 """
 
@@ -16,9 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_server.clock import Clock
 from glassbowl_server.models import Event
-from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.retention import RetentionRepository
-from glassbowl_server.retention import deletion_due
+from glassbowl_server.rules.retention import deletion_due
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ class RetentionSweep:
         async with self.sessionmaker() as session:
             # Under the event's lock, and checked again: an import, a draw or a new date may
             # have come in since the list was read.
-            await EntryRepository(session, event_id).lock_event()
+            await lock_event(session, event_id)
             repository = RetentionRepository(session)
             current = await repository.candidates(event_id)
             if not current or not _is_due(*current[0], now):

@@ -5,8 +5,8 @@ import { Button } from '../components/ui/Button'
 import { Toggle } from '../components/ui/controls'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { TextField } from '../components/ui/TextField'
+import { fieldError, messageOf } from '../lib/errorMessages'
 
-import { fieldError, messageOf } from './messages'
 import { REVEAL_OPTIONS } from './reveal'
 import './setup.css'
 

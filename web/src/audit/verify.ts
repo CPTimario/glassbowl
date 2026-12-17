@@ -19,6 +19,7 @@ import {
   verifyBeacon,
 } from 'glassbowl-draw'
 
+import { shortHash } from '../components/ui/shortHash'
 import type { PublicEntry, PublicResult } from '../public/publicApi'
 import { formatBeacon } from './record'
 
@@ -222,7 +223,7 @@ function checkShape(bundle: Bundle): void {
   if (!fine) throw new Mismatch('This record is incomplete or malformed: it can’t be checked.')
 }
 
-/* The shape every verifier holds a bundle to, the same in glassbowl-verify (``verify.py``), so
+/* The shape every verifier holds a bundle to, the same in glassbowl-verify (``shape.py``), so
  * an odd field gets the same verdict from both: integers are never booleans or fractions, and
  * times are UTC, ``YYYY-MM-DDTHH:MM:SS[.ffffff]Z``, and real dates. */
 
@@ -404,8 +405,8 @@ function checkBatch(bundle: Bundle, i: number, replayed: Batch, beacons: Map<num
   if (bytesToHex(genuine.randomness) !== used || copy?.randomness !== used) {
     throw new Mismatch(`${name}: the random number used isn’t drand’s round ${round}.`, i, {
       label: 'Random number',
-      published: shortHex(used),
-      rerun: shortHex(bytesToHex(genuine.randomness)),
+      published: shortHash(used),
+      rerun: shortHash(bytesToHex(genuine.randomness)),
       note: `drand’s round ${formatBeacon(round)} is a different number, so this batch wasn’t drawn with the random number it was locked in to.`,
     })
   }
@@ -535,8 +536,6 @@ function ordinal(n: number): string {
   const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
   return `${n}${suffix}`
 }
-
-const shortHex = (hex: string) => (hex.length > 12 ? `${hex.slice(0, 8)}…${hex.slice(-4)}` : hex)
 
 const batchName = (batch: Batch) => `Round ${batch.round} · Batch ${batch.batch}`
 const list = (ids: readonly string[]) => (ids.length === 0 ? 'none' : ids.join(', '))

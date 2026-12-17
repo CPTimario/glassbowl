@@ -1,25 +1,24 @@
-import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { type ComponentProps, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 
 import { apiUrl, type RevealMode } from '../api'
-import { useNow } from '../console/time'
-import { auditPath, type PresenterMessage, type PresenterStatus, presenterChannel } from './channel'
+import { useNow } from '../lib/time'
+import { auditPath } from '../paths'
 import { type PublicIndex, publicEvent } from '../public/publicApi'
+import { usePublicState } from '../public/usePublicState'
+
 import { BetweenScreen, CountdownScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'
 import { initialShow, showReducer } from './show'
+import { useConsoleLink } from './useConsoleLink'
 import { useOperatorView } from './useOperatorView'
-import { usePublicState } from '../public/usePublicState'
-import { viewOf } from './view'
+import { usePresenterControls } from './usePresenterControls'
+import { type View, viewOf } from './view'
 import './presenter.css'
 
-const NEXT_KEYS = new Set([' ', 'Enter', 'ArrowRight', 'ArrowDown', 'PageDown', 'n', 'N'])
-const PREVIOUS_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'PageUp'])
 /** How long the keyboard hint stays up, unless the window goes full screen first. */
 const HINT_MS = 10000
 /** How long a new version waits for its labels before going on screen without them. */
 const LABEL_WAIT_MS = 2000
-/** A click this soon after the window came to the front was the click that brought it. */
-const FOCUS_CLICK_MS = 500
 
 /** The presenter window (issue #21): what the room sees on the projector. It shows only results
  * that are already public, polled from the public views; the countdown to the random number is
@@ -75,121 +74,23 @@ export function PresenterPage() {
   const next = useCallback(() => dispatch({ type: 'next', ...pressing.current }), [])
   const previous = useCallback(() => dispatch({ type: 'previous', ...pressing.current }), [])
 
-  // Tell the console what's on screen: when it opens, when asked, and whenever that changes.
-  const statusJson = JSON.stringify({
-    type: 'status',
-    online: live.online,
-    showing: shown.showing,
-    more: shown.more,
-  } satisfies PresenterStatus)
-  const status = useRef(statusJson)
-  const channel = useRef<BroadcastChannel | null>(null)
-  useEffect(() => {
-    const opened = presenterChannel(eventId)
-    channel.current = opened
-    if (!opened) return
-    const say = (message: PresenterMessage) => opened.postMessage(message)
-    opened.onmessage = ({ data }: MessageEvent<PresenterMessage>) => {
-      if (data.type === 'ping') say(JSON.parse(status.current) as PresenterStatus)
-      else if (data.type === 'reveal-modes') setOverrides(data.modes)
-      else if (data.type === 'next') next()
-      else if (data.type === 'nudge') poke()
-    }
-    const closing = () => say({ type: 'closed' })
-    window.addEventListener('pagehide', closing)
-    return () => {
-      window.removeEventListener('pagehide', closing)
-      closing()
-      opened.close()
-      channel.current = null
-    }
-  }, [eventId, next, poke])
-  // Runs after the channel opens, on mount too: that's the "I'm open" message.
-  useEffect(() => {
-    status.current = statusJson
-    channel.current?.postMessage(JSON.parse(statusJson) as PresenterStatus)
-  }, [statusJson])
-
-  // The keyboard and clickers (which send Page Down / Page Up or the arrows); F for full screen.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return
-      if (NEXT_KEYS.has(event.key)) next()
-      else if (PREVIOUS_KEYS.has(event.key)) previous()
-      else if (event.key === 'f' || event.key === 'F') toggleFullscreen()
-      else return
-      event.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [next, previous])
-
-  // A click is Next too, for a mouse on the projector's computer; but not the click that brings
-  // the window to the front, nor one on the audit link.
-  const focusedAt = useRef(0)
-  useEffect(() => {
-    const onFocus = () => {
-      focusedAt.current = Date.now()
-    }
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [])
-  const onClick = (event: MouseEvent) => {
-    if ((event.target as Element).closest('a')) return
-    if (Date.now() - focusedAt.current < FOCUS_CLICK_MS) return
-    next()
-  }
+  useConsoleLink(
+    eventId,
+    { online: live.online, showing: shown.showing, more: shown.more },
+    { onModes: setOverrides, onNext: next, onNudge: poke },
+  )
+  const onClick = usePresenterControls(next, previous)
 
   const hint = useHint()
   const checkUrl = `${window.location.origin}${auditPath(eventId)}`
   const brand = useBrand(eventId)
   const stage = { name: operator.name, online: live.online, checkUrl, ...brand }
-  const view = shown.view
-
-  let screen
-  if (live.missing) {
-    screen = (
-      <Stage {...stage} pool="void">
-        <Message>This presenter link doesn’t match an event. Open it from the event’s console.</Message>
-      </Stage>
-    )
-  } else if (view.kind === 'loading') {
-    screen = (
-      <Stage {...stage} pool="between">
-        <Message>{live.online ? 'Loading the draw…' : 'Glassbowl can’t be reached yet. Trying again…'}</Message>
-      </Stage>
-    )
-  } else if (view.kind === 'between') {
-    screen = (
-      <Stage {...stage} pool="between" resting>
-        <BetweenScreen eyebrow={view.eyebrow} headline={view.headline} checkUrl={checkUrl} />
-      </Stage>
-    )
-  } else if (view.kind === 'countdown') {
-    screen = (
-      <Stage {...stage} pool="countdown" strip={{ kind: 'locked', fingerprint: view.fingerprint }}>
-        <CountdownScreen {...view} left={(view.revealAt - now) / 1000} />
-      </Stage>
-    )
-  } else if (view.kind === 'winners') {
-    screen = (
-      <Stage {...stage} pool="winners" strip={{ kind: 'verified' }}>
-        <WinnersScreen {...view} />
-      </Stage>
-    )
-  } else {
-    screen = (
-      <Stage {...stage} pool="void" strip={{ kind: 'void' }}>
-        <VoidScreen {...view} />
-      </Stage>
-    )
-  }
 
   return (
-    // The keyboard does the same (see above).
+    // The keyboard does the same (usePresenterControls).
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div className="present-root" onClick={onClick}>
-      {screen}
+      <Screen missing={live.missing} view={shown.view} stage={stage} now={now} />
       {hint && (
         <p className="present-hint projector">
           Press F for full screen · Space or → for the next winners · ← to go back
@@ -199,9 +100,50 @@ export function PresenterPage() {
   )
 }
 
-function toggleFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-  else void document.documentElement.requestFullscreen?.().catch(() => {})
+/** What every screen's stage shows: the event, the connection, the audit link and the brand. */
+type StageProps = Omit<ComponentProps<typeof Stage>, 'pool' | 'resting' | 'strip' | 'children'>
+
+/** The screen for what the window has to show, on its stage. */
+function Screen({ missing, view, stage, now }: { missing: boolean; view: View; stage: StageProps; now: number }) {
+  if (missing) {
+    return (
+      <Stage {...stage} pool="void">
+        <Message>This presenter link doesn’t match an event. Open it from the event’s console.</Message>
+      </Stage>
+    )
+  }
+  switch (view.kind) {
+    case 'loading':
+      return (
+        <Stage {...stage} pool="between">
+          <Message>{stage.online ? 'Loading the draw…' : 'Glassbowl can’t be reached yet. Trying again…'}</Message>
+        </Stage>
+      )
+    case 'between':
+      return (
+        <Stage {...stage} pool="between" resting>
+          <BetweenScreen eyebrow={view.eyebrow} headline={view.headline} checkUrl={stage.checkUrl} />
+        </Stage>
+      )
+    case 'countdown':
+      return (
+        <Stage {...stage} pool="countdown" strip={{ kind: 'locked', fingerprint: view.fingerprint }}>
+          <CountdownScreen {...view} left={(view.revealAt - now) / 1000} />
+        </Stage>
+      )
+    case 'winners':
+      return (
+        <Stage {...stage} pool="winners" strip={{ kind: 'verified' }}>
+          <WinnersScreen {...view} />
+        </Stage>
+      )
+    case 'void':
+      return (
+        <Stage {...stage} pool="void" strip={{ kind: 'void' }}>
+          <VoidScreen {...view} />
+        </Stage>
+      )
+  }
 }
 
 /** Whether to show the keyboard hint: for a while after the window opens, and not in full screen. */

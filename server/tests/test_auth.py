@@ -2,12 +2,13 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from app_settings import local_settings
 from fakes import FakeClock, Outbox, SignIn
 from fastapi.testclient import TestClient
 
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
-from glassbowl_server.config import Settings
-from glassbowl_server.csrf import CLIENT_HEADER
+from glassbowl_server.config import AuthSettings
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.repositories.accounts import SignInTokenRepository
 
@@ -37,8 +38,8 @@ def test_sign_in_by_link_opens_a_cookie_session(client: TestClient, outbox: Outb
 def test_session_cookie_is_secure_by_default(
     database_url: str, outbox: Outbox, clock: FakeClock
 ) -> None:
-    assert Settings.model_fields["secure_cookies"].default is True  # whatever .env says locally
-    settings = Settings(database_url=database_url, secure_cookies=True, log_emails=False)
+    assert AuthSettings().secure_cookies  # the default, whatever .env says locally
+    settings = local_settings(database_url, auth=AuthSettings(secure_cookies=True))
     app = create_app(settings, email_sender=outbox, clock=clock)
     with TestClient(app, headers={CLIENT_HEADER: "tests"}) as client:
         token = _request_link(client, outbox, "ada@example.com")
@@ -48,9 +49,7 @@ def test_session_cookie_is_secure_by_default(
 
 def test_the_app_refuses_to_start_without_an_email_provider() -> None:
     with pytest.raises(RuntimeError, match="email provider"):
-        create_app(
-            Settings(database_url="postgresql+asyncpg://nobody@127.0.0.1:1/none", log_emails=False)
-        )
+        create_app(local_settings())
 
 
 def test_unsafe_requests_need_the_client_header(sign_in: SignIn) -> None:

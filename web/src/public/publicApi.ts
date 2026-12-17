@@ -42,6 +42,8 @@ export type PublicResult = {
   voidReason: string | null
 }
 
+const publicPath = (eventId: string) => `/public/events/${encodeURIComponent(eventId)}`
+
 /** A request that hasn't answered in this long has stalled (venue Wi-Fi): give up and retry. */
 const TIMEOUT_MS = 8000
 
@@ -91,7 +93,7 @@ export async function publicVersion(eventId: string, known: number | null): Prom
   let response: Response
   try {
     // The browser's HTTP cache would answer the version poll itself; the ETag is checked here.
-    response = await get(`/public/events/${encodeURIComponent(eventId)}/version`, { headers, cache: 'no-store' })
+    response = await get(`${publicPath(eventId)}/version`, { headers, cache: 'no-store' })
   } catch (error) {
     if (error instanceof PublicError && (error.status === 404 || error.status === 422)) throw new MissingEvent()
     throw error
@@ -126,22 +128,22 @@ export type PublicEntry = { id: string; privateHash: string; leafHash: string }
 /** ``fresh`` skips the browser's minute-long copy: asked again because the list may have been
  * locked in since. */
 export async function publicEvent(eventId: string, { fresh = false }: { fresh?: boolean } = {}): Promise<PublicEvent> {
-  const response = await get(`/public/events/${encodeURIComponent(eventId)}`, { cache: fresh ? 'no-cache' : 'default' })
+  const response = await get(publicPath(eventId), { cache: fresh ? 'no-cache' : 'default' })
   return (await response.json()) as PublicEvent
 }
 
 export const publicEntries = (eventId: string) =>
-  publicView<PublicEntry[]>(`/public/events/${encodeURIComponent(eventId)}/entries`)
+  publicView<PublicEntry[]>(`${publicPath(eventId)}/entries`)
 
 /** Where the bundle up to audit record ``upto`` lives: it never changes, so anyone can fetch the
  * exact record a check ran on. */
 export const bundleAt = (eventId: string, upto: number) =>
-  `${API_URL}/public/events/${encodeURIComponent(eventId)}/bundles/${upto}`
+  `${API_URL}${publicPath(eventId)}/bundles/${upto}`
 
 /** The latest audit bundle, everything needed to re-run every draw offline, as a file to save. It's
  * fetched rather than linked: the API is another origin, where browsers ignore ``download``. */
 export async function publicBundle(eventId: string): Promise<{ blob: Blob; name: string }> {
-  const response = await get(`/public/events/${encodeURIComponent(eventId)}/bundle`, { timeout: BUNDLE_TIMEOUT_MS })
+  const response = await get(`${publicPath(eventId)}/bundle`, { timeout: BUNDLE_TIMEOUT_MS })
   // The redirect lands on ``.../bundles/<upto>``: the file is named after the record it goes up to.
   const upto = /\/bundles\/(\d+)$/.exec(response.url)?.[1]
   return { blob: await response.blob(), name: upto ? `glassbowl-${eventId}-${upto}.json` : `glassbowl-${eventId}.json` }

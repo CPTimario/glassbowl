@@ -1,4 +1,5 @@
 import type { RevealMode } from '../api'
+import { presenterPath } from '../paths'
 
 /** What the console and the presenter window (``/events/:id/present``, issue #21) say to each
  * other. They run in the same browser, so they talk over a ``BroadcastChannel`` named per event;
@@ -33,11 +34,6 @@ export type PresenterMessage =
 export type PresenterStatus = Extract<PresenterMessage, { type: 'status' }>
 
 export const channelName = (eventId: string) => `glassbowl-presenter-${eventId}`
-
-export const presenterPath = (eventId: string) => `/events/${encodeURIComponent(eventId)}/present`
-
-/** The event's public audit page (#22), where anyone can check every draw. */
-export const auditPath = (eventId: string) => `/v/${encodeURIComponent(eventId)}`
 
 /** Opens the presenter window, or brings it to the front if it's open. */
 export function openPresenter(eventId: string) {

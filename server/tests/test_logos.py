@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from paid import event_with, paid_event, set_plan
 
-from glassbowl_server import logos
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan
+from glassbowl_server.rules import logos
 
 
 def png(width: int = 2, height: int = 1) -> bytes:

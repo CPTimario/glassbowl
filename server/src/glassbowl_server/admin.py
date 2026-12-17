@@ -2,7 +2,7 @@
 
 Granting a custom plan (#50) happens here rather than behind an admin route, so there is no
 endpoint to protect or to get wrong: whoever can run this already holds the database's
-credentials. It connects with ``GLASSBOWL_DATABASE_URL`` as the app does, as the
+credentials. It connects with ``GB_DATABASE_URL`` as the app does, as the
 ``glassbowl_app`` role, so it can't touch the audit log beyond appending to it.
 
     uv run --env-file .env.production glassbowl-admin show EVENT_ID
@@ -21,12 +21,12 @@ from typing import TextIO
 
 from sqlalchemy import make_url
 
-from glassbowl_server import plans
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import DomainError, NotFoundError
 from glassbowl_server.repositories.admin import EventOverview, event_overview
+from glassbowl_server.rules import plans
 from glassbowl_server.services.plans import PlanService
 
 Ask = Callable[[str], str]
@@ -83,9 +83,9 @@ async def run(
 ) -> int:
     """Run one command; 0 if it did what it says, 1 if it was refused or not confirmed."""
     args = _parser().parse_args(argv)
-    url = make_url(str(settings.database_url))
+    url = make_url(str(settings.database.url))
     print(f"Database: {url.host}/{url.database}", file=out)  # which one, without the password
-    engine = create_engine(str(settings.database_url))
+    engine = create_engine(str(settings.database.url))
     try:
         async with create_sessionmaker(engine)() as session:
             event = await event_overview(session, args.event_id)

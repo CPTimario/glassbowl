@@ -4,8 +4,8 @@ import { Link } from 'react-router'
 import { type CheckoutStep, type EventSummary, startCheckout } from '../api'
 import { TicketIcon, UploadIcon } from '../components/icons'
 import { buttonClass } from '../components/ui/buttonClass'
+import { messageOf } from '../lib/errorMessages'
 
-import { messageOf } from './messages'
 import { CONTACT, CONTACT_REPLY, customPlanMailto, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
 import { setupPath } from './steps'
 import type { CheckoutReturn } from './useCheckoutReturn'
@@ -119,7 +119,7 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
 const NOTES = {
   waiting: 'Payment received, updating your event…',
   done: 'Event Pass added. Thank you!',
-  slow: 'Your payment is taking longer than usual to reach us. Reload the page in a minute; if the pass still isn’t there, email hello@glassbowl.app.',
+  slow: `Your payment is taking longer than usual to reach us. Reload the page in a minute; if the pass still isn’t there, email ${CONTACT}.`,
   cancelled: 'Payment cancelled. Nothing was charged.',
 } as const
 

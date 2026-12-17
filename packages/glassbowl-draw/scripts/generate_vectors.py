@@ -195,8 +195,16 @@ def _redraw(events: list[dict[str, Any]], slot: int, reason: str) -> dict[str, A
     }
 
 
-def _scenarios() -> list[tuple[str, list[dict[str, Any]]]]:
-    scenarios: list[tuple[str, list[dict[str, Any]]]] = []
+type Scenario = tuple[str, list[dict[str, Any]]]
+
+
+def _scenarios() -> list[Scenario]:
+    """Every replay case: the rules at work, then the events they refuse."""
+    return _rule_scenarios() + _error_scenarios()
+
+
+def _rule_scenarios() -> list[Scenario]:
+    scenarios: list[Scenario] = []
 
     exclude = [
         _commit(1, 1, 2, 1000),
@@ -260,8 +268,11 @@ def _scenarios() -> list[tuple[str, list[dict[str, Any]]]]:
         _reveal(2, 1, "dq r2"),
     ]
     scenarios.append(("disqualified entries leave the pool for their round", disqualified))
+    return scenarios
 
-    errors: list[tuple[str, list[dict[str, Any]]]] = [
+
+def _error_scenarios() -> list[Scenario]:
+    errors: list[Scenario] = [
         ("error: a batch number is skipped", [_commit(1, 2, 2, 100)]),
         (
             "error: commit before the previous batch is revealed",
@@ -300,7 +311,7 @@ def _scenarios() -> list[tuple[str, list[dict[str, Any]]]]:
     replaced.append(_redraw(replaced, 0, "no-show"))
     replaced.append({**replaced[-1], "entryId": first, "reason": "again"})
     errors.append(("error: a replaced winner can't be redrawn again", replaced))
-    return scenarios + errors
+    return errors
 
 
 def _invalid_events() -> list[dict[str, Any]]:

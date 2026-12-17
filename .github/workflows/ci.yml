@@ -31,9 +31,9 @@ jobs:
           --health-retries 15
     env:
       # A throwaway database for this run only; the names mean nothing outside it.
-      GLASSBOWL_TEST_DATABASE_URL: postgresql+asyncpg://ci_owner@localhost:5432/glassbowl_test
-      GLASSBOWL_TEST_APP_LOGIN: ci_app_test
-      GLASSBOWL_REQUIRE_DB: "1"
+      TEST_DATABASE_URL: postgresql+asyncpg://ci_owner@localhost:5432/glassbowl_test
+      TEST_APP_LOGIN: ci_app_test
+      TEST_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2

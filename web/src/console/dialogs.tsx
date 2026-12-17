@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
 
 import { type Batch, type RoundState, redrawWinner, voidBatch } from '../api'
 import { RedrawIcon, VoidIcon } from '../components/icons'
@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button'
 import { Callout } from '../components/ui/controls'
 import { Dialog } from '../components/ui/Dialog'
 import { SelectField, TextField } from '../components/ui/TextField'
-import { fieldError, messageOf } from '../setup/messages'
+import { fieldError, messageOf } from '../lib/errorMessages'
 
 import { ordinal } from './progress'
 
@@ -17,9 +17,9 @@ type Props = {
   onClose: () => void
 }
 
-/** Screen 4.4: replace one winner of the latest batch with the next in the locked-in order. */
-export function RedrawDialog({ eventId, batch, onDone, onClose }: Props) {
-  const [entryId, setEntryId] = useState(batch.winners[0]?.id ?? '')
+/** The reason both dialogs ask for and the form around it: a reason is required (it goes on the
+ * public record), and ``send`` gets it trimmed. */
+function useReasonForm(send: (reason: string) => Promise<RoundState>, onDone: (state: RoundState) => void) {
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -33,24 +33,39 @@ export function RedrawDialog({ eventId, batch, onDone, onClose }: Props) {
     setBusy(true)
     setFailure(null)
     try {
-      onDone(await redrawWinner(eventId, batch.round, batch.batch, entryId, reason.trim()))
+      onDone(await send(reason.trim()))
     } catch (error) {
       setFailure(error)
       setBusy(false)
     }
   }
 
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!busy) void submit()
+  }
   const reasonError = missing && !reason.trim() ? 'Say why, for the public record.' : fieldError(failure, 'reason')
+  /** A failure that isn't about the reason, for the alert above the buttons. */
+  const otherFailure = failure && !reasonError ? messageOf(failure) : null
+  return { reason, setReason, reasonError, otherFailure, busy, onSubmit }
+}
+
+function FailureAlert({ message }: { message: string | null }) {
+  return message ? (
+    <p role="alert" className="alert">
+      {message}
+    </p>
+  ) : null
+}
+
+/** Screen 4.4: replace one winner of the latest batch with the next in the locked-in order. */
+export function RedrawDialog({ eventId, batch, onDone, onClose }: Props) {
+  const [entryId, setEntryId] = useState(batch.winners[0]?.id ?? '')
+  const form = useReasonForm((reason) => redrawWinner(eventId, batch.round, batch.batch, entryId, reason), onDone)
+
   return (
     <Dialog title="Redraw a winner" icon={<RedrawIcon size={24} />} onClose={onClose}>
-      <form
-        className="dialog__form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!busy) void submit()
-        }}
-      >
+      <form className="dialog__form" noValidate onSubmit={form.onSubmit}>
         <SelectField
           label="Winner who can’t take the prize"
           value={entryId}
@@ -62,24 +77,20 @@ export function RedrawDialog({ eventId, batch, onDone, onClose }: Props) {
         />
         <TextField
           label="Reason (required)"
-          value={reason}
+          value={form.reason}
           maxLength={200}
           placeholder="e.g. Not here when called"
           helper="Shown on the public record next to the redraw."
-          error={reasonError}
-          onChange={(change) => setReason(change.target.value)}
+          error={form.reasonError}
+          onChange={(change) => form.setReason(change.target.value)}
         />
         <Callout>
           The next in the locked-in order wins. Nobody picks the replacement, and {entryId} can’t win again this
           round.
         </Callout>
-        {failure && !reasonError ? (
-          <p role="alert" className="alert">
-            {messageOf(failure)}
-          </p>
-        ) : null}
+        <FailureAlert message={form.otherFailure} />
         <div className="dialog__actions">
-          <Button type="submit" aria-busy={busy || undefined} disabled={busy}>
+          <Button type="submit" aria-busy={form.busy || undefined} disabled={form.busy}>
             <RedrawIcon />
             Redraw {entryId}
           </Button>
@@ -94,48 +105,22 @@ export function RedrawDialog({ eventId, batch, onDone, onClose }: Props) {
 
 /** Screen 4.5: void the latest batch (owner only). It stays in the record, marked void. */
 export function VoidDialog({ eventId, batch, voids, onDone, onClose }: Props & { voids: number }) {
-  const [reason, setReason] = useState('')
-  const [missing, setMissing] = useState(false)
-  const [failure, setFailure] = useState<unknown>(null)
-  const [busy, setBusy] = useState(false)
+  const form = useReasonForm((reason) => voidBatch(eventId, batch.round, batch.batch, reason), onDone)
 
-  const submit = async () => {
-    if (!reason.trim()) {
-      setMissing(true)
-      return
-    }
-    setBusy(true)
-    setFailure(null)
-    try {
-      onDone(await voidBatch(eventId, batch.round, batch.batch, reason.trim()))
-    } catch (error) {
-      setFailure(error)
-      setBusy(false)
-    }
-  }
-
-  const reasonError = missing && !reason.trim() ? 'Say why, for the public record.' : fieldError(failure, 'reason')
   return (
     <Dialog title={`Void batch ${batch.batch}?`} icon={<VoidIcon size={24} />} tone="danger" onClose={onClose}>
-      <form
-        className="dialog__form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!busy) void submit()
-        }}
-      >
+      <form className="dialog__form" noValidate onSubmit={form.onSubmit}>
         <p>
           Only the event owner can void. Use it when a batch can’t stand, for example the wrong round was drawn.
         </p>
         <TextField
           label="Reason (required)"
-          value={reason}
+          value={form.reason}
           maxLength={200}
           placeholder="e.g. Drawn for the wrong prize table"
           helper="Shown on the public record."
-          error={reasonError}
-          onChange={(change) => setReason(change.target.value)}
+          error={form.reasonError}
+          onChange={(change) => form.setReason(change.target.value)}
         />
         <div className="callout callout--stack">
           <p>
@@ -146,13 +131,9 @@ export function VoidDialog({ eventId, batch, voids, onDone, onClose }: Props & {
             Voids are counted publicly. This would be the {ordinal(voids + 1)} in this event.
           </p>
         </div>
-        {failure && !reasonError ? (
-          <p role="alert" className="alert">
-            {messageOf(failure)}
-          </p>
-        ) : null}
+        <FailureAlert message={form.otherFailure} />
         <div className="dialog__actions">
-          <Button type="submit" variant="danger" aria-busy={busy || undefined} disabled={busy}>
+          <Button type="submit" variant="danger" aria-busy={form.busy || undefined} disabled={form.busy}>
             <VoidIcon size={20} />
             Void batch {batch.batch}
           </Button>

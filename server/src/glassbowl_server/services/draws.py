@@ -21,11 +21,10 @@ from glassbowl_draw.raffle import (
     ReplayError,
     Void,
 )
-from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
-from glassbowl_server.draws.log import draw_events, event_json
+from glassbowl_server.draws.log import committed_round, draw_events, event_json
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import (
     AlreadyVoidedError,
@@ -44,6 +43,8 @@ from glassbowl_server.errors import (
 from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event
+from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 
@@ -164,7 +165,7 @@ class DrawService:
 
     async def add_round(self, event_id: uuid.UUID, settings: RoundSettings) -> Round:
         await self.events.authorize(event_id, Action.CONFIGURE_ROUNDS)
-        event = await EntryRepository(self.session, event_id).lock_event()
+        event = await lock_event(self.session, event_id)
         rounds = RoundRepository(self.session, event_id)
         number = await rounds.next_number()
         plans.check_rounds(event, number)
@@ -179,7 +180,7 @@ class DrawService:
     ) -> Round:
         """Change a round's settings; refused once its first batch is committed."""
         await self.events.authorize(event_id, Action.CONFIGURE_ROUNDS)
-        await EntryRepository(self.session, event_id).lock_event()
+        await lock_event(self.session, event_id)
         round_ = await self._round(event_id, number)
         events = await draw_events(self.events.audit(event_id))
         if any(e["type"] == "commit" and e["round"] == number for e in events):
@@ -261,7 +262,7 @@ class DrawService:
         """Replace one winner with the batch's next unused alternate. Nobody picks it: it's the
         next position of the sequence committed before the beacon."""
         await self.events.authorize(event_id, Action.REDRAW)
-        await EntryRepository(self.session, event_id).lock_event()
+        await lock_event(self.session, event_id)
         draws = await self._draws(event_id, number)
         batch = draws.batch(number, batch_number)
         if batch is not draws.batches[-1]:
@@ -281,7 +282,7 @@ class DrawService:
     ) -> RoundState:
         """Void the latest batch. Its result stays in the log; the next draw commits afresh."""
         await self.events.authorize(event_id, Action.VOID)
-        await EntryRepository(self.session, event_id).lock_event()
+        await lock_event(self.session, event_id)
         draws = await self._draws(event_id, number)
         batch = draws.batch(number, batch_number)
         if not batch.counts:
@@ -298,7 +299,7 @@ class DrawService:
     async def void_round(self, event_id: uuid.UUID, number: int, reason: str) -> RoundState:
         """Void every batch of the latest round, newest first."""
         await self.events.authorize(event_id, Action.VOID)
-        await EntryRepository(self.session, event_id).lock_event()
+        await lock_event(self.session, event_id)
         draws = await self._draws(event_id, number)
         counting = draws.counting()
         mine = [b for b in counting if b.round == number]
@@ -313,8 +314,7 @@ class DrawService:
     def _require_no_due_beacon(self, batch: Batch) -> None:
         """A pending batch can be voided only before its beacon is out. After that anyone can
         work out its winners, so its result must reach the log first."""
-        beacon_round = batch.commitment["beaconRound"]
-        assert isinstance(beacon_round, int)
+        beacon_round = committed_round(batch)
         if batch.status is BatchStatus.COMMITTED and self.clock() >= _due_at(beacon_round):
             raise BeaconDueError(
                 f"drand round {beacon_round} is out; wait for the batch to be revealed, then void"
@@ -352,8 +352,7 @@ class DrawService:
         await self.events.authorize(event_id, Action.DRAW)
         latest = await self._latest_beacon_round()  # before the lock: it's a network call
         latest_at = self.clock()
-        entries = EntryRepository(self.session, event_id)
-        event = await entries.lock_event()  # draws for one event happen one at a time
+        event = await lock_event(self.session, event_id)  # draws for one event happen one at a time
         if event.frozen_at is None:
             raise ConflictError("freeze the entry list before drawing")
         round_ = await self._round(event_id, number)
@@ -405,11 +404,9 @@ class DrawService:
         return batch
 
     def _beacon_round(self, batches: list[Batch], latest: int) -> int:
-        beacon_round = round_at((self.clock() + self.settings.beacon_lead).timestamp())
+        beacon_round = round_at((self.clock() + self.settings.draws.beacon_lead).timestamp())
         if batches:
-            previous = batches[-1].commitment["beaconRound"]
-            assert isinstance(previous, int)
-            beacon_round = max(beacon_round, previous + 1)
+            beacon_round = max(beacon_round, committed_round(batches[-1]) + 1)
         if beacon_round <= latest:
             raise BeaconRoundAlreadyPastError(
                 f"drand has already published round {latest}, so round {beacon_round} can't be"
@@ -429,7 +426,7 @@ class DrawService:
         rounds_after = beacon_round - latest - 1
         by_drand = rounds_after * PERIOD_SECONDS - (now - latest_at).total_seconds()
         lead = min(by_clock, by_drand)
-        if lead < self.settings.beacon_min_lead.total_seconds():
+        if lead < self.settings.draws.beacon_min_lead.total_seconds():
             raise BeaconLeadTooShortError(
                 f"drand round {beacon_round} may be out within {max(lead, 0):.0f} s, too soon to"
                 " commit to safely; draw again"

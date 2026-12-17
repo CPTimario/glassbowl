@@ -39,6 +39,7 @@ from glassbowl_server.models import PendingBatch
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import PendingBatchRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class Resolver:
 
     async def run(self) -> None:
         """Resolve batches as they fall due until cancelled, idle while none are pending."""
-        interval = self.settings.resolver_interval.total_seconds()
+        interval = self.settings.draws.resolver_interval.total_seconds()
         while True:
             self._wake.clear()  # before reading, so a commit during the pass isn't missed
             try:
@@ -120,7 +121,7 @@ class Resolver:
             forged = isinstance(error, BeaconSignatureInvalidError)
             if forged:
                 logger.error("drand round %s: forged beacons: %s", pending.beacon_round, error)
-            if self.clock() < pending.due_at + self.settings.beacon_unavailable_after:
+            if self.clock() < pending.due_at + self.settings.draws.beacon_unavailable_after:
                 if not forged:
                     logger.warning("drand round %s not available: %s", pending.beacon_round, error)
                 return False
@@ -147,7 +148,7 @@ class Resolver:
         event_id: uuid.UUID = seen.event_id
         async with self.sessionmaker() as session:
             entries = EntryRepository(session, event_id)
-            await entries.lock_event()
+            await lock_event(session, event_id)
             pending = PendingBatchRepository(session)
             current = await pending.for_event(event_id)
             if current is None or (current.round, current.batch, current.beacon_round) != (

@@ -5,7 +5,7 @@ Every audit append sends ``NOTIFY glassbowl_audit, '<event id>:<seq>'`` in its o
 process or instance wrote it. The broker holds one ``LISTEN`` connection, and only while at least
 one console is subscribed: Neon's free compute sleeps after five minutes without queries, and an
 open connection would keep it awake. ``LISTEN`` needs a session-level connection, so in production
-this uses Neon's direct endpoint (``GLASSBOWL_LISTEN_DATABASE_URL``), not the transaction pooler.
+this uses Neon's direct endpoint (``GB_DATABASE_LISTEN_URL``), not the transaction pooler.
 
 Notifications carry only the seq; streams read the records themselves, so a lost or coalesced
 notification costs nothing but latency. If the connection drops, every subscriber's queue gets

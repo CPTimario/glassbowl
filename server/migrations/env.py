@@ -18,7 +18,7 @@ def _database_url() -> str:
     if url:
         return url
     settings = Settings()
-    return str(settings.migration_database_url or settings.database_url)
+    return str(settings.database.migration_url or settings.database.url)
 
 
 def _run(connection: Connection) -> None:
