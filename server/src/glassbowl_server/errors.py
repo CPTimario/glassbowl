@@ -51,7 +51,7 @@ class DuplicateIdsError(InvalidInputError):
 
 class PlanLimitExceededError(DomainError):
     """The event's plan doesn't allow this. ``details`` names the limit, the plan and what lifts
-    it: ``"event_pass"`` or ``"contact"``."""
+    it: ``"event_pass"``, or ``null`` when no plan does (over the Event Pass)."""
 
     code = "plan_limit_exceeded"
 

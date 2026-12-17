@@ -23,7 +23,7 @@ The owner imports the list as CSV, Excel (.xlsx, choosing the sheet), TXT, or a 
 | Unpacked workbook | 200 MB |
 | Uploads per account | `GB_LIMITS_IMPORTS_PER_ACCOUNT` (60 an hour) |
 
-Plan limits (Free 1,000 entries, Event Pass 3,000, custom up to 20,000) are checked at the freeze: see [Plans and payments](plans-and-payments.md).
+Plan limits (Free 1,000 entries, Event Pass 3,000) are checked at the freeze: see [Plans and payments](plans-and-payments.md).
 
 ## Freezing (locking in)
 

@@ -87,7 +87,7 @@ def pass_metadata(event_id: uuid.UUID) -> dict[str, str | int | float | bool]:
 
 def pass_event(metadata: MetadataOutputType) -> uuid.UUID | None:
     """The event an order bought the Event Pass for, or ``None`` if it isn't an Event Pass. The
-    plan marker counts too: a custom plan's order may carry the event's ID as well."""
+    plan marker counts too: another product's order may carry the event's ID as well."""
     if metadata.get("plan") != Plan.PASS.value:
         return None
     try:

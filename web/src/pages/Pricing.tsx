@@ -4,7 +4,7 @@ import { TickIcon, TicketIcon } from '../components/icons'
 import { Lockup } from '../components/Logo'
 import { PoolMotif } from '../components/PoolMotif'
 import { buttonClass } from '../components/ui/buttonClass'
-import { CONTACT_REPLY, customPlanMailto, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../setup/plan'
+import { EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../setup/plan'
 import './Pricing.css'
 
 const count = (n: number) => n.toLocaleString('en-US')
@@ -13,9 +13,10 @@ type Plan = {
   name: string
   ticket?: boolean
   price: string
-  per: string
+  per?: string
   features: string[]
-  action: { label: string; to?: string; href?: string; primary?: boolean }
+  /** No ``to``: not available yet, so a muted price and a disabled button. */
+  action: { label: string; to?: string; primary?: boolean }
   featured?: boolean
 }
 
@@ -49,19 +50,18 @@ const PLANS: Plan[] = [
     featured: true,
   },
   {
-    name: 'Custom plan',
+    // Custom plans come back once designed (#50): shown, but nothing to click.
+    name: 'Larger events',
     ticket: true,
-    price: 'By quote',
-    per: 'per event',
+    price: 'Coming soon',
     features: [
       `More than ${count(EVENT_PASS_ENTRIES)} entries`,
       'Unlimited rounds',
       'Invite helpers to run the draw',
       'Your logo on the projector',
       'Everything in Free',
-      `A quote ${CONTACT_REPLY}`,
     ],
-    action: { label: 'Contact us', href: customPlanMailto() },
+    action: { label: 'Not available yet' },
   },
 ]
 
@@ -96,7 +96,8 @@ export function Pricing() {
                 {plan.name}
               </h2>
               <p className="plan__price">
-                <span className="plan__amount">{plan.price}</span> <span className="plan__per">{plan.per}</span>
+                <span className={plan.action.to ? 'plan__amount' : 'plan__amount plan__amount--soon'}>{plan.price}</span>
+                {plan.per && <span className="plan__per"> {plan.per}</span>}
               </p>
               <ul className="plan__features">
                 {plan.features.map((feature) => (
@@ -106,25 +107,21 @@ export function Pricing() {
                   </li>
                 ))}
               </ul>
-              {plan.action.href ? (
-                <a href={plan.action.href} className={buttonClass('secondary')}>
-                  {plan.action.label}
-                </a>
-              ) : (
-                <Link to={plan.action.to ?? '/'} className={buttonClass(plan.action.primary ? undefined : 'secondary')}>
+              {plan.action.to ? (
+                <Link to={plan.action.to} className={buttonClass(plan.action.primary ? undefined : 'secondary')}>
                   {plan.action.label}
                 </Link>
+              ) : (
+                <button type="button" className={buttonClass('secondary')} disabled>
+                  {plan.action.label}
+                </button>
               )}
             </li>
           ))}
         </ul>
         <p className="pricing__footnote">
-          Prices in US$, plus any VAT or sales tax due where you are. A pass belongs to one event once its list is
-          locked in.
-        </p>
-        <p className="pricing__footnote">
-          Our reseller is Polar (polar.sh), the merchant of record for every purchase: it takes the payment, charges the
-          tax and handles refunds.
+          Prices in US$. Polar (polar.sh), our reseller and the merchant of record, adds any VAT or sales tax due where
+          you are, and handles payments and refunds. A pass belongs to one event once its list is locked in.
         </p>
       </main>
       <PoolMotif className="pricing__pool" />

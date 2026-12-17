@@ -3,12 +3,14 @@ bound to the event at the freeze, and verification the same on every plan."""
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
 
 import pytest
 from drawing import add_round, frozen_event, revealed
 from fakes import FakeBeacons, FakeClock, Outbox, SignIn
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from paid import event_with, set_plan
 from sqlalchemy import CheckConstraint, Table, text
@@ -62,13 +64,16 @@ def test_the_error_says_what_lifts_the_limit() -> None:
         "requested": 1_001,
     }
     assert status_code_for(free.value) == 402
-    # Beyond the pass, only a custom plan helps: contact us.
+    # Beyond the pass nothing lifts it, and no quote is offered.
     for event, count in ((_event(), 3_001), (_event(Plan.PASS), 3_001)):
         with pytest.raises(PlanLimitExceededError) as beyond:
             plans.check_entries(event, count)
         assert beyond.value.details is not None
-        assert beyond.value.details["lift"] == "contact"
-        assert "hello@glassbowl.app" in beyond.value.message
+        assert beyond.value.details["lift"] is None
+        assert beyond.value.message.endswith(
+            "The Event Pass, up to 3,000 entries, is the largest plan for now."
+        )
+        assert "@" not in beyond.value.message
 
 
 def test_free_events_have_three_rounds_and_paid_ones_any_number() -> None:
@@ -144,7 +149,7 @@ def test_an_event_pass_freezes_3000_entries_but_not_3001(
     set_plan(database_url, over, Plan.PASS)
     response = ada.post(f"/events/{over}/entries/freeze")
     assert response.status_code == 402
-    assert response.json()["error"]["details"]["lift"] == "contact"
+    assert response.json()["error"]["details"]["lift"] is None
     at_limit = event_with(ada, 3_000, "Autumn fair")
     set_plan(database_url, at_limit, Plan.PASS)
     assert _freeze(ada, at_limit) == 200
@@ -356,3 +361,20 @@ def test_verification_is_the_same_on_every_plan(
     assert [b.commitment_hash.hex() for b in replayed] == [
         b["commitmentHash"] for b in bundle["batches"]
     ]
+
+
+@db
+def test_organisers_cant_set_or_change_a_plan(
+    sign_in: SignIn, make_app: Callable[[], FastAPI]
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = ada.post("/events", json={"name": "Gala"}).json()["id"]
+    for sent in ({"plan": "CUSTOM"}, {"entry_limit": 20000}, {"limits": {"entries": 20000}}):
+        assert ada.patch(f"/events/{event_id}", json=sent).status_code == 422
+        created = ada.post("/events", json={"name": "Fair", **sent})
+        assert created.status_code == 422
+    assert ada.get(f"/events/{event_id}").json()["plan"] == "FREE"
+
+    # No route reaches a plan change but the signed Polar webhook.
+    paths = {getattr(route, "path", "") for route in make_app().routes}
+    assert not [p for p in paths if "grant" in p or "plan" in p or "admin" in p]

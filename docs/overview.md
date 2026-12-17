@@ -42,7 +42,7 @@ The answer is *commit, then reveal*: before each batch, Glassbowl publishes a co
 | **Audit log** | The event's append-only, hash-chained record of every change. It becomes public, so it holds account IDs, never emails. |
 | **Audit bundle** | One JSON file with everything needed to verify the event offline. |
 | **Live view** | Per round: whether results reach the projector and phones as they're revealed, or only when the round is complete. |
-| **Plan** | `FREE`, `PASS` (the one-off Event Pass) or `CUSTOM` (a limit granted per event). See [Plans and payments](plans-and-payments.md). |
+| **Plan** | `FREE`, `PASS` (the one-off Event Pass) or `CUSTOM` (a per-event limit, unused in v1 until #50). See [Plans and payments](plans-and-payments.md). |
 
 ## Product decisions
 

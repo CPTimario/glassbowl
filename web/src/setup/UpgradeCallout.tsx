@@ -6,7 +6,7 @@ import { TicketIcon, UploadIcon } from '../components/icons'
 import { buttonClass } from '../components/ui/buttonClass'
 import { messageOf } from '../lib/errorMessages'
 
-import { CONTACT, CONTACT_REPLY, customPlanMailto, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
+import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
 import { setupPath } from './steps'
 import type { CheckoutReturn } from './useCheckoutReturn'
 
@@ -45,8 +45,8 @@ function offer(limit: Limit): string {
 }
 
 /** Screen 3.7 and its kin: the event has reached a limit of its plan. Offers the Event Pass when
- * it would lift it (paid on Polar's page, which sends the organiser back to ``step``), and
- * contact otherwise. */
+ * it would lift it (paid on Polar's page, which sends the organiser back to ``step``); otherwise
+ * says the Event Pass is the largest plan for now. */
 export function UpgradeCallout({ event, limit, step }: { event: EventSummary; limit: Limit; step: CheckoutStep }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -84,8 +84,8 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
           </p>
         ) : (
           <p>
-            For a list this size, email us at <a href={customPlanMailto(event)}>{CONTACT}</a>. We reply with a quote{' '}
-            {CONTACT_REPLY}, and set the event up once it’s paid. {EITHER_WAY}
+            The Event Pass, up to {count(EVENT_PASS_ENTRIES)} entries, is the largest plan for now: larger events are
+            coming soon. {EITHER_WAY}
           </p>
         )}
         {failure && (
@@ -99,11 +99,7 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
               <TicketIcon />
               {busy ? 'Opening the payment page…' : `Buy Event Pass · ${EVENT_PASS_PRICE}`}
             </button>
-          ) : (
-            <a href={customPlanMailto(event)} className={buttonClass()}>
-              Contact us
-            </a>
-          )}
+          ) : null}
           {limit.kind === 'entries' && (
             <Link to={setupPath(event.id, 'entries')} className={buttonClass('ghost')}>
               <UploadIcon size={16} />

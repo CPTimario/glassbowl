@@ -210,7 +210,7 @@ def test_the_owner_gets_polars_payment_page_for_the_event(
 
 
 @db
-def test_a_list_over_the_event_pass_is_offered_contact_not_checkout(
+def test_a_list_over_the_event_pass_is_told_its_the_largest_plan_not_offered_checkout(
     sign_in: SignIn, payment_gateway: FakeGateway
 ) -> None:
     ada = sign_in("ada@example.com")
@@ -224,11 +224,12 @@ def test_a_list_over_the_event_pass_is_offered_contact_not_checkout(
     assert error["details"] == {
         "limit": "entries",
         "plan": "PASS",
-        "lift": "contact",
+        "lift": None,
         "allowed": 3_000,
         "requested": 3_001,
     }
-    assert "hello@glassbowl.app" in error["message"]
+    assert "largest plan for now" in error["message"]
+    assert "@" not in error["message"]
     assert len(payment_gateway.requests) == 1
 
 
