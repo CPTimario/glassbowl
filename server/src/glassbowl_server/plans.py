@@ -22,6 +22,8 @@ CUSTOM_MAX_ENTRIES = MAX_ENTRIES
 constraint (models and migration 0007) repeats it as 20000; a test keeps them equal."""
 
 CONTACT = "hello@glassbowl.app"
+CONTACT_REPLY = "within one working day"
+"""How soon a request for a custom plan is answered; the web app states it too (``plan.ts``)."""
 
 FREE_EVENTS_PER_MONTH = Rate(10, timedelta(days=30))
 """The default cap on free events one account may start (``Settings.free_events_per_month``)."""
@@ -74,7 +76,7 @@ def _exceeded(
     remedy = (
         f"The Event Pass lifts it{to_pass}."
         if lift == "event_pass"
-        else f"For more, contact us at {CONTACT}."
+        else f"For more, contact us at {CONTACT}: we reply with a quote {CONTACT_REPLY}."
     )
     details: dict[str, object] = {"limit": limit, "plan": plan.value, "lift": lift}
     if allowed is not None:

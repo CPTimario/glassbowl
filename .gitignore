@@ -2,6 +2,11 @@
 CLAUDE.local.md
 docs/
 .env
+.env.*
+!.env.example
+# The web app's build settings hold public URLs only.
+!web/.env.development
+!web/.env.production
 
 # Python
 .venv/

@@ -4,7 +4,7 @@ import { TickIcon, TicketIcon } from '../components/icons'
 import { Lockup } from '../components/Logo'
 import { PoolMotif } from '../components/PoolMotif'
 import { buttonClass } from '../components/ui/buttonClass'
-import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../setup/plan'
+import { CONTACT_REPLY, customPlanMailto, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../setup/plan'
 import './Pricing.css'
 
 const count = (n: number) => n.toLocaleString('en-US')
@@ -59,8 +59,9 @@ const PLANS: Plan[] = [
       'Invite helpers to run the draw',
       'Your logo on the projector',
       'Everything in Free',
+      `A quote ${CONTACT_REPLY}`,
     ],
-    action: { label: 'Contact us', href: `mailto:${CONTACT}` },
+    action: { label: 'Contact us', href: customPlanMailto() },
   },
 ]
 

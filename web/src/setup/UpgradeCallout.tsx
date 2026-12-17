@@ -6,7 +6,7 @@ import { TicketIcon, UploadIcon } from '../components/icons'
 import { buttonClass } from '../components/ui/buttonClass'
 
 import { messageOf } from './messages'
-import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
+import { CONTACT, CONTACT_REPLY, customPlanMailto, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
 import { setupPath } from './steps'
 import type { CheckoutReturn } from './useCheckoutReturn'
 
@@ -84,8 +84,8 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
           </p>
         ) : (
           <p>
-            For a list this size, email us at <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and we’ll set the event up.{' '}
-            {EITHER_WAY}
+            For a list this size, email us at <a href={customPlanMailto(event)}>{CONTACT}</a>. We reply with a quote{' '}
+            {CONTACT_REPLY}, and set the event up once it’s paid. {EITHER_WAY}
           </p>
         )}
         {failure && (
@@ -100,7 +100,7 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
               {busy ? 'Opening the payment page…' : `Buy Event Pass · ${EVENT_PASS_PRICE}`}
             </button>
           ) : (
-            <a href={`mailto:${CONTACT}`} className={buttonClass()}>
+            <a href={customPlanMailto(event)} className={buttonClass()}>
               Contact us
             </a>
           )}
