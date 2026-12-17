@@ -1,6 +1,6 @@
-# Local only: personal notes, design docs and settings (see .env.example)
+# Local only: personal notes, plans and design notes, and settings (see .env.example)
 CLAUDE.local.md
-docs/
+plans/
 .env
 .env.*
 !.env.example

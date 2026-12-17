@@ -1,0 +1,55 @@
+# Entry lists
+
+The organiser uploads the list once, picks which column is public, and locks it in before the first draw. After that, IDs and order never change, and the private columns are deleted after the event.
+
+Related: [Overview](overview.md) · [Plans and payments](plans-and-payments.md) · [Accounts and security](accounts-and-security.md)
+
+## Importing
+
+The owner imports the list as CSV, Excel (.xlsx, choosing the sheet), TXT, or a paste of up to 10 lines. `POST /events/{id}/entries/inspect` shows an upload's sheets, columns and first rows before choosing.
+
+- **CSV and Excel:** the owner picks the public ID column (none: `E-0001`… in row order, zero-padded to the list size) and an optional label column (none: the ID is shown). Every column except the ID is private, the label included, so the pool root binds it too. Duplicate or blank IDs are refused, with their rows listed in `details`.
+- **TXT and paste:** one entry per line, blank lines dropped. The line is the label and IDs are assigned.
+- **Values:** Excel numbers are written as Excel shows them (15 significant digits) and midnight dates as dates; a formula without a saved result is refused. CSV and TXT may be UTF-8, UTF-16 (with a BOM) or Windows-1252. Row numbers are the rows a spreadsheet shows.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| File size | 10 MB (larger requests are refused with 413 before anything reads them) |
+| Entries | 20,000 (the hard ceiling; each plan sets its own limit below it) |
+| ID length | 200 characters |
+| Label length | 500 characters |
+| Unpacked workbook | 200 MB |
+| Uploads per account | `LIMITS_IMPORTS_PER_ACCOUNT` (60 an hour) |
+
+Plan limits (Free 1,000 entries, Event Pass 3,000, custom up to 20,000) are checked at the freeze: see [Plans and payments](plans-and-payments.md).
+
+## Freezing (locking in)
+
+`POST /events/{id}/entries/freeze` fixes IDs and order for good and logs `entries.frozen` with the count and the Merkle root (`poolRoot`). It needs a verified email (403 `email_unverified` otherwise).
+
+- Each entry stores `private_hash`, the hash of its private columns, and the entry list returns it, so the root can be recomputed even after the columns are deleted.
+- Database triggers reject any change to a frozen event's entries except clearing `private` and `label` (the app may update only those two columns), and any change to its `frozen_at` and `pool_root`.
+- The plan can't change once the list is frozen (a trigger enforces it).
+
+## Telling entrants their IDs
+
+`GET /events/{id}/entries/export.csv` (owner only) is the ID-to-row export, so the organiser can tell entrants their numbers when IDs were assigned. Cells that would run as spreadsheet formulas are escaped.
+
+## Retention
+
+Every column but the ID (the label included) is private. It's kept for the event's retention period after the event (30 days by default, at most 365), then the retention sweep clears it. Public IDs, private hashes and the audit log stay, so the pool root, the draws and the audit bundle still verify.
+
+"After the event" counts from the end of the later of the event's date and the day of its last audit record, in the event's time zone (UTC without one). So a wrongly set date, or draws that run past it, can't get the list deleted while the event is still going. An event with neither a date nor a frozen list isn't over, so nothing is due for it.
+
+The sweep runs at most every `RETENTION_SWEEP_EVERY` (1 hour), and only when a request uses the database, never on a timer, so it never wakes the database on its own.
+
+## Large lists
+
+Lists go up to 20,000 entries on one small instance, so heavy work stays off the event loop and isn't repeated:
+
+- **Replays are kept.** Each event's draw log, replayed so far, is kept in memory (the 8 most recent events) and extended with new events, so a round read whose log hasn't changed replays nothing and a draw replays one step. A kept replay is used only when its events are a prefix of the log being replayed, so it can be stale but never wrong. After a restart, the first read replays from scratch.
+- **CPU work runs in a worker process.** Reading and hashing an upload, the freeze's Merkle root and replays from scratch run in one worker process, started with the app (about 45 MB). Threads wouldn't do: Python-bound hashing holds the GIL, and the event loop then waits for it after every database round trip. Small steps on a kept replay run in a thread. Entries are stored with `COPY`, not an ORM insert.
+- **Excel:** a workbook is read in one pass unless it holds formulas, which need a second pass to catch formulas without a saved result.
+- **Benchmark:** `just benchmark` runs imports, the freeze and a round of 50 batches at 5,000 and 20,000 entries.
