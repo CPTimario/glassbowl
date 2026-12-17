@@ -24,8 +24,24 @@ const ACCOUNT = { id: 'a1', email: 'jo.smith@example.com' }
 const EVENTS = {
   status: 200,
   body: [
-    { id: 'e1', name: 'Spring Fair Raffle 2027', role: 'owner', frozen_at: '2027-04-01T10:00:00Z', pool_root: 'ab' },
-    { id: 'e2', name: 'Parish Bazaar Draw', role: 'operator', frozen_at: null, pool_root: null },
+    {
+      id: 'e1',
+      name: 'Spring Fair Raffle 2027',
+      role: 'owner',
+      frozen_at: '2027-04-01T10:00:00Z',
+      pool_root: 'ab',
+      plan: 'PASS',
+      limits: { entries: 3000, rounds: null, operators: true, logo: true },
+    },
+    {
+      id: 'e2',
+      name: 'Parish Bazaar Draw',
+      role: 'operator',
+      frozen_at: null,
+      pool_root: null,
+      plan: 'FREE',
+      limits: { entries: 1000, rounds: 3, operators: false, logo: false },
+    },
   ],
 }
 const signInHeading = () => screen.findByRole('heading', { name: 'Sign in' })
@@ -124,11 +140,13 @@ test('nothing shows until the server is awake', async () => {
   await signInHeading()
 })
 
-test('the start page lists the events with their role and status', async () => {
+test('the start page lists the events with their plan, role and status', async () => {
   fakeApi({ 'GET /health': HEALTHY, 'GET /me': { status: 200, body: ACCOUNT }, 'GET /events': EVENTS })
   open('/')
   const spring = (await screen.findByText('Spring Fair Raffle 2027')).closest('li')
   const bazaar = screen.getByText('Parish Bazaar Draw').closest('li')
+  expect(spring?.querySelector('.badge--pass')?.textContent).toBe('Event Pass')
+  expect(bazaar?.querySelector('.badge--free')?.textContent).toBe('Free')
   expect(spring?.textContent).toContain('Owner')
   expect(spring?.textContent).toContain('List locked in')
   expect(spring?.querySelector('a')?.textContent).toBe('Open console')

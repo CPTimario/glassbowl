@@ -66,6 +66,8 @@ const EVENT = {
   organiser: null,
   frozen_at: '2027-04-01T10:00:00Z',
   pool_root: 'ab'.repeat(32),
+  plan: 'PASS',
+  limits: { entries: 3000, rounds: null, operators: true, logo: true },
 }
 const ROUND: RoundState = {
   number: 1,
@@ -144,6 +146,7 @@ test('the pre-draw check runs, then a batch is locked in, counts down and is rev
   expect(screen.getByText(/The public random number service answered/)).toBeDefined()
   await screen.findByText('The presenter window isn’t open yet', undefined, { timeout: 3000 })
   expect(screen.getAllByRole('button', { name: 'Open presenter window' })).toHaveLength(2) // top bar and check
+  expect(screen.getByText('Event Pass · up to 3,000')).toBeDefined()
   expect(stream().url).toContain('/events/e1/stream?after=7')
 
   await press('Lock in and draw batch 1')
