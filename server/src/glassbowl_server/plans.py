@@ -26,7 +26,7 @@ CONTACT_REPLY = "within one working day"
 """How soon a request for a custom plan is answered; the web app states it too (``plan.ts``)."""
 
 FREE_EVENTS_PER_MONTH = Rate(10, timedelta(days=30))
-"""The default cap on free events one account may start (``Settings.free_events_per_month``)."""
+"""The default cap on free events one account may start (``LIMITS_FREE_EVENTS_PER_MONTH``)."""
 
 Lift = Literal["event_pass", "contact"]
 

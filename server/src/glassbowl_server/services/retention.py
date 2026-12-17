@@ -3,7 +3,7 @@
 It runs inside the server, but never on a timer of its own: Neon's free compute sleeps only after
 five minutes without queries, and an hourly query would keep it awake for good. Instead a request
 that opens a database session pokes it (``db.get_session``), and it runs at most once every
-``retention_sweep_every``. While nobody uses the app, nothing runs; deletion then waits for the
+``RETENTION_SWEEP_EVERY``. While nobody uses the app, nothing runs; deletion then waits for the
 next request, which comes with the next sign-in, audit page or draw.
 """
 

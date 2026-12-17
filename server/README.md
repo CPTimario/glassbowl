@@ -16,7 +16,7 @@ just db-down      # stop Postgres (the data volume is kept)
 
 `docker compose up` builds the API image (`server/Dockerfile`) and runs it with the database; the container migrates, then serves.
 
-Settings come from the environment with the prefix `GLASSBOWL_` (or a `.env` file); see `config.py`. The main ones: `DATABASE_URL` (async SQLAlchemy URL), `APP_URL` (the web app: links in emails, and the one origin CORS allows) and `AUTH_SECURE_COOKIES` (set `false` only for local HTTP, as `.env.example` does).
+Settings come from the environment (or a `.env` file), each variable named after its group: `DATABASE_URL` sets `settings.database.url`; see `config.py` and `.env.example`. The main ones: `DATABASE_URL` (async SQLAlchemy URL), `APP_URL` (the web app: links in emails, and the one origin CORS allows) and `AUTH_SECURE_COOKIES` (set `false` only for local HTTP, as `.env.example` does).
 
 ## Accounts and tenancy
 
