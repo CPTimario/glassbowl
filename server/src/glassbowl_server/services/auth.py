@@ -10,8 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.email import EmailMessage, EmailSender
-from glassbowl_server.errors import InvalidSignInLinkError, UnauthenticatedError
+from glassbowl_server.errors import (
+    InvalidSignInLinkError,
+    RateLimitedError,
+    UnauthenticatedError,
+)
 from glassbowl_server.models import Account
+from glassbowl_server.rate_limits import RateLimits, email_key
 from glassbowl_server.repositories.accounts import (
     AccountRepository,
     SessionRepository,
@@ -36,19 +41,35 @@ class SignedIn:
 
 class AuthService:
     def __init__(
-        self, session: AsyncSession, settings: Settings, email: EmailSender, clock: Clock
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        email: EmailSender,
+        clock: Clock,
+        limits: RateLimits,
     ) -> None:
         self.session = session
         self.settings = settings
         self.email = email
         self.clock = clock
+        self.limits = limits
         self.accounts = AccountRepository(session)
         self.tokens = SignInTokenRepository(session)
         self.sessions = SessionRepository(session)
 
-    async def request_link(self, email: str) -> None:
-        """Email a one-time sign-in link. Behaves the same whether or not the account exists."""
+    async def request_link(self, email: str, ip: str) -> None:
+        """Email a one-time sign-in link. Behaves the same whether or not the account exists.
+
+        An inbox sent its share of links lately gets no more, silently, since the recent ones
+        are there. Raises ``RateLimitedError`` once ``ip``, or everyone together, has asked too
+        often."""
         email = normalise_email(email)
+        self.limits.sign_in_per_ip.hit(ip)  # first, so a refused IP can't use up an inbox's share
+        try:
+            self.limits.sign_in_per_email.hit(email_key(email))
+        except RateLimitedError:
+            return
+        self.limits.sign_in_overall.hit("all")
         token = secrets.token_urlsafe(32)
         expires_at = self.clock() + self.settings.auth.sign_in_link_lifetime
         await self.tokens.add(_hash(token), email, expires_at)

@@ -10,13 +10,9 @@ from glassbowl_server.api.deps import (
     AuthServiceDep,
     ClientIp,
     CurrentAccount,
-    RateLimitsDep,
     SessionCookie,
     SettingsDep,
 )
-from glassbowl_server.errors import RateLimitedError
-from glassbowl_server.rate_limits import email_key
-from glassbowl_server.services.auth import normalise_email
 
 router = APIRouter(tags=["auth"])
 
@@ -35,19 +31,11 @@ class AccountOut(BaseModel):
 
 
 @router.post("/auth/sign-in", status_code=status.HTTP_202_ACCEPTED)
-async def request_sign_in(
-    body: SignInRequest, auth: AuthServiceDep, limits: RateLimitsDep, ip: ClientIp
-) -> None:
+async def request_sign_in(body: SignInRequest, auth: AuthServiceDep, ip: ClientIp) -> None:
     """Email a sign-in link. 202 whether or not the account exists. An inbox sent its share of
     links lately gets 202 without another, since the recent ones are there; 429 once the IP, or
     everyone together, has asked too often."""
-    limits.sign_in_per_ip.hit(ip)  # first, so a refused IP can't use up an inbox's share
-    try:
-        limits.sign_in_per_email.hit(email_key(normalise_email(body.email)))
-    except RateLimitedError:
-        return
-    limits.sign_in_overall.hit("all")
-    await auth.request_link(body.email)
+    await auth.request_link(body.email, ip)
 
 
 @router.post("/auth/sign-in/complete")

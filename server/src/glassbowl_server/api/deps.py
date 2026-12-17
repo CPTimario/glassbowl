@@ -1,4 +1,5 @@
-"""Request dependencies: settings, the clock, email, the signed-in account and the services."""
+"""Request dependencies: settings, the clock, email, rate limits, the signed-in account, the
+client's address and the services."""
 
 import hmac
 from typing import Annotated
@@ -32,8 +33,15 @@ def get_email_sender(request: Request) -> EmailSender:
     return sender
 
 
+def get_rate_limits(request: Request) -> RateLimits:
+    limits: RateLimits = request.app.state.rate_limits
+    return limits
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ClockDep = Annotated[Clock, Depends(get_clock)]
 EmailDep = Annotated[EmailSender, Depends(get_email_sender)]
+RateLimitsDep = Annotated[RateLimits, Depends(get_rate_limits)]
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
 
 
@@ -41,9 +49,10 @@ def get_auth_service(
     session: SessionDep,
     settings: SettingsDep,
     email: EmailDep,
-    clock: Annotated[Clock, Depends(get_clock)],
+    clock: ClockDep,
+    limits: RateLimitsDep,
 ) -> AuthService:
-    return AuthService(session, settings, email, clock)
+    return AuthService(session, settings, email, clock, limits)
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
@@ -54,9 +63,6 @@ async def get_current_account(auth: AuthServiceDep, session_token: SessionCookie
 
 
 CurrentAccount = Annotated[Account, Depends(get_current_account)]
-
-
-ClockDep = Annotated[Clock, Depends(get_clock)]
 
 
 def get_event_service(
@@ -70,14 +76,6 @@ def get_event_service(
 
 
 EventServiceDep = Annotated[EventService, Depends(get_event_service)]
-
-
-def get_rate_limits(request: Request) -> RateLimits:
-    limits: RateLimits = request.app.state.rate_limits
-    return limits
-
-
-RateLimitsDep = Annotated[RateLimits, Depends(get_rate_limits)]
 
 
 EDGE_HEADER = "X-Glassbowl-Edge"
