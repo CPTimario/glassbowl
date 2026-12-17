@@ -18,7 +18,7 @@ from glassbowl_server.clock import Clock
 from glassbowl_server.models import Event
 from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.retention import RetentionRepository
-from glassbowl_server.retention import deletion_due
+from glassbowl_server.rules.retention import deletion_due
 
 logger = logging.getLogger(__name__)
 

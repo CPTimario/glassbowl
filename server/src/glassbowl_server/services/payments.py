@@ -20,15 +20,15 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.errors import ConflictError, InvalidWebhookError, PaymentNotRecordedError
+from glassbowl_server.integrations.payments import CheckoutRequest, PaymentGateway
 from glassbowl_server.models import Event, Payment, Plan
-from glassbowl_server.payments import CheckoutRequest, PaymentGateway
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.event_rows import lock_event, lock_event_if_exists
 from glassbowl_server.repositories.payments import PaymentRepository
+from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 from glassbowl_server.services.plans import PlanService

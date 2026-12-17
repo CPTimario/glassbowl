@@ -6,10 +6,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from pydantic import BaseModel
 
-from glassbowl_server import logos
 from glassbowl_server.api.deps import EventServiceDep
 from glassbowl_server.api.live import FOREVER
 from glassbowl_server.db import SessionDep
+from glassbowl_server.rules import logos
 from glassbowl_server.services.live import PUBLIC_PREFIX
 from glassbowl_server.services.logos import LogoService, public_logo
 

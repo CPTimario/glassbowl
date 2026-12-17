@@ -9,7 +9,7 @@ from fastapi import Cookie, Depends, Request
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.db import SessionDep
-from glassbowl_server.email import EmailSender
+from glassbowl_server.integrations.email import EmailSender
 from glassbowl_server.models import Account
 from glassbowl_server.rate_limits import RateLimits, ip_key
 from glassbowl_server.services.auth import AuthService

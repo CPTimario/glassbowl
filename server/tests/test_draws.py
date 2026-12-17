@@ -29,7 +29,7 @@ from paid import paid_event
 
 from glassbowl_draw.drand import round_at
 from glassbowl_draw.raffle import Entry, Reveal, replay_json
-from glassbowl_server.csrf import CLIENT_HEADER
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.draws.log import event_json
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.models import PendingBatch

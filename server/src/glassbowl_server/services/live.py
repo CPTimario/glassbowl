@@ -15,7 +15,6 @@ from typing import Any, cast
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_draw.raffle import Batch
-from glassbowl_server import plans
 from glassbowl_server.audit.chain import AuditRecord, format_time
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
@@ -35,6 +34,7 @@ from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.logos import LogoRepository
+from glassbowl_server.rules import plans
 
 PUBLIC_PREFIX = "/public/events"
 FROZEN = "entries.frozen"

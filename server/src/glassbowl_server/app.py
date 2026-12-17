@@ -8,23 +8,23 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from glassbowl_server import cpu, health
-from glassbowl_server.api import auth, entries, events, live, logos, payments, rounds
-from glassbowl_server.body_limit import BodySizeLimit
+from glassbowl_server import cpu
+from glassbowl_server.api import auth, entries, events, health, live, logos, payments, rounds
+from glassbowl_server.api.body_limit import BodySizeLimit
+from glassbowl_server.api.cors import install_cors
+from glassbowl_server.api.csrf import require_client_header
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
-from glassbowl_server.cors import install_cors
-from glassbowl_server.csrf import require_client_header
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource, FixtureBeaconSource
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.draws.resolver import Resolver
-from glassbowl_server.email import EmailSender, LogEmailSender, ResendEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
+from glassbowl_server.integrations.email import EmailSender, LogEmailSender, ResendEmailSender
+from glassbowl_server.integrations.payments import NoGateway, PaymentGateway, StripeGateway
 from glassbowl_server.live.broker import Broker, connect_args
 from glassbowl_server.live.caches import ResultCache, VersionCache
-from glassbowl_server.payments import NoGateway, PaymentGateway, StripeGateway
 from glassbowl_server.rate_limits import RateLimiter, RateLimits
 from glassbowl_server.services.bundle import BundleCaches
 from glassbowl_server.services.retention import RetentionSweep

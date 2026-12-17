@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from glassbowl_server.api.deps import ClockDep, EventServiceDep, SettingsDep
 from glassbowl_server.db import SessionDep
-from glassbowl_server.payments import PaymentGateway, verify_webhook
+from glassbowl_server.integrations.payments import PaymentGateway, verify_webhook
 from glassbowl_server.services.payments import CheckoutService, PaymentWebhooks
 
 router = APIRouter(tags=["payments"])

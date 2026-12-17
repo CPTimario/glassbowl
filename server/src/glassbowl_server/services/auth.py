@@ -9,12 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
-from glassbowl_server.email import EmailMessage, EmailSender
 from glassbowl_server.errors import (
     InvalidSignInLinkError,
     RateLimitedError,
     UnauthenticatedError,
 )
+from glassbowl_server.integrations.email import EmailMessage, EmailSender
 from glassbowl_server.models import Account
 from glassbowl_server.rate_limits import RateLimits, email_key
 from glassbowl_server.repositories.accounts import (

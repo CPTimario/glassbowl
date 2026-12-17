@@ -1,6 +1,6 @@
 import type { EventSummary } from '../api'
 
-/** What each plan allows and the Event Pass costs, for the copy (the pricing page). The server's limits (``plans.py``) decide
+/** What each plan allows and the Event Pass costs, for the copy (the pricing page). The server's limits (``rules/plans.py``) decide
  * what it covers, and the Stripe Price (``STRIPE_EVENT_PASS_PRICE``) what it costs: keep
  * the price here in step with it. */
 export const FREE_ENTRIES = 1_000
@@ -8,7 +8,7 @@ export const FREE_ROUNDS = 3
 export const EVENT_PASS_ENTRIES = 3_000
 export const EVENT_PASS_PRICE = '$9'
 export const CONTACT = 'hello@glassbowl.app'
-/** How soon we answer a request for a custom plan: keep in step with ``CONTACT_REPLY`` in ``plans.py``. */
+/** How soon we answer a request for a custom plan: keep in step with ``CONTACT_REPLY`` in the server's ``rules/plans.py``. */
 export const CONTACT_REPLY = 'within one working day'
 
 /** A mailto link for a custom plan, naming the event so the quote and the grant can name it too. */

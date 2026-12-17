@@ -10,11 +10,11 @@ from typing import Annotated
 from fastapi import APIRouter, status
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
-from glassbowl_server import plans, retention
 from glassbowl_server.api.deps import EventServiceDep, SettingsDep
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan, Role
 from glassbowl_server.repositories.events import EventDetails, EventView, Member
+from glassbowl_server.rules import plans, retention
 from glassbowl_server.services.live import logo_url
 
 router = APIRouter(tags=["events"])

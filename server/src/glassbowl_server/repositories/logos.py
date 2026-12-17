@@ -6,8 +6,8 @@ import uuid
 from sqlalchemy import ScalarSelect, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server.logos import Logo
 from glassbowl_server.models import Event, EventLogo
+from glassbowl_server.rules.logos import Logo
 
 
 def logo_digest() -> ScalarSelect[bytes]:

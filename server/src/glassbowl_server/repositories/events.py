@@ -14,10 +14,10 @@ from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server import retention
 from glassbowl_server.models import Account, Event, EventMember, Plan, Role
 from glassbowl_server.repositories.logos import logo_digest
 from glassbowl_server.repositories.retention import last_record_at
+from glassbowl_server.rules import retention
 
 
 @dataclass(frozen=True)

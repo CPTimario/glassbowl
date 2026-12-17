@@ -3,9 +3,9 @@ from app_settings import local_settings
 from fakes import Outbox
 from fastapi.testclient import TestClient
 
+from glassbowl_server.api.cors import allowed_origins, origin_of
 from glassbowl_server.app import create_app
 from glassbowl_server.config import AppSettings
-from glassbowl_server.cors import allowed_origins, origin_of
 
 APP = "https://glassbowl.app"
 

@@ -12,9 +12,9 @@ from pydantic import BaseModel, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from glassbowl_draw.drand import PERIOD_SECONDS
-from glassbowl_server.email import DEFAULT_SENDER
-from glassbowl_server.plans import FREE_EVENTS_PER_MONTH
+from glassbowl_server.integrations.email import DEFAULT_SENDER
 from glassbowl_server.rate_limits import Rate, RateSetting
+from glassbowl_server.rules.plans import FREE_EVENTS_PER_MONTH
 
 RateEnv = Annotated[RateSetting, NoDecode]
 """Read from the environment as written (``5/15m``), not as JSON."""
@@ -166,7 +166,7 @@ class LimitSettings(BaseModel):
 
     imports_per_account: RateEnv = Rate(60, timedelta(hours=1))
     """List uploads (inspect, import and paste) by one account. Counted once the upload has
-    arrived, so it limits the parsing, not the bandwidth (``body_limit.py`` caps that)."""
+    arrived, so it limits the parsing, not the bandwidth (``api/body_limit.py`` caps that)."""
 
 
 class ProxySettings(BaseModel):

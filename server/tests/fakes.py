@@ -8,9 +8,9 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 
 from glassbowl_draw.drand import Beacon, BeaconSignatureInvalidError, BeaconUnavailableError
-from glassbowl_server.email import EmailMessage
 from glassbowl_server.errors import EmailUnavailableError
-from glassbowl_server.payments import Checkout, CheckoutRequest
+from glassbowl_server.integrations.email import EmailMessage
+from glassbowl_server.integrations.payments import Checkout, CheckoutRequest
 
 SignIn = Callable[[str], TestClient]
 

@@ -8,8 +8,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from glassbowl_server.integrations.payments import Checkout
 from glassbowl_server.models import OpenCheckout, Payment, StripeEvent
-from glassbowl_server.payments import Checkout
 
 
 class PaymentRepository:

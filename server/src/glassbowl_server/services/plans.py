@@ -7,13 +7,13 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.errors import ConflictError, InvalidInputError
 from glassbowl_server.models import Event, Plan
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.event_rows import lock_event, set_plan
+from glassbowl_server.rules import plans
 
 STRIPE_REFERENCE = re.compile(
     r"(?:in|pi|ch|py)_[A-Za-z0-9]{8,64}|cs_(?:live|test)_[A-Za-z0-9]{8,128}"

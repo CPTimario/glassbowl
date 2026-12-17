@@ -21,9 +21,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
 from stripe_events import WEBHOOK_SECRET
 
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
 from glassbowl_server.config import LiveSettings, StripeSettings
-from glassbowl_server.csrf import CLIENT_HEADER
 from glassbowl_server.db import Base, create_engine
 
 SERVER_DIR = Path(__file__).parents[1]

@@ -21,7 +21,6 @@ from glassbowl_draw.raffle import (
     ReplayError,
     Void,
 )
-from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
@@ -45,6 +44,7 @@ from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.event_rows import lock_event
+from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 

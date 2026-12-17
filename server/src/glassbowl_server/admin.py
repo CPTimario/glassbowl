@@ -21,12 +21,12 @@ from typing import TextIO
 
 from sqlalchemy import make_url
 
-from glassbowl_server import plans
 from glassbowl_server.clock import Clock, system_clock
 from glassbowl_server.config import Settings
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import DomainError, NotFoundError
 from glassbowl_server.repositories.admin import EventOverview, event_overview
+from glassbowl_server.rules import plans
 from glassbowl_server.services.plans import PlanService
 
 Ask = Callable[[str], str]

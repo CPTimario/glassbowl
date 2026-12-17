@@ -4,10 +4,10 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server import logos, plans
 from glassbowl_server.errors import NotFoundError
 from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.logos import LogoRepository
+from glassbowl_server.rules import logos, plans
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.live import logo_url
 from glassbowl_server.services.permissions import Action

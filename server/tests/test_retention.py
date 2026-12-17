@@ -17,11 +17,11 @@ from sqlalchemy import select, update
 from glassbowl_draw.merkle import entry_leaf_from_hash, merkle_root
 from glassbowl_draw.raffle import Entry as DrawEntry
 from glassbowl_draw.raffle import replay_json
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
-from glassbowl_server.csrf import CLIENT_HEADER
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.models import Entry, Event
-from glassbowl_server.retention import deletion_due
+from glassbowl_server.rules.retention import deletion_due
 from glassbowl_server.services.retention import RetentionSweep
 
 LONDON = ZoneInfo("Europe/London")

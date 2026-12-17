@@ -20,7 +20,7 @@ from stripe_events import PASS_PRICE, charge_refunded, deliver, pay
 from glassbowl_server import admin
 from glassbowl_server.audit.chain import AuditRecord, verify_chain
 from glassbowl_server.db import create_engine, create_sessionmaker
-from glassbowl_server.payments import StripeGateway
+from glassbowl_server.integrations.payments import StripeGateway
 from glassbowl_server.repositories.audit import AuditRepository
 
 REFERENCE = "in_1QxYzAbCdEfGhIjK"

@@ -6,9 +6,9 @@ from app_settings import local_settings
 from fakes import FakeClock, Outbox, SignIn
 from fastapi.testclient import TestClient
 
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
 from glassbowl_server.config import AuthSettings
-from glassbowl_server.csrf import CLIENT_HEADER
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.repositories.accounts import SignInTokenRepository
 

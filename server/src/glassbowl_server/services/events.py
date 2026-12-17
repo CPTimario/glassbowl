@@ -7,16 +7,15 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_server import plans, retention
 from glassbowl_server.audit.chain import GENESIS_HASH, Head
 from glassbowl_server.clock import Clock
-from glassbowl_server.email import EmailMessage, EmailSender
 from glassbowl_server.errors import (
     ConflictError,
     EmailUnavailableError,
     EmailUnverifiedError,
     NotFoundError,
 )
+from glassbowl_server.integrations.email import EmailMessage, EmailSender
 from glassbowl_server.models import Account, Role
 from glassbowl_server.rate_limits import Rate
 from glassbowl_server.repositories.accounts import AccountRepository
@@ -27,6 +26,7 @@ from glassbowl_server.repositories.events import (
     EventView,
     Member,
 )
+from glassbowl_server.rules import plans, retention
 from glassbowl_server.services.auth import normalise_email
 from glassbowl_server.services.permissions import Action, require
 

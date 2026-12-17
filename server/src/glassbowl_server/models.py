@@ -33,7 +33,7 @@ class Role(StrEnum):
 
 
 class Plan(StrEnum):
-    """An event's plan; what each allows is in ``plans.py``."""
+    """An event's plan; what each allows is in ``rules/plans.py``."""
 
     FREE = "FREE"
     PASS = "PASS"
@@ -129,7 +129,7 @@ class Event(Base):
     freeze, set with ``frozen_at`` (see ``plans.live_until``)."""
     retention_days: Mapped[int] = mapped_column(Integer, server_default="30")
     """How many days after the event its entries' private columns are kept (see
-    ``retention.py``)."""
+    ``rules/retention.py``)."""
     private_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the retention sweep cleared the private columns; reset by a new import."""
 
@@ -313,7 +313,7 @@ class StripeEvent(Base):
 
 class EventLogo(Base):
     """A paid event's logo for the presenter window, instead of the "Powered by Glassbowl"
-    badge (see ``logos.py``). Its own table, so loading an event never loads the bytes."""
+    badge (see ``rules/logos.py``). Its own table, so loading an event never loads the bytes."""
 
     __tablename__ = "event_logos"
     __table_args__ = (

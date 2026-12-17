@@ -12,17 +12,17 @@ from fastapi.testclient import TestClient
 from paid import paid_event
 from pydantic import SecretStr
 
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
 from glassbowl_server.config import AppSettings, AuthSettings, EmailSettings
-from glassbowl_server.csrf import CLIENT_HEADER
-from glassbowl_server.email import (
+from glassbowl_server.errors import EmailUnavailableError
+from glassbowl_server.integrations.email import (
     DEFAULT_SENDER,
     RESEND_URL,
     EmailMessage,
     LogEmailSender,
     ResendEmailSender,
 )
-from glassbowl_server.errors import EmailUnavailableError
 
 MESSAGE = EmailMessage(
     to="ada@example.com",

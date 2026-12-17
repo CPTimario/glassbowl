@@ -17,14 +17,14 @@ from fastapi.testclient import TestClient
 from paid import event_with, set_plan
 from sqlalchemy import text
 
-from glassbowl_server import plans
+from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
 from glassbowl_server.config import LimitSettings, ProxySettings, RetentionSettings, Settings
-from glassbowl_server.csrf import CLIENT_HEADER
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.errors import FreeEventCapError, RateLimitedError
 from glassbowl_server.rate_limits import Rate, RateLimiter, email_key, ip_key
 from glassbowl_server.repositories.accounts import AccountRepository
+from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 
 CLIENT_HEADERS = {CLIENT_HEADER: "tests"}
