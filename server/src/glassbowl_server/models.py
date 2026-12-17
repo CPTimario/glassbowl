@@ -259,9 +259,9 @@ class PendingBatch(Base):
 
 
 class Payment(Base):
-    """An Event Pass paid through Stripe Checkout, one row per Checkout Session: the webhook
-    inserts it once, however often Stripe delivers the session. Private: the public audit log
-    carries only the amount and the pass."""
+    """An Event Pass paid through Polar, one row per order: the webhook inserts it once, however
+    often Polar delivers ``order.paid``. Private: the public audit log carries only the amount
+    and the pass."""
 
     __tablename__ = "payments"
     __table_args__ = (
@@ -269,14 +269,15 @@ class Payment(Base):
         CheckConstraint("refunded BETWEEN 0 AND amount", name="refunded_within_amount"),
     )
 
-    checkout_session: Mapped[str] = mapped_column(String(255), primary_key=True)
+    order_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    """Polar's order: what its refund and dispute events name the payment by."""
     event_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("events.id", ondelete="RESTRICT"), index=True
     )
-    payment_intent: Mapped[str | None] = mapped_column(String(255), unique=True)
-    """What Stripe's refund and dispute events name the payment by."""
+    checkout_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    """The checkout session the order came from."""
     amount: Mapped[int] = mapped_column(Integer)
-    """In the currency's smallest unit, as Stripe gives it (cents for US$)."""
+    """What the organiser paid, tax included, in the currency's smallest unit (cents for US$)."""
     currency: Mapped[str] = mapped_column(String(3))
     refunded: Mapped[int] = mapped_column(Integer, server_default="0")
     """How much has been refunded so far, in the same unit."""
@@ -287,7 +288,7 @@ class Payment(Base):
 
 
 class OpenCheckout(Base):
-    """The Checkout Session an event's owner was last sent to, while it can still be paid: a
+    """The checkout session an event's owner was last sent to, while it can still be paid: a
     second "Buy" (another tab, a reload) goes back to it instead of opening a second payment."""
 
     __tablename__ = "open_checkouts"
@@ -295,16 +296,17 @@ class OpenCheckout(Base):
     event_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("events.id", ondelete="RESTRICT"), primary_key=True
     )
-    checkout_session: Mapped[str] = mapped_column(String(255))
+    checkout_id: Mapped[str] = mapped_column(String(255))
     url: Mapped[str] = mapped_column(String(2048))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class StripeEvent(Base):
-    """Stripe webhook events already handled, so a redelivery changes nothing. Inserted in the
-    same transaction as the event's effects: if they fail, Stripe's retry runs them again."""
+class HandledWebhook(Base):
+    """Polar webhook deliveries already handled, by ``webhook-id``, so a redelivery changes
+    nothing. Inserted in the same transaction as the delivery's effects: if they fail, Polar's
+    retry runs them again."""
 
-    __tablename__ = "stripe_events"
+    __tablename__ = "handled_webhooks"
 
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
     type: Mapped[str] = mapped_column(String(100))

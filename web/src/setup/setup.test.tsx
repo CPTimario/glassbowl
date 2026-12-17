@@ -460,14 +460,14 @@ test('searching the list asks the API', async () => {
 
 const listOf = (total: number) => ({ ...ENTRIES, total })
 
-test('a list over the free plan offers the Event Pass, paid on Stripe’s page', async () => {
+test('a list over the free plan offers the Event Pass, paid on Polar’s page', async () => {
   const assign = vi.fn()
   vi.stubGlobal('location', { ...window.location, assign })
   const calls = fakeApi({
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'GET /events/e1/entries': ok(listOf(1500)),
-    'POST /events/e1/checkout': ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' }),
+    'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_1' }),
   })
   open('/events/e1/setup/check')
   await heading('Check the IDs')
@@ -483,7 +483,7 @@ test('a list over the free plan offers the Event Pass, paid on Stripe’s page',
 
   await press('Buy Event Pass · $9')
   expect(calls.some((c) => c.method === 'POST' && c.path === '/events/e1/checkout')).toBe(true)
-  expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_1')
+  expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_1')
 })
 
 test('a list over the Event Pass is offered contact, not checkout', async () => {
@@ -507,7 +507,7 @@ test('a list within the plan has no upgrade prompt', async () => {
   expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false)
 })
 
-test('back from Stripe, the step waits for the payment to land, then carries on', async () => {
+test('back from Polar, the step waits for the payment to land, then carries on', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   let gets = 0
   fakeApi({
@@ -538,7 +538,7 @@ test('a reload while the payment is on its way keeps waiting, with no second Buy
   expect(screen.getByText('Your payment is on its way to us.')).toBeDefined()
 })
 
-test('back from Stripe without paying says nothing was charged', async () => {
+test('back from Polar without paying says nothing was charged', async () => {
   fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(1500)) })
   open('/events/e1/setup/check?checkout=cancelled')
   expect(await screen.findByText('Payment cancelled. Nothing was charged.')).toBeDefined()
@@ -556,7 +556,7 @@ test('the lock step shows the event’s plan', async () => {
   expect(await screen.findByText('Event Pass · up to 3,000 entries')).toBeDefined()
 })
 
-test('the rounds step offers the Event Pass at the Free plan’s third round, and returns there from Stripe', async () => {
+test('the rounds step offers the Event Pass at the Free plan’s third round, and returns there from Polar', async () => {
   const assign = vi.fn()
   vi.stubGlobal('location', { ...window.location, assign })
   const three = [1, 2, 3].map((number) => ({ ...ROUND, number }))
@@ -565,7 +565,7 @@ test('the rounds step offers the Event Pass at the Free plan’s third round, an
     'GET /events/e1': ok(EVENT),
     'GET /events/e1/entries': ok(ENTRIES),
     'GET /events/e1/rounds': ok(three),
-    'POST /events/e1/checkout': ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' }),
+    'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_1' }),
   })
   open('/events/e1/setup/rounds')
   const callout = await screen.findByRole('region', { name: 'Free covers up to 3 rounds.' })
@@ -573,11 +573,11 @@ test('the rounds step offers the Event Pass at the Free plan’s third round, an
   expect(within(callout).getByRole('link', { name: 'Compare plans' }).getAttribute('href')).toBe('/pricing')
   await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
   expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'rounds' })
-  expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_1')
+  expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_1')
   vi.unstubAllGlobals()
 })
 
-test('a lock refused by Free’s one live event offers the Event Pass, and returns there from Stripe', async () => {
+test('a lock refused by Free’s one live event offers the Event Pass, and returns there from Polar', async () => {
   const assign = vi.fn()
   vi.stubGlobal('location', { ...window.location, assign })
   const calls = fakeApi({
@@ -596,7 +596,7 @@ test('a lock refused by Free’s one live event offers the Event Pass, and retur
         },
       },
     },
-    'POST /events/e1/checkout': ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_2' }),
+    'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_2' }),
   })
   open('/events/e1/setup/lock')
   await screen.findByText('3 · IDs E-0001 to E-0003 · no duplicates')
@@ -607,7 +607,7 @@ test('a lock refused by Free’s one live event offers the Event Pass, and retur
   })
   await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
   expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'lock' })
-  expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_2')
+  expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_2')
   vi.unstubAllGlobals()
 })
 

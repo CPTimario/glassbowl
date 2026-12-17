@@ -1,7 +1,6 @@
 """Changing an event's plan: for the payment webhook (#35) and the service operator's grant
 (#50, ``admin.py``), never for organisers, so no route reaches it."""
 
-import re
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,12 +14,17 @@ from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.event_rows import lock_event, set_plan
 from glassbowl_server.rules import plans
 
-STRIPE_REFERENCE = re.compile(
-    r"(?:in|pi|ch|py)_[A-Za-z0-9]{8,64}|cs_(?:live|test)_[A-Za-z0-9]{8,128}"
-)
-"""What a custom plan's payment is logged as: the Stripe invoice (``in_``), PaymentIntent
-(``pi_``), charge (``ch_``) or payment (``py_``) ID, or a Payment Link's Checkout Session
-(``cs_live_…``). Never billing details."""
+
+def order_reference(reference: str) -> str:
+    """What a custom plan's payment is logged as: the ID of the Polar order that paid the quote
+    (a UUID), never billing details. Spelled the one way Polar spells it, so the same order
+    always reads the same in the log."""
+    try:
+        return str(uuid.UUID(reference))
+    except ValueError as error:
+        raise InvalidInputError(
+            "the reference must be the Polar order ID the quote was paid with (a UUID)"
+        ) from error
 
 
 class PlanService:
@@ -39,14 +43,10 @@ class PlanService:
         return event
 
     async def grant(self, event_id: uuid.UUID, entry_limit: int, reference: str) -> Event:
-        """Put the event on a custom plan of ``entry_limit`` entries, paid as Stripe's
-        ``reference`` says, log ``plan.granted`` and commit. Like a pass, only before the list
-        is frozen; granting again changes the limit."""
-        if not STRIPE_REFERENCE.fullmatch(reference):
-            raise InvalidInputError(
-                "the reference must be a Stripe invoice, payment or Checkout Session ID"
-                " (in_…, pi_…, ch_…, py_… or cs_live_…)"
-            )
+        """Put the event on a custom plan of ``entry_limit`` entries, paid by the Polar order
+        ``reference``, log ``plan.granted`` and commit. Like a pass, only before the list is
+        frozen; granting again changes the limit."""
+        reference = order_reference(reference)
         if entry_limit <= plans.PASS_ENTRIES:
             raise InvalidInputError(
                 f"a custom plan is for more than the Event Pass's {plans.PASS_ENTRIES:,} entries"

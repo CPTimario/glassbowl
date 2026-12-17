@@ -73,7 +73,7 @@ Changing one of these is a product decision, not a code change. Details in `docs
 - An entry is one row of the list (a person or a ticket) and can win once per round. Winners of earlier rounds are excluded by default, settable per round. IDs are auto-assigned (`E-0001`…) when the list has none.
 - The presenter reveals each batch in the mode the operator picks: **whole batch** (default; up to 10 winners per screen in a 5 × 2 grid, Next for the next 10) or **one at a time**. Winners appear in committed order. The 10 is a presenting limit only; batch size isn't capped.
 - Pricing: Free up to 1,000 entries per event (3 rounds, owner only, one live free event at a time); a one-off **Event Pass** at $9 per event up to 3,000 entries; above that a custom plan by quote, granted with `glassbowl-admin`. Verification is never paywalled.
-- Payments: currently Stripe Checkout (hosted, one-time) with a signed, idempotent webhook; moving to **Polar** as merchant of record (#72).
+- Payments: **Polar** is the reseller and merchant of record (it handles tax, refunds and disputes); hosted one-time checkout through `polar-sdk`, and a signed, idempotent webhook (Standard Webhooks).
 - Hosting: free tiers, so the only fixed cost is the domain `glassbowl.app`. API on a Render free web service in Frankfurt (`api.glassbowl.app`, sleeps after 15 min idle, kept warm by a Cloudflare Worker pinging `/health`); Postgres on Neon Free in Frankfurt; web app on Cloudflare Pages (`glassbowl.app`); Cloudflare DNS and proxy; email through Resend's HTTP API from `mail.glassbowl.app`. `/health` must stop querying Postgres before deploy (#28).
 - Online only for v1; offline mode is deferred.
 

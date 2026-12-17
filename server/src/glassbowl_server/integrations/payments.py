@@ -1,119 +1,305 @@
-"""Stripe: creating Checkout Sessions for the Event Pass, and checking webhook signatures.
+"""Polar, the merchant of record: checkout sessions for the Event Pass, order lookups and the
+webhook's signature check, through Polar's SDK (``polar-sdk``, pinned to API version 2026-10).
 
-Card details never reach Glassbowl: the organiser pays on Stripe's hosted page, and Stripe tells
-the webhook (``services/payments.py``) when the payment went through.
+Polar sells the pass, so it collects and remits sales taxes and answers disputes. Card details
+never reach Glassbowl: the organiser pays on Polar's hosted page, and Polar tells the webhook
+(``services/payments.py``) when the order is paid. This module turns the SDK's types into the
+few facts the service acts on, so nothing else imports the SDK.
 """
 
 import asyncio
+import json
 import logging
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Protocol
 
-import stripe
+import httpx2
+from polar import PolarError
+from polar.v2026_10 import PolarAsync
+from polar.v2026_10.errors import ResourceNotFound
+from polar.v2026_10.outputs import MetadataOutputType
+from polar.v2026_10.webhooks import (
+    PolarWebhookError,
+    PolarWebhookUnknownTypeError,
+    PolarWebhookVerificationError,
+    WebhookDisputeCreatedPayload,
+    WebhookOrderPaidPayload,
+    WebhookOrderRefundedPayload,
+    WebhookPayload,
+    validate_event,
+)
 
+from glassbowl_server.config import PolarServer
 from glassbowl_server.errors import InvalidWebhookError, PaymentsUnavailableError
 from glassbowl_server.models import Plan
 
 logger = logging.getLogger(__name__)
 
-_NO_PAGE = "the payment page couldn't be opened; try again"
+_TIMEOUT = httpx2.Timeout(10.0, connect=3.0)
+_NOT_SET_UP = "payments aren't set up on this server"
+_UNREACHABLE = "the payment page couldn't be opened; try again"
+_DEAD_ENDS = frozenset({"expired", "failed"})
+"""Checkout statuses whose page can't take a payment any more."""
 
 
 @dataclass(frozen=True)
 class CheckoutRequest:
     event_id: uuid.UUID
     success_url: str
-    cancel_url: str
-    expires_at: datetime
-    """When Stripe stops taking payment on the session: at least 30 minutes ahead."""
+    """Where Polar sends the organiser once they've paid."""
+    return_url: str
+    """Where the checkout page's back link goes: the organiser didn't pay."""
 
 
 @dataclass(frozen=True)
 class Checkout:
-    session_id: str
+    checkout_id: str
     url: str
-    """Stripe's hosted payment page, to send the organiser to."""
+    """Polar's hosted payment page, to send the organiser to."""
+    expires_at: datetime
 
 
 class PaymentGateway(Protocol):
     async def create_checkout(self, request: CheckoutRequest) -> Checkout:
-        """Create a Checkout Session for the Event Pass."""
+        """Create a checkout session for the Event Pass."""
         ...
 
-    async def is_event_pass(self, payment_intent: str) -> bool:
-        """Whether the PaymentIntent was made by one of our Event Pass checkouts (its metadata
-        carries the event's ID and ``plan: PASS``), for a refund or dispute that arrives before
-        its payment."""
+    async def is_checkout_live(self, checkout_id: str) -> bool:
+        """``False`` once the session expired or its payment failed, so sending the organiser
+        back would be a dead end. A confirmed or succeeded one is still live: its page shows the
+        payment going through, which beats a second charge while the order's webhook is on its
+        way."""
+        ...
+
+    async def is_event_pass(self, order_id: str) -> bool:
+        """Whether the order came from one of our Event Pass checkouts, for a dispute that
+        arrives before its order is recorded."""
         ...
 
 
-class StripeGateway:
-    def __init__(self, api_key: str, price: str) -> None:
-        self.client = stripe.StripeClient(api_key, max_network_retries=2)
-        self.price = price
+def pass_metadata(event_id: uuid.UUID) -> dict[str, str | int | float | bool]:
+    """What an Event Pass checkout carries, and Polar copies onto its order."""
+    return {"event_id": str(event_id), "plan": Plan.PASS.value}
+
+
+def pass_event(metadata: MetadataOutputType) -> uuid.UUID | None:
+    """The event an order bought the Event Pass for, or ``None`` if it isn't an Event Pass. The
+    plan marker counts too: a custom plan's order may carry the event's ID as well."""
+    if metadata.get("plan") != Plan.PASS.value:
+        return None
+    try:
+        return uuid.UUID(str(metadata.get("event_id")))
+    except ValueError:
+        return None
+
+
+class PolarGateway:
+    """Polar's API through one SDK client, opened on first use and again after ``close``, so one
+    app can start more than once."""
+
+    def __init__(self, access_token: str, product: str, server: PolarServer) -> None:
+        self.product = product
+        self._token = access_token
+        self._server = server
+        self._polar: PolarAsync | None = None
+        self._opening = asyncio.Lock()  # two first requests open one client, not two
 
     async def create_checkout(self, request: CheckoutRequest) -> Checkout:
-        event_id = str(request.event_id)
-        params: Any = {
-            "mode": "payment",
-            "line_items": [{"price": self.price, "quantity": 1}],
-            "client_reference_id": event_id,
-            "metadata": {"event_id": event_id, "plan": Plan.PASS.value},
-            # Charges, refunds and disputes then carry the event too, in Stripe's dashboard.
-            "payment_intent_data": {"metadata": {"event_id": event_id, "plan": Plan.PASS.value}},
-            "success_url": request.success_url,
-            "cancel_url": request.cancel_url,
-            "expires_at": int(request.expires_at.timestamp()),
-        }
+        polar = await self._client()
         try:
-            # One call per upgrade: the SDK's sync client in a thread, so no async HTTP library.
-            session = await asyncio.to_thread(self.client.v1.checkout.sessions.create, params)
-        except stripe.StripeError as error:
-            logger.error("Stripe refused the Checkout Session: %s", error)
-            raise PaymentsUnavailableError(_NO_PAGE) from error
-        if not session.url:
-            raise PaymentsUnavailableError(_NO_PAGE)
-        return Checkout(session.id, session.url)
+            created = await polar.checkouts.create(
+                products=[self.product],
+                metadata=pass_metadata(request.event_id),
+                success_url=request.success_url,
+                return_url=request.return_url,
+            )
+        except PolarError as error:
+            raise _unavailable("create a checkout", error) from error
+        return Checkout(created.id, created.url, datetime.fromisoformat(created.expires_at))
 
-    async def is_event_pass(self, payment_intent: str) -> bool:
+    async def is_checkout_live(self, checkout_id: str) -> bool:
+        polar = await self._client()
         try:
-            found = await asyncio.to_thread(self.client.v1.payment_intents.retrieve, payment_intent)
-        except stripe.InvalidRequestError:
-            return False  # not on this account
-        except stripe.StripeError as error:
-            raise PaymentsUnavailableError("Stripe couldn't be reached") from error
-        # The plan marker too: a custom plan's invoice may carry the event's ID as well.
-        metadata = found.metadata
-        if not metadata or "event_id" not in metadata or "plan" not in metadata:
+            found = await polar.checkouts.get(checkout_id)
+        except ResourceNotFound:
             return False
-        return bool(metadata["plan"] == Plan.PASS.value)
+        except PolarError as error:
+            raise _unavailable("read a checkout", error) from error
+        return found.status not in _DEAD_ENDS
+
+    async def is_event_pass(self, order_id: str) -> bool:
+        polar = await self._client()
+        try:
+            order = await polar.orders.get(order_id)
+        except ResourceNotFound:
+            return False  # not this organization's
+        except PolarError as error:
+            raise _unavailable("read an order", error) from error
+        return pass_event(order.metadata) is not None
+
+    async def close(self) -> None:
+        if self._polar is not None:
+            await self._polar.__aexit__()
+            self._polar = None
+
+    async def _client(self) -> PolarAsync:
+        async with self._opening:
+            if self._polar is None:
+                # No event queue: Glassbowl sends Polar no usage events, so nothing runs in
+                # the background.
+                polar = PolarAsync(
+                    self._token, environment=self._server, timeout=_TIMEOUT, event_queue=None
+                )
+                self._polar = await polar.__aenter__()
+            return self._polar
+
+
+def _unavailable(doing: str, error: PolarError) -> PaymentsUnavailableError:
+    # The class and status only: Polar's error text can echo what we sent.
+    logger.error(
+        "Polar failed to %s: %s %s", doing, type(error).__name__, getattr(error, "status_code", "")
+    )
+    return PaymentsUnavailableError(_UNREACHABLE)
 
 
 class NoGateway:
-    """For a server without Stripe settings, such as local development."""
+    """For a server without Polar settings, such as local development."""
 
     async def create_checkout(self, request: CheckoutRequest) -> Checkout:
-        raise PaymentsUnavailableError("payments aren't set up on this server")
+        raise PaymentsUnavailableError(_NOT_SET_UP)
 
-    async def is_event_pass(self, payment_intent: str) -> bool:
-        raise PaymentsUnavailableError("payments aren't set up on this server")
+    async def is_checkout_live(self, checkout_id: str) -> bool:
+        raise PaymentsUnavailableError(_NOT_SET_UP)
+
+    async def is_event_pass(self, order_id: str) -> bool:
+        raise PaymentsUnavailableError(_NOT_SET_UP)
 
 
-def verify_webhook(payload: bytes, signature: str | None, secret: str | None) -> dict[str, Any]:
-    """The Stripe event in ``payload``, if ``signature`` (the ``Stripe-Signature`` header) signs
-    these exact bytes with ``secret`` and is under five minutes old, which stops replays of old
-    deliveries. Raises ``InvalidWebhookError`` otherwise."""
+# The webhook's events, as the service sees them. Amounts include tax, in the currency's
+# smallest unit (cents for US$).
+
+
+@dataclass(frozen=True)
+class OrderPaid:
+    order_id: str
+    checkout_id: str | None
+    event_id: uuid.UUID | None
+    """The event the Event Pass is for; ``None`` for an order that isn't one."""
+    amount: int
+    currency: str
+
+
+@dataclass(frozen=True)
+class OrderRefunded:
+    order_id: str
+    is_event_pass: bool
+    refunded: int
+    """Refunded so far over all the order's refunds, not this one alone."""
+    full: bool
+    currency: str
+
+
+@dataclass(frozen=True)
+class DisputeOpened:
+    order_id: str
+    amount: int
+    currency: str
+
+
+type PaymentEvent = OrderPaid | OrderRefunded | DisputeOpened
+
+HANDLED_TYPES = frozenset({"order.paid", "order.refunded", "dispute.created"})
+"""The Polar events that become a ``PaymentEvent`` (``_event``), and the only ones the webhook
+endpoint subscribes to in Polar's dashboard."""
+API_VERSION = "2026-10"
+"""The API version the SDK's models are for: the webhook endpoint must send this one."""
+
+
+@dataclass(frozen=True)
+class WebhookDelivery:
+    id: str
+    """Polar's ``webhook-id``: the same on every retry of one delivery."""
+    type: str
+    event: PaymentEvent | None
+    """``None`` for the types the webhook doesn't act on."""
+
+
+def verify_webhook(
+    payload: bytes, headers: Mapping[str, str], secret: str | None
+) -> WebhookDelivery:
+    """The delivery in ``payload``, if ``headers`` sign these exact bytes with ``secret`` and it
+    is under five minutes old, which stops replays (the SDK checks both, under either of Polar's
+    secret formats). Raises ``InvalidWebhookError`` for a forged, altered or stale delivery, and
+    for one of the handled types that doesn't load."""
     if not secret:
-        raise PaymentsUnavailableError("payments aren't set up on this server")
-    if not signature:
-        raise InvalidWebhookError("the delivery isn't signed")
+        raise PaymentsUnavailableError(_NOT_SET_UP)
     try:
-        event = stripe.Webhook.construct_event(payload, signature, secret)
-    except stripe.SignatureVerificationError as error:
-        raise InvalidWebhookError("the delivery's signature doesn't match") from error
-    except ValueError as error:
-        raise InvalidWebhookError("the delivery isn't a Stripe event") from error
-    data: dict[str, Any] = event.to_dict()
-    return data
+        payload.decode()
+    except UnicodeDecodeError as error:
+        # Before the SDK, which reads the body before the signature and would report this
+        # unsigned junk as a payload it can't load.
+        raise InvalidWebhookError("the delivery isn't signed by Polar") from error
+    lowered = {name.lower(): value for name, value in headers.items()}
+    try:
+        payload_ = validate_event(payload, lowered, secret)
+    except PolarWebhookUnknownTypeError as error:
+        # Signed, but a type this SDK version doesn't know: nothing the webhook acts on.
+        return WebhookDelivery(lowered["webhook-id"], error.event_type or "", None)
+    except PolarWebhookVerificationError as error:
+        raise InvalidWebhookError(f"the delivery isn't signed by Polar: {error}") from error
+    except PolarWebhookError as error:
+        # Signed (the body decodes, so the SDK checked the signature first) but not loadable.
+        # Refused, so Polar retries, only if it's a type the webhook acts on: one it ignores
+        # mustn't pile up retries, and the SDK loads every type it knows.
+        type_, version = _envelope(payload)
+        if type_ not in HANDLED_TYPES:
+            return WebhookDelivery(lowered["webhook-id"], type_ or "", None)
+        hint = "" if version == API_VERSION else f" (API version {version}, not {API_VERSION})"
+        raise InvalidWebhookError(f"the {type_} delivery lacks what it needs{hint}") from error
+    return WebhookDelivery(lowered["webhook-id"], payload_.type, _event(payload_))
+
+
+def _envelope(payload: bytes) -> tuple[str | None, str | None]:
+    """The delivery's ``type`` and ``api_version``, read without the SDK's models."""
+    try:
+        found = json.loads(payload)
+        type_, version = found.get("type"), found.get("api_version")
+    except (ValueError, AttributeError):
+        return None, None
+    return (
+        type_ if isinstance(type_, str) else None,
+        version if isinstance(version, str) else None,
+    )
+
+
+def _event(payload: WebhookPayload) -> PaymentEvent | None:
+    match payload:
+        case WebhookOrderPaidPayload(data=order):
+            return OrderPaid(
+                order.id,
+                order.checkout_id,
+                pass_event(order.metadata),
+                order.total_amount,
+                order.currency,
+            )
+        case WebhookOrderRefundedPayload(data=order):
+            # Polar keeps an order's refunded tax apart from the refunded amount, as it keeps
+            # ``tax_amount`` apart from ``net_amount``; together they compare with the total.
+            return OrderRefunded(
+                order.id,
+                pass_event(order.metadata) is not None,
+                order.refunded_amount + order.refunded_tax_amount,
+                order.status == "refunded",
+                order.currency,
+            )
+        case WebhookDisputeCreatedPayload(data=dispute) if dispute.status != "prevented":
+            # A prevented dispute is one Polar refunded to head off: its ``order.refunded``
+            # logs it, so it isn't logged as a dispute too.
+            return DisputeOpened(
+                dispute.order_id, dispute.amount + dispute.tax_amount, dispute.currency
+            )
+        case _:
+            return None

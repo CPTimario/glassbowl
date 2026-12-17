@@ -10,10 +10,10 @@ from glassbowl_server.config import (
     EmailSettings,
     LimitSettings,
     LiveSettings,
+    PolarSettings,
     ProxySettings,
     RetentionSettings,
     Settings,
-    StripeSettings,
 )
 
 UNREACHABLE_DATABASE = "postgresql+asyncpg://nobody@127.0.0.1:1/none"
@@ -27,7 +27,7 @@ class Groups(TypedDict, total=False):
     live: LiveSettings
     retention: RetentionSettings
     email: EmailSettings
-    stripe: StripeSettings
+    polar: PolarSettings
     limits: LimitSettings
     proxy: ProxySettings
 
@@ -39,7 +39,7 @@ LOCAL: Groups = {
     "live": LiveSettings(),
     "retention": RetentionSettings(),
     "email": EmailSettings(),
-    "stripe": StripeSettings(),
+    "polar": PolarSettings(),
     "limits": LimitSettings(),
     "proxy": ProxySettings(),
 }

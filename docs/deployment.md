@@ -20,7 +20,7 @@ flowchart LR
     API --> Neon[(Neon Free Postgres, Frankfurt)]
     API --> Resend[Resend: mail.glassbowl.app]
     API --> drand[drand quicknet relays]
-    API --> Pay[Payment provider: hosted checkout and webhook]
+    API --> Pay[Polar, merchant of record: hosted checkout and webhook]
     Browser -. Verify fetches beacons .-> drand
 ```
 
@@ -38,12 +38,12 @@ flowchart LR
 
 - **Nothing on a timer may query Postgres while idle**, or Neon never sleeps and the compute budget runs out. The resolver polls only while batches are pending, the retention sweep runs only on requests that already use the database, the SSE `LISTEN` connection is open only while a console is connected, and rate limits count in memory. Before launch, `/health` must stop querying Postgres too (#28).
 - **The API may restart at any time**, mid-draw included: the resolver is idempotent and resumes pending batches on boot, and SSE clients reconnect.
-- **Cold starts** of about a minute: the web app shows "Waking up the server…" until `/health` answers, and payment webhooks are retried by the provider and handled idempotently.
+- **Cold starts** of about a minute: the web app shows "Waking up the server…" until `/health` answers, and payment webhooks are retried by Polar and handled idempotently.
 
 ## Production setup, once
 
 1. **Database roles.** Migration 0003 creates the `glassbowl_app` role. Create a login for the app as the owner, `CREATE ROLE <name> LOGIN PASSWORD '…' IN ROLE glassbowl_app`, and point `GB_DATABASE_URL` at it (pooled endpoint), with `GB_DATABASE_MIGRATION_URL` as the owner (direct endpoint) and `GB_DATABASE_LISTEN_URL` on the direct endpoint as the app login. Not yet checked: that Neon lets the owner create roles this way.
-2. **Settings.** Set the production column of [Configuration](configuration.md) on Render: `GB_APP_URL`, `GB_EMAIL_RESEND_API_KEY`, the payment provider's settings, and the three `GB_PROXY_*` settings.
+2. **Settings.** Set the production column of [Configuration](configuration.md) on Render: `GB_APP_URL`, `GB_EMAIL_RESEND_API_KEY`, the `GB_POLAR_*` settings (with `GB_POLAR_SERVER=production`), and the three `GB_PROXY_*` settings.
 3. **Cloudflare Transform Rule** that sets `X-Glassbowl-Edge` to `GB_PROXY_EDGE_SECRET` on requests to `api.glassbowl.app`, so the API trusts `CF-Connecting-IP` only from Cloudflare.
 4. **Cache rules:** never cache `/health`; cache the immutable per-batch results and finished audit bundles. A rate-limiting rule on `/public/*/bundles/*` backs up the server's own bundle limits.
 5. **Load test** before launch: 500 simulated phones polling the version endpoint every 2 s against the free instance.

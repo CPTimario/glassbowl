@@ -13,7 +13,7 @@ Related: [Development](development.md) · [Deployment](deployment.md) · [Accoun
 
 Changing a setting takes a restart with the new value, not a new build.
 
-Every setting starts with `GB_`, so variables other tools set (`DATABASE_URL`, the Stripe CLI's `STRIPE_API_KEY`, `EMAIL`) never reach the app. Names outside the groups (`POSTGRES_USER`, `LOCAL_APP_LOGIN`, `TEST_*`) aren't settings.
+Every setting starts with `GB_`, so variables other tools set (`DATABASE_URL`, Polar's `POLAR_ACCESS_TOKEN`, `EMAIL`) never reach the app. Names outside the groups (`POSTGRES_USER`, `LOCAL_APP_LOGIN`, `TEST_*`) aren't settings.
 
 ## Settings
 
@@ -69,15 +69,16 @@ Only `GB_DATABASE_URL` is required. The production column says what a deployment
 | `GB_RETENTION_SWEEP_EVERY` | `PT1H` | How often, at most, the retention sweep runs (only when a request uses the database) |
 | `GB_RETENTION_ENABLED` | `true` | Tests turn it off and call the sweep themselves |
 
-### `GB_STRIPE_*`: Event Pass checkout
+### `GB_POLAR_*`: Event Pass checkout
 
-Without these, checkout answers 503 `payments_unavailable`. To be replaced by Polar settings ([#72](https://github.com/CPTimario/glassbowl/issues/72)).
+Polar is the merchant of record. Without the token and the product, checkout answers 503 `payments_unavailable`; without the secret, so does the webhook. Sandbox and production each have their own token, product and secret.
 
-| Variable | Production |
-|---|---|
-| `GB_STRIPE_API_KEY` | A restricted key (`rk_…`) that may write Checkout Sessions |
-| `GB_STRIPE_EVENT_PASS_PRICE` | The Event Pass's one-time Price ID (`price_…`) |
-| `GB_STRIPE_WEBHOOK_SECRET` | The webhook endpoint's signing secret (`whsec_…`) |
+| Variable | Default | Production |
+|---|---|---|
+| `GB_POLAR_ACCESS_TOKEN` | none | An organization access token (`polar_oat_…`) with the `checkouts:write` and `orders:read` scopes |
+| `GB_POLAR_EVENT_PASS_PRODUCT` | none | The Event Pass product's ID (a UUID): one-time, $9 |
+| `GB_POLAR_WEBHOOK_SECRET` | none | The webhook endpoint's signing secret (`whsec_…`) |
+| `GB_POLAR_SERVER` | `sandbox` | `production` |
 
 ### `GB_LIMITS_*`: free-tier abuse limits
 

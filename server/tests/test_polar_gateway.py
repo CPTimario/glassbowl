@@ -1,0 +1,144 @@
+"""``PolarGateway`` against Polar's API as the SDK calls it, with the HTTP answered in the test."""
+
+import asyncio
+import json
+import logging
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import httpx2
+import pytest
+from polar_events import checkout, order
+
+from glassbowl_server.errors import PaymentsUnavailableError
+from glassbowl_server.integrations.payments import Checkout, CheckoutRequest, PolarGateway
+
+
+@dataclass
+class FakePolar:
+    """Answers the SDK's requests with ``answer``, and keeps them in ``sent``."""
+
+    answer: Callable[[httpx2.Request], httpx2.Response] = lambda _: httpx2.Response(500)
+    sent: list[httpx2.Request] = field(default_factory=list)
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.sent.append(request)
+        return self.answer(request)
+
+
+@pytest.fixture
+def polar(monkeypatch: pytest.MonkeyPatch) -> FakePolar:
+    fake = FakePolar()
+    real = httpx2.AsyncClient
+    monkeypatch.setattr(
+        httpx2,
+        "AsyncClient",
+        lambda **kw: real(transport=httpx2.MockTransport(fake.handle), **kw),
+    )
+    return fake
+
+
+def _gateway() -> PolarGateway:
+    return PolarGateway("polar_oat_test", "product-pass", "sandbox")
+
+
+def _run[T](call: Callable[[PolarGateway], Awaitable[T]], gateway: PolarGateway | None = None) -> T:
+    """``call`` on a gateway, closed afterwards as the app closes it."""
+    gateway = gateway or _gateway()
+
+    async def go() -> T:
+        try:
+            return await call(gateway)
+        finally:
+            await gateway.close()
+
+    return asyncio.run(go())
+
+
+def test_a_checkout_is_created_for_the_pass_with_the_events_metadata(polar: FakePolar) -> None:
+    created = checkout(expires_at="2027-04-01T10:00:00Z")
+    polar.answer = lambda _: httpx2.Response(201, json=created)
+    event_id = uuid.uuid4()
+    request = CheckoutRequest(event_id, "https://app/done", "https://app/back")
+
+    found = _run(lambda g: g.create_checkout(request))
+
+    assert found == Checkout(
+        "checkout-1",
+        "https://sandbox.polar.sh/checkout/checkout-1",
+        datetime(2027, 4, 1, 10, tzinfo=UTC),
+    )
+    [sent] = polar.sent
+    assert (sent.method, str(sent.url)) == ("POST", "https://sandbox-api.polar.sh/v1/checkouts/")
+    assert sent.headers["authorization"] == "Bearer polar_oat_test"
+    assert json.loads(sent.content) == {
+        "products": ["product-pass"],
+        "metadata": {"event_id": str(event_id), "plan": "PASS"},
+        "success_url": "https://app/done",
+        "return_url": "https://app/back",
+    }
+
+
+@pytest.mark.parametrize(
+    ("status", "live"),
+    [
+        ("open", True),
+        ("confirmed", True),
+        ("succeeded", True),
+        ("expired", False),
+        ("failed", False),
+    ],
+)
+def test_a_checkout_is_live_until_it_expires_or_fails(
+    polar: FakePolar, status: str, live: bool
+) -> None:
+    polar.answer = lambda _: httpx2.Response(200, json=checkout(status=status))
+
+    assert _run(lambda g: g.is_checkout_live("checkout-1")) is live
+    assert polar.sent[0].url.path == "/v1/checkouts/checkout-1"
+
+
+def test_a_checkout_or_order_polar_doesnt_know_is_neither_live_nor_ours(polar: FakePolar) -> None:
+    missing = {"error": "ResourceNotFound", "detail": "Not found"}
+    polar.answer = lambda _: httpx2.Response(404, json=missing)
+
+    assert _run(lambda g: g.is_checkout_live("checkout-1")) is False
+    assert _run(lambda g: g.is_event_pass("order-1")) is False
+
+
+def test_only_an_order_marked_as_a_pass_is_one(polar: FakePolar) -> None:
+    event_id = str(uuid.uuid4())
+    orders = {
+        "order-pass": order(event_id, "order-pass"),
+        "order-custom": order(event_id, "order-custom", metadata={"event_id": event_id}),
+    }
+    polar.answer = lambda request: httpx2.Response(
+        200, json=orders[request.url.path.rsplit("/", 1)[-1]]
+    )
+
+    assert _run(lambda g: g.is_event_pass("order-pass")) is True
+    assert _run(lambda g: g.is_event_pass("order-custom")) is False
+
+
+def test_polar_failing_means_payments_are_unavailable_without_logging_its_words(
+    polar: FakePolar, caplog: pytest.LogCaptureFixture
+) -> None:
+    polar.answer = lambda _: httpx2.Response(503, text="card 4242 refused")
+    request = CheckoutRequest(uuid.uuid4(), "https://app/done", "https://app/back")
+
+    with caplog.at_level(logging.ERROR), pytest.raises(PaymentsUnavailableError):
+        _run(lambda g: g.create_checkout(request))
+
+    assert "PolarServerError 503" in caplog.text
+    assert "4242" not in caplog.text
+
+
+def test_the_client_opens_again_after_it_is_closed(polar: FakePolar) -> None:
+    polar.answer = lambda _: httpx2.Response(200, json=checkout())
+    gateway = _gateway()
+
+    assert _run(lambda g: g.is_checkout_live("checkout-1"), gateway)
+    assert _run(lambda g: g.is_checkout_live("checkout-1"), gateway)  # after close
+    assert len(polar.sent) == 2

@@ -22,7 +22,7 @@ from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.integrations.email import EmailSender, LogEmailSender, ResendEmailSender
-from glassbowl_server.integrations.payments import NoGateway, PaymentGateway, StripeGateway
+from glassbowl_server.integrations.payments import NoGateway, PaymentGateway, PolarGateway
 from glassbowl_server.live.broker import Broker, connect_args
 from glassbowl_server.live.caches import ResultCache, VersionCache
 from glassbowl_server.rate_limits import RateLimiter, RateLimits
@@ -79,6 +79,8 @@ def create_app(
         await app.state.broker.close()
         if owns_email_sender and isinstance(app.state.email_sender, ResendEmailSender):
             await app.state.email_sender.close()  # it opens again on the next run's first send
+        if owns_payment_gateway and isinstance(app.state.payment_gateway, PolarGateway):
+            await app.state.payment_gateway.close()  # likewise
         await engine.dispose()
 
     app = FastAPI(title="Glassbowl", lifespan=lifespan)
@@ -86,6 +88,7 @@ def create_app(
     owns_email_sender = email_sender is None  # an injected one is the caller's to close
     app.state.email_sender = email_sender or _default_email_sender(settings)
     app.state.clock = clock
+    owns_payment_gateway = payment_gateway is None
     app.state.payment_gateway = payment_gateway or _default_payment_gateway(settings)
     app.state.versions = VersionCache(settings.live.version_cache_ttl.total_seconds())
     app.state.results = ResultCache[bytes]()
@@ -127,11 +130,12 @@ def _default_email_sender(settings: Settings) -> EmailSender:
 
 
 def _default_payment_gateway(settings: Settings) -> PaymentGateway:
-    if settings.stripe.api_key and settings.stripe.event_pass_price:
-        return StripeGateway(
-            settings.stripe.api_key.get_secret_value(), settings.stripe.event_pass_price
+    polar = settings.polar
+    if polar.access_token and polar.event_pass_product:
+        return PolarGateway(
+            polar.access_token.get_secret_value(), polar.event_pass_product, polar.server
         )
-    logger.warning("Stripe isn't configured: the Event Pass can't be bought on this server")
+    logger.warning("Polar isn't configured: the Event Pass can't be bought on this server")
     return NoGateway()
 
 

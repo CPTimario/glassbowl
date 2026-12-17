@@ -122,6 +122,10 @@ export function Pricing() {
           Prices in US$, plus any VAT or sales tax due where you are. A pass belongs to one event once its list is
           locked in.
         </p>
+        <p className="pricing__footnote">
+          Our reseller is Polar (polar.sh), the merchant of record for every purchase: it takes the payment, charges the
+          tax and handles refunds.
+        </p>
       </main>
       <PoolMotif className="pricing__pool" />
     </div>

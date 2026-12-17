@@ -177,9 +177,9 @@ export const createEvent = (fields: EventFields) =>
 export const updateEvent = (id: string, fields: Partial<EventFields>) =>
   request<EventSummary>('PATCH', event(id), { json: fields })
 
-/** The setup steps that can offer the Event Pass; Stripe sends the organiser back to the one they left. */
+/** The setup steps that can offer the Event Pass; Polar sends the organiser back to the one they left. */
 export type CheckoutStep = 'details' | 'check' | 'rounds' | 'lock'
-/** Stripe's payment page for the event's Event Pass: the browser goes there to pay. */
+/** Polar's payment page for the event's Event Pass: the browser goes there to pay. */
 export const startCheckout = (id: string, step: CheckoutStep = 'check') =>
   request<{ url: string }>('POST', `${event(id)}/checkout`, { json: { step } })
 

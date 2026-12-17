@@ -29,8 +29,8 @@ async def lock_event(session: AsyncSession, event_id: uuid.UUID) -> Event:
 
 async def lock_event_if_exists(session: AsyncSession, event_id: uuid.UUID) -> Event | None:
     """The event row, locked as ``lock_event`` locks it, or ``None`` if there is no such event
-    (a Stripe delivery may name any ID). Lock it before anything references it, so a freeze and
-    a payment for the same event wait for each other instead of deadlocking."""
+    (a Polar order's metadata may name any ID). Lock it before anything references it, so a
+    freeze and a payment for the same event wait for each other instead of deadlocking."""
     return (await session.scalars(_locked(event_id))).one_or_none()
 
 

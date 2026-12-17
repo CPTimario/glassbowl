@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 
 import { type EventSummary, getEvent } from '../api'
 
-/** Where the organiser is after Stripe sends them back: ``waiting`` for the webhook to land,
+/** Where the organiser is after Polar sends them back: ``waiting`` for the webhook to land,
  * ``done`` once the event has its pass, ``slow`` if that takes over a minute, ``cancelled`` if
  * they left the payment page without paying. */
 export type CheckoutReturn = 'none' | 'waiting' | 'done' | 'slow' | 'cancelled'
@@ -25,7 +25,7 @@ function initial(event: EventSummary, checkout: string | null): CheckoutReturn {
   return event.plan === 'FREE' ? 'waiting' : 'done'
 }
 
-/** Stripe sends the organiser back with ``?checkout=done`` (or ``cancelled``), possibly before
+/** Polar sends the organiser back with ``?checkout=done`` (or ``cancelled``), possibly before
  * its webhook has reached the server. Refetches the event until its plan has changed, then hands
  * it to ``onPaid``. */
 export function useCheckoutReturn(event: EventSummary, onPaid: (event: EventSummary) => void): CheckoutReturn {
