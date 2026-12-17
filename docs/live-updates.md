@@ -36,4 +36,4 @@ Live view off keeps results off the projector and phones; it doesn't make them s
 
 The API runs on a free instance that sleeps after 15 minutes without traffic and takes about a minute to wake. A Cloudflare Worker pings `GET /health` every 10 minutes, and the web app pings it on load ("Waking up the server…") and every 10 minutes while a tab is visible.
 
-The keep-alive must not keep the database awake. Today `/health` still runs `SELECT 1`; before deploying, it must answer without querying Postgres, with the database check on its own endpoint ([#28](https://github.com/CPTimario/glassbowl/issues/28)).
+The keep-alive must not keep the database awake, so `/health` answers without querying Postgres; `/health/database` checks Postgres on demand only.

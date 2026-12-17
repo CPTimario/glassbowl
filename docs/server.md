@@ -98,7 +98,8 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /public/events/{id}/bundle` | Redirect to the newest audit bundle |
 | `GET /public/events/{id}/bundles/{upto}` | The audit bundle up to `upto` (immutable) |
 | `GET /public/events/{id}/logo/{sha256}` | The organiser's logo (immutable) |
-| `GET /health` | Whether the API is up |
+| `GET`, `HEAD /health` | Whether the API is up; never touches Postgres |
+| `GET /health/database` | Whether the API can query Postgres (wakes Neon) |
 
 ## Feature pages
 

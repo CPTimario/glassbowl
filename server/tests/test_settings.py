@@ -17,6 +17,7 @@ def test_a_group_field_is_read_from_its_prefixed_variable(monkeypatch: pytest.Mo
 def test_other_tools_variables_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     """A shell's DATABASE_URL from another project, Polar's POLAR_ACCESS_TOKEN or git's EMAIL
     mustn't reach the app."""
+    monkeypatch.delenv("GB_POLAR_ACCESS_TOKEN", raising=False)  # a developer's own, from .env
     monkeypatch.setenv("GB_DATABASE_URL", OURS)
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://someone@elsewhere/theirs")
     monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_oat_not_ours")

@@ -84,12 +84,40 @@ def test_a_signed_out_me_from_the_app_is_readable() -> None:
     assert {"etag", "date"} <= {h.strip() for h in exposed.split(",")}
 
 
-def test_health_is_readable_from_any_origin() -> None:
-    # The database is unreachable here: a 503, which the wake screen must still be able to read.
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [("/health", 200), ("/health/database", 503), ("/public/events/not-an-id", 422)],
+)
+@pytest.mark.parametrize("origin", [APP, "https://abc.glassbowl.pages.dev", None])
+def test_public_paths_answer_every_origin_alike(path: str, status: int, origin: str | None) -> None:
+    """Cloudflare caches them and ignores ``Vary: Origin``: one header must suit everyone. The
+    database is unreachable here, and those answers must be readable too."""
+    headers = {"Origin": origin} if origin else {}
     with _client() as client:
-        response = client.get("/health", headers={"Origin": "https://abc.glassbowl.pages.dev"})
-    assert response.status_code == 503
+        response = client.get(path, headers=headers)
+
+    assert response.status_code == status
     assert response.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in response.headers
+    assert "origin" not in response.headers.get("vary", "").lower()
+    assert "etag" in response.headers["access-control-expose-headers"].lower()
+
+
+def test_the_version_polls_preflight_is_answered_for_anyone() -> None:
+    """It sends ``If-None-Match`` itself, which browsers preflight."""
+    with _client() as client:
+        response = client.options(
+            "/public/events/e1/version",
+            headers={
+                "Origin": APP,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "if-none-match",
+            },
+        )
+
+    assert response.status_code == 204
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert response.headers["access-control-allow-headers"] == "If-None-Match"
 
 
 def test_extra_origins_are_added_after_the_app() -> None:

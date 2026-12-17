@@ -1,6 +1,6 @@
 # Deployment
 
-Glassbowl runs on free tiers, so the only fixed cost is the domain `glassbowl.app`. Nothing is deployed yet; [#28](https://github.com/CPTimario/glassbowl/issues/28) tracks it. This page describes the target setup and what it asks of the code.
+Glassbowl runs on free tiers, so the only fixed cost is the domain `glassbowl.app`. Nothing is deployed yet; [#28](https://github.com/CPTimario/glassbowl/issues/28) tracks it. This page describes the setup, what it asks of the code, and the steps to bring it up.
 
 Related: [Architecture](architecture.md) · [Configuration](configuration.md) · [Live updates](live-updates.md)
 
@@ -27,26 +27,51 @@ flowchart LR
 | Piece | Service | Notes |
 |---|---|---|
 | API | Render free web service, Frankfurt, `api.glassbowl.app` | The container in `server/Dockerfile`: it migrates at start (no pre-deploy step on the free plan), then serves the API and the in-process batch resolver. 512 MB RAM, no shell, may restart at any time. Sleeps after 15 minutes without traffic and takes about a minute to wake. |
-| Keep-alive | Cloudflare Worker cron (`*/10 * * * *`) | Pings `/health`, using about 720–744 of the 750 free instance hours a month, so the API is the only free service kept warm. |
+| Keep-alive | Cloudflare Worker cron (`*/10 * * * *`), `deploy/keepalive/` | Pings `/health`, using about 720–744 of the 750 free instance hours a month, so the API is the only free service kept warm. |
 | Database | Neon Free, AWS Frankfurt | 100 compute-hours a month, compute that sleeps after 5 minutes idle, 6-hour point-in-time restore. The app uses the pooled endpoint; migrations and `LISTEN` use the direct one. asyncpg URLs need `ssl=require` and no `channel_binding`. |
-| Web app | Cloudflare Pages, `glassbowl.app` | Built from `web/` after `pnpm install --frozen-lockfile` at the repository root (the app depends on the TypeScript draw engine through the workspace). `www` redirects to the apex with a Cloudflare rule. |
+| Web app | Cloudflare Pages, `glassbowl.app` | Built from `web/`; pnpm installs the workspace, since the app depends on the TypeScript draw engine. `www` redirects to the apex with a Cloudflare rule. |
 | DNS, proxy, cache | Cloudflare | TLS mode Full. Caches the immutable public results and bundles. |
 | Email | Resend, from `mail.glassbowl.app` | SPF and DKIM records unproxied in Cloudflare DNS, plus a DMARC record. Free plan: 100 emails a day. |
 | Inbound mail | Cloudflare Email Routing | `hello@glassbowl.app` for help, such as a payment that's slow to arrive. |
 
 ## What the free tiers ask of the code
 
-- **Nothing on a timer may query Postgres while idle**, or Neon never sleeps and the compute budget runs out. The resolver polls only while batches are pending, the retention sweep runs only on requests that already use the database, the SSE `LISTEN` connection is open only while a console is connected, and rate limits count in memory. Before launch, `/health` must stop querying Postgres too (#28).
+- **Nothing on a timer may query Postgres while idle**, or Neon never sleeps and the compute budget runs out. The resolver polls only while batches are pending, the retention sweep runs only on requests that already use the database, the SSE `LISTEN` connection is open only while a console is connected, and rate limits count in memory. `/health` (GET and HEAD) answers without touching Postgres and is never cached; `/health/database` checks Postgres on demand, and nothing pings it on a schedule.
 - **The API may restart at any time**, mid-draw included: the resolver is idempotent and resumes pending batches on boot, and SSE clients reconnect.
 - **Cold starts** of about a minute: the web app shows "Waking up the server…" until `/health` answers, and payment webhooks are retried by Polar and handled idempotently.
 
+## Deploying
+
+- **API:** Render deploys each commit to `main` once its GitHub checks (CI) pass (`autoDeployTrigger: checksPass` in `render.yaml`), so a commit that fails them never ships. The image migrates, then serves.
+- **Web app:** Cloudflare Pages' Git integration builds `main` (production) and pull requests (previews, which can't sign in: `*.pages.dev` is cross-site to the API).
+- **Keep-alive Worker:** deployed by hand with Wrangler when `deploy/keepalive/` changes.
+
 ## Production setup, once
 
-1. **Database roles.** Migration 0003 creates the `glassbowl_app` role. Create a login for the app as the owner, `CREATE ROLE <name> LOGIN PASSWORD '…' IN ROLE glassbowl_app`, and point `GB_DATABASE_URL` at it (pooled endpoint), with `GB_DATABASE_MIGRATION_URL` as the owner (direct endpoint) and `GB_DATABASE_LISTEN_URL` on the direct endpoint as the app login. Not yet checked: that Neon lets the owner create roles this way.
-2. **Settings.** Set the production column of [Configuration](configuration.md) on Render: `GB_APP_URL`, `GB_EMAIL_RESEND_API_KEY`, the `GB_POLAR_*` settings (with `GB_POLAR_SERVER=production`), and the three `GB_PROXY_*` settings.
-3. **Cloudflare Transform Rule** that sets `X-Glassbowl-Edge` to `GB_PROXY_EDGE_SECRET` on requests to `api.glassbowl.app`, so the API trusts `CF-Connecting-IP` only from Cloudflare.
-4. **Cache rules:** never cache `/health`; cache the immutable per-batch results and finished audit bundles. A rate-limiting rule on `/public/*/bundles/*` backs up the server's own bundle limits.
-5. **Load test** before launch: 500 simulated phones polling the version endpoint every 2 s against the free instance.
+In this order. Each service's DNS records go into Cloudflare as it asks for them.
+
+1. **Neon.** Create the project in AWS Europe (Frankfurt). Before the first deploy, create the app's role and its login as the owner, so the first deploy's migrations grant to it and the app can connect at once (migration 0003 creates the role only if it's missing):
+   ```sql
+   CREATE ROLE glassbowl_app NOLOGIN;
+   CREATE ROLE <name> LOGIN PASSWORD '…' IN ROLE glassbowl_app;
+   ```
+   Not yet checked: that Neon lets the owner create roles this way. URLs use the asyncpg form, `postgresql+asyncpg://…?ssl=require`, without `channel_binding`:
+   - `GB_DATABASE_URL`: the app login, **pooled** endpoint.
+   - `GB_DATABASE_MIGRATION_URL`: the owner, **direct** endpoint.
+   - `GB_DATABASE_LISTEN_URL`: the app login, **direct** endpoint (`LISTEN` needs a session connection).
+2. **Render.** New → Blueprint on this repository: `render.yaml` describes the free Docker web service in Frankfurt with `/health` as its health check. Fill in the values it asks for: the three database URLs, `GB_EMAIL_RESEND_API_KEY` (a production sending-only key for `mail.glassbowl.app`) and the `GB_POLAR_*` settings (see [Configuration](configuration.md)). Render generates `GB_PROXY_EDGE_SECRET`. The first deploy migrates the database. Check that the service is connected to GitHub so it sees CI's checks: `render.yaml` deploys only once they pass.
+3. **Custom domain.** Add `api.glassbowl.app` on Render and its CNAME in Cloudflare, **unproxied** until Render has issued the certificate, then proxied. TLS mode Full; no AAAA records (Render has no IPv6).
+4. **Cloudflare rules** for `api.glassbowl.app`:
+   - A **Transform Rule** that sets the request header `X-Glassbowl-Edge` to Render's `GB_PROXY_EDGE_SECRET`, so the API trusts `CF-Connecting-IP` only from Cloudflare.
+   - A **Cache Rule**: URI path starts with `/public/` → eligible for cache, edge TTL from the origin's `Cache-Control`. The immutable results, versions, entry lists, bundles and logos say `max-age=31536000, immutable`; the version endpoint says `no-cache` and the event summary `max-age=60`. `/health` and everything per user stay uncached (`no-store`, or nothing cacheable). This is safe because `/public/` answers `Access-Control-Allow-Origin: *` to every origin (`api/cors.py`): Cloudflare's cache ignores `Vary: Origin`, so a header that echoed the caller's origin would be served to everyone.
+   - A **rate-limiting rule** on `/public/*/bundles/*`, backing up the server's own bundle limits.
+5. **Cloudflare Pages.** Connect the repository: root directory `web`, build command `pnpm build`, output `dist`. Pages installs the packages itself, and from `web/` pnpm installs the workspace, the TypeScript draw engine included. The build reads `VITE_API_URL` from `web/.env.production`. If the build image's pnpm isn't the one in `package.json`'s `packageManager`, set `PNPM_VERSION` to it in the project's environment variables. Custom domain `glassbowl.app`, and a redirect rule from `www`.
+6. **Keep-alive Worker.** `cd deploy/keepalive && npx wrangler login && npx wrangler deploy`. Its logs should show `ping 200` every 10 minutes.
+7. **Resend and Polar:** `mail.glassbowl.app` verified in Resend; Polar's production product and webhook at `https://api.glassbowl.app/polar/webhook` ([Plans and payments](plans-and-payments.md)).
+
+## Checks after deploying
+
+From #28: a sign-in link from production reaches an inbox and signs in; Neon shows compute suspended while the app is idle (record a week's CU-hours); memory stays within 512 MB during a draw; a load test of 500 simulated phones polling the version endpoint every 2 s; whether Cloudflare honours a 1 s `s-maxage`; a 3,000-entry import and a 50-batch round on the free instance; the database cost and peak connections of a large event day.
 
 ## Upgrade path
 
