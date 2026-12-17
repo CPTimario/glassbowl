@@ -26,7 +26,7 @@ One folder per feature under `web/src/`:
 | Folder | Holds |
 |---|---|
 | `setup/` | The setup steps, round configuration (`RoundEditor`, `rounds.ts`, `reveal.ts`, also used by the console) and the plan and checkout prompts |
-| `events/` | The event page and its entry table |
+| `events/` | The event page, its entry table and its people (the owner adds and removes operators) |
 | `console/` | The operator console: its state hooks (`useRoundStates`, `usePresenterLink`, `useEventStream`), the round panel, dialogs and the pre-draw check |
 | `presenter/` | The presenter window: the link to the console (`channel.ts`, `useConsoleLink`), the controls (keys, clicker, full screen) and the screens |
 | `audit/` | The public record and its check (`verify.ts`, the browser verifier) |

@@ -17,6 +17,8 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 - A server error, a rate limit (waiting as `Retry-After` asks, at most 2 s), a timeout (3 s to connect, 5 s per request) or an unreachable Resend is retried once with the same idempotency key. A refusal (bad key, sender or address) or a used-up quota isn't.
 - Either way the caller gets 503 `email_unavailable` within 12 s, except an operator invite, which stands without its email.
 - Only the status and Resend's error name are logged, never the message, the address or the key.
+- Each email goes as HTML with a `text/plain` version of the same message next to it (worded for text, as in the design), both rendered from the same inputs (`integrations/email_templates.py`; the design is in Penpot, page Emails). Addresses and event names are escaped in the HTML. The HTML follows the usual mail-client rules: one column at most 600 wide, tables and inline styles, light mode only. The logo is its only image, served by the web app at `/email/logo@2x.png` (made by `pnpm icons`), so the email still reads with images blocked.
+- **Open and click tracking stay off** for `mail.glassbowl.app` in Resend. Click tracking would rewrite the one-time sign-in link through Resend's redirect, and opens aren't ours to watch.
 - Locally, `GB_EMAIL_LOG_ONLY=true` writes messages, sign-in links included, to the log instead. The app refuses it wherever it looks deployed (secure cookies or an HTTPS app URL), and refuses to start with neither a Resend key nor log-only.
 
 ## Requests from the browser
@@ -33,10 +35,12 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 | Action | Owner | Operator |
 |---|---|---|
 | Edit the event, upload and freeze the list, set up rounds | ✓ | |
-| Invite operators, buy a pass, upload a logo | ✓ | |
+| Invite and remove operators, buy a pass, upload a logo | ✓ | |
 | Draw a batch, redraw a winner | ✓ | ✓ |
 | Void a batch or round | ✓ | |
 | Watch the stream, read rounds | ✓ | ✓ |
+
+- **Removing an operator** (`DELETE /events/{id}/operators/{account_id}`) deletes the membership and logs `member.removed` (`{account, role, by}`, account IDs only, like `member.added`) in the same transaction. Access ends at once: the account's next request for the event is 404, and its open console stream ends after the `member.removed` record, so the browser's reconnect gets 404 too. The owner can't be removed. The removed operator gets no email; the invite told them the owner could do this.
 
 ## Free-tier abuse limits
 

@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -171,6 +171,21 @@ class EventRepository:
         )
         rows = await self.session.execute(query)
         return [Member(account_id, email, role) for account_id, email, role in rows]
+
+    async def remove_member(self, event_id: uuid.UUID, account_id: uuid.UUID, role: Role) -> bool:
+        """Take ``account_id`` off one of this account's events if it has ``role`` there. False
+        if the event isn't visible or the account isn't on it in that role."""
+        result = await self.session.execute(
+            delete(EventMember)
+            .where(
+                EventMember.event_id == event_id,
+                EventMember.account_id == account_id,
+                EventMember.role == role,
+                EventMember.event_id.in_(self._my_event_ids()),
+            )
+            .returning(EventMember.account_id)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def add_member(self, event_id: uuid.UUID, account_id: uuid.UUID, role: Role) -> bool:
         """Add ``account_id`` to one of this account's events. False if the event isn't visible

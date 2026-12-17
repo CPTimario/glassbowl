@@ -1,5 +1,6 @@
 """Live updates: public, cacheable views for the projector and phones, and the console stream."""
 
+import contextlib
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -12,6 +13,7 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 from glassbowl_server.api.deps import EventServiceDep
 from glassbowl_server.db import SessionDep
 from glassbowl_server.services.bundle import BundleService, bundle_url
+from glassbowl_server.services.events import MEMBER_REMOVED
 from glassbowl_server.services.live import (
     PUBLIC_PREFIX,
     LiveService,
@@ -135,24 +137,30 @@ async def stream(  # noqa: PLR0913, PLR0917 - FastAPI binds path, query, header,
     its state at) so nothing committed in between is missed; a reconnecting browser sends
     ``Last-Event-ID``, which wins.
 
-    Access is checked when the stream opens. Someone removed from the event keeps an open stream
-    until it reconnects, which browsers do whenever the connection drops."""
+    Access is checked when the stream opens. An operator's stream ends after the record that
+    removes them, so their browser reconnects and gets 404."""
     await events.authorize(event_id, Action.VIEW)
     # The request's session would otherwise stay checked out, idle in a transaction, for as long
     # as the stream is open; the stream reads with short sessions of its own.
     await session.close()
     app = request.app
     start = last_event_id if last_event_id is not None else after
+    viewer = str(events.account.id)
 
     async def messages() -> AsyncIterator[ServerSentEvent]:
         records = stream_records(app.state.sessionmaker, app.state.broker, event_id, start)
-        async for record in records:
-            data = {
-                "seq": record.seq,
-                "type": record.type,
-                "at": record.at.isoformat(),
-                "payload": record.payload,
-            }
-            yield ServerSentEvent(json.dumps(data), id=str(record.seq), event=record.type)
+        # Closed at once when the stream ends early, so it unsubscribes (and the broker drops an
+        # unused LISTEN connection) without waiting for garbage collection.
+        async with contextlib.aclosing(records):
+            async for record in records:
+                data = {
+                    "seq": record.seq,
+                    "type": record.type,
+                    "at": record.at.isoformat(),
+                    "payload": record.payload,
+                }
+                yield ServerSentEvent(json.dumps(data), id=str(record.seq), event=record.type)
+                if record.type == MEMBER_REMOVED and record.payload.get("account") == viewer:
+                    return
 
     return EventSourceResponse(messages(), ping=PING_SECONDS)

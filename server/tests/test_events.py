@@ -176,6 +176,58 @@ def test_an_operator_cannot_edit_or_invite(sign_in: SignIn, database_url: str) -
         assert response.json()["error"]["code"] == "forbidden"
 
 
+def _with_operator(sign_in: SignIn, database_url: str) -> tuple[TestClient, str, str]:
+    """Ada's paid event with Cy as its operator: Ada's client, the event and Cy's account ID."""
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    cy: str = ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).json()[
+        "account_id"
+    ]
+    return ada, event_id, cy
+
+
+def test_the_owner_removes_an_operator_who_loses_access_at_once(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada, event_id, cy_id = _with_operator(sign_in, database_url)
+    cy = sign_in("cy@example.com")
+    assert cy.get(f"/events/{event_id}").status_code == 200
+
+    response = ada.delete(f"/events/{event_id}/operators/{cy_id}")
+
+    assert response.status_code == 204
+    assert cy.get(f"/events/{event_id}").status_code == 404
+    assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
+    ada_id = ada.get("/me").json()["id"]
+    last = asyncio.run(audit_records(database_url, event_id))[-1]
+    assert last == ("member.removed", {"account": cy_id, "role": "operator", "by": ada_id})
+
+
+def test_only_the_owner_can_remove_an_operator(sign_in: SignIn, database_url: str) -> None:
+    ada, event_id, cy_id = _with_operator(sign_in, database_url)
+    ada.post(f"/events/{event_id}/operators", json={"email": "dee@example.com"})
+    cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
+    dee_id = next(
+        m["account_id"]
+        for m in ada.get(f"/events/{event_id}/members").json()
+        if m["email"] == "dee@example.com"
+    )
+    assert cy.delete(f"/events/{event_id}/operators/{dee_id}").status_code == 403
+    assert bob.delete(f"/events/{event_id}/operators/{cy_id}").status_code == 404
+    assert len(ada.get(f"/events/{event_id}/members").json()) == 3
+
+
+def test_only_an_operator_of_the_event_can_be_removed(sign_in: SignIn, database_url: str) -> None:
+    ada, event_id, cy_id = _with_operator(sign_in, database_url)
+    ada_id = ada.get("/me").json()["id"]
+    assert ada.delete(f"/events/{event_id}/operators/{cy_id}").status_code == 204
+    for account in (cy_id, ada_id, str(uuid.uuid4())):  # removed already, the owner, nobody
+        response = ada.delete(f"/events/{event_id}/operators/{account}")
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "not_found"
+    assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
+
+
 def test_inviting_someone_already_on_the_event_conflicts(
     sign_in: SignIn, database_url: str
 ) -> None:

@@ -20,9 +20,12 @@ DEFAULT_SENDER = "Glassbowl <noreply@mail.glassbowl.app>"
 
 @dataclass(frozen=True)
 class EmailMessage:
+    """``body`` is the plain text, always sent; ``html``, when given, goes with it."""
+
     to: str
     subject: str
     body: str
+    html: str | None = None
 
 
 class EmailSender(Protocol):
@@ -30,15 +33,16 @@ class EmailSender(Protocol):
 
 
 class LogEmailSender:
-    """Writes each message to the log: enough for local development, never for production
-    (``Settings`` refuses it wherever the app looks deployed)."""
+    """Writes each message's plain text to the log: enough for local development, never for
+    production (``Settings`` refuses it wherever the app looks deployed)."""
 
     async def send(self, message: EmailMessage) -> None:
         logger.warning("email to %s: %s\n%s", message.to, message.subject, message.body)
 
 
 class ResendEmailSender:
-    """Sends plain-text email through Resend (``POST /emails``).
+    """Sends email through Resend (``POST /emails``): the plain text, and the HTML when there is
+    one.
 
     A failed send raises ``EmailUnavailableError`` (503), so the caller can ask again: a sign-in
     link is worth nothing if it never arrives. One retry, with the same idempotency key so
@@ -98,6 +102,8 @@ class ResendEmailSender:
             "subject": message.subject,
             "text": message.body,
         }
+        if message.html is not None:
+            body["html"] = message.html
         headers = {"Idempotency-Key": str(uuid.uuid4())}
         for attempt in range(1, self._ATTEMPTS + 1):
             last = attempt == self._ATTEMPTS

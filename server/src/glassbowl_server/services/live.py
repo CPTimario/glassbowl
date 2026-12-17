@@ -8,7 +8,7 @@ They hold entry IDs only, never labels: labels are private columns.
 
 import json
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -247,7 +247,7 @@ async def stream_records(
     broker: Broker,
     event_id: uuid.UUID,
     after: int | None,
-) -> AsyncIterator[AuditRecord]:
+) -> AsyncGenerator[AuditRecord]:
     """The event's audit records after seq ``after`` (from now, if ``None``), in order, as they
     are committed. Ends if the LISTEN connection drops; the client resumes from its last seq.
 

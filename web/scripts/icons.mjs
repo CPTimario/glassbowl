@@ -1,5 +1,5 @@
 // Generates the favicon and app icons from public/logo.svg: `pnpm icons`. Commit the output.
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { Resvg } from '@resvg/resvg-js'
 
 const PUBLIC = new URL('../public/', import.meta.url)
@@ -25,7 +25,10 @@ const icons = {
   'icon-512.png': tile(512, { background: WHITE, scale: 0.75, radius: 108 }),
   // Maskable: the platform crops to a circle or squircle, so the symbol stays in the middle 60%.
   'icon-maskable-512.png': tile(512, { background: WHITE, scale: 0.6 }),
+  // The emails' logo: 28 px high, at 2x (server/src/glassbowl_server/integrations/email_templates.py).
+  'email/logo@2x.png': tile(56, { scale: 1 }),
 }
+mkdirSync(new URL('email/', PUBLIC), { recursive: true })
 for (const [name, png] of Object.entries(icons)) writeFileSync(new URL(name, PUBLIC), png)
 copyFileSync(new URL('logo.svg', PUBLIC), new URL('favicon.svg', PUBLIC))
 console.log(`wrote favicon.svg and ${Object.keys(icons).join(', ')}`)

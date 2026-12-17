@@ -16,6 +16,7 @@ import { roundSummary } from '../setup/rounds'
 import { setupPath } from '../setup/steps'
 
 import { EntryTable } from './EntryTable'
+import { PeopleSection } from './PeopleSection'
 import '../setup/setup.css'
 import './EventPage.css'
 
@@ -114,6 +115,8 @@ export function EventPage() {
           </div>
         )}
       </section>
+
+      <PeopleSection key={event.id} event={event} />
     </main>
   )
 }

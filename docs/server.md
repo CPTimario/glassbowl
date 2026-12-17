@@ -63,6 +63,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /events/{id}`, `PATCH /events/{id}` | member; owner | Read; update details |
 | `GET /events/{id}/members` | member | Owner and operators |
 | `POST /events/{id}/operators` | owner | Invite an operator (paid plans) |
+| `DELETE /events/{id}/operators/{account_id}` | owner | Remove an operator: 204, or 404 if that account isn't one. Logs `member.removed` |
 | `GET /events/{id}/audit/head` | member | The latest audit `seq` and hash |
 | `POST /events/{id}/entries/inspect` | owner | An upload's sheets, columns and first rows |
 | `POST /events/{id}/entries/import`, `…/paste` | owner | Import a file, or pasted lines |

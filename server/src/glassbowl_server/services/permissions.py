@@ -10,6 +10,7 @@ class Action(StrEnum):
     VIEW = "view"
     EDIT_EVENT = "edit the event"
     INVITE_OPERATORS = "invite operators"
+    REMOVE_OPERATORS = "remove operators"
     BUY_PASS = "buy an Event Pass"
     CONFIGURE_ROUNDS = "configure rounds"
     DRAW = "draw"
