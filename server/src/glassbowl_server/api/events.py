@@ -8,9 +8,9 @@ from functools import cache
 from typing import Annotated
 
 from fastapi import APIRouter, status
-from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
 
-from glassbowl_server import plans
+from glassbowl_server import plans, retention
 from glassbowl_server.api.deps import EventServiceDep
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan, Role
@@ -34,6 +34,7 @@ def _known_zone(name: str) -> str:
 
 TimeZone = Annotated[str, AfterValidator(_known_zone)]
 Organiser = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+RetentionDays = Annotated[int, Field(ge=0, le=retention.MAX_DAYS, strict=True)]
 
 
 class EventIn(BaseModel):
@@ -43,6 +44,8 @@ class EventIn(BaseModel):
     time_zone: TimeZone | None = None
     organiser: Organiser | None = None
     """Who runs the draw, shown publicly on the audit page and in the audit log."""
+    retention_days: RetentionDays = retention.DEFAULT_DAYS
+    """How many days after the event the entries' private columns are kept."""
 
     def details(self) -> EventDetails:
         return EventDetails(self.date, self.time_zone, self.organiser)
@@ -55,6 +58,7 @@ class EventPatch(BaseModel):
     date: dt.date | None = None
     time_zone: TimeZone | None = None
     organiser: Organiser | None = None
+    retention_days: RetentionDays | None = None
 
 
 class LimitsOut(BaseModel):
@@ -88,6 +92,12 @@ class EventOut(BaseModel):
     """Merkle root of the frozen entry list, lowercase hex."""
     plan: Plan
     limits: LimitsOut
+    retention_days: int
+    private_deleted_at: datetime | None
+    """When the entries' private columns were deleted, or ``None`` while they're kept."""
+    private_deletion_due: datetime | None
+    """When they fall due for deletion, while they're kept; ``None`` until the event has a date
+    or a frozen list. The sweep deletes them within the hour after."""
 
     @classmethod
     def of(cls, view: EventView) -> "EventOut":
@@ -104,6 +114,13 @@ class EventOut(BaseModel):
             pool_root=root,
             plan=event.plan,
             limits=LimitsOut.of(plans.event_limits(event)),
+            retention_days=event.retention_days,
+            private_deleted_at=event.private_deleted_at,
+            private_deletion_due=(
+                None
+                if event.private_deleted_at
+                else retention.deletion_due(event, view.last_record_at)
+            ),
         )
 
 
@@ -123,7 +140,7 @@ class MemberOut(BaseModel):
 
 @router.post("/events", status_code=status.HTTP_201_CREATED)
 async def create_event(body: EventIn, events: EventServiceDep) -> EventOut:
-    return EventOut.of(await events.create(body.name, body.details()))
+    return EventOut.of(await events.create(body.name, body.details(), body.retention_days))
 
 
 @router.get("/events")
@@ -141,9 +158,12 @@ async def update_event(event_id: uuid.UUID, body: EventPatch, events: EventServi
     sent = body.model_fields_set
     if "name" in sent and body.name is None:
         raise InvalidInputError("an event needs a name")
+    if "retention_days" in sent and body.retention_days is None:
+        raise InvalidInputError("say how many days to keep the private columns")
     changed = frozenset(sent & {"date", "time_zone", "organiser"})
     details = EventDetails(body.date, body.time_zone, body.organiser)
-    return EventOut.of(await events.update(event_id, body.name, details, changed))
+    view = await events.update(event_id, body.name, details, changed, body.retention_days)
+    return EventOut.of(view)
 
 
 @router.get("/events/{event_id}/members")

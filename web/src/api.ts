@@ -145,6 +145,12 @@ export type EventSummary = {
   pool_root: string | null
   plan: Plan
   limits: Limits
+  /** How many days after the event the entries' private columns are kept. */
+  retention_days: number
+  /** When they were deleted, or ``null`` while they're kept. */
+  private_deleted_at: string | null
+  /** When they fall due for deletion while kept; ``null`` until the event has a date or a locked list. */
+  private_deletion_due: string | null
 }
 
 export type EventFields = {
@@ -152,6 +158,7 @@ export type EventFields = {
   date: string | null
   time_zone: string | null
   organiser: string | null
+  retention_days: number
 }
 
 const event = (id: string) => `/events/${encodeURIComponent(id)}`

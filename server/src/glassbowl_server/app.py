@@ -26,6 +26,7 @@ from glassbowl_server.live.broker import Broker, connect_args
 from glassbowl_server.payments import NoGateway, PaymentGateway, StripeGateway
 from glassbowl_server.services.bundle import BundleCaches
 from glassbowl_server.services.live import ResultCache, VersionCache
+from glassbowl_server.services.retention import RetentionSweep
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,10 @@ def create_app(
             settings,
             app.state.replays,
         )
+        if settings.retention_enabled:
+            app.state.retention = RetentionSweep(
+                app.state.sessionmaker, clock, settings.retention_sweep_every
+            )
         listen_url = settings.listen_database_url or settings.database_url
         app.state.broker = Broker(connect_args(str(listen_url)))
         task = asyncio.create_task(app.state.resolver.run()) if settings.resolver_enabled else None
@@ -64,6 +69,8 @@ def create_app(
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        if settings.retention_enabled:
+            await app.state.retention.stop()
         await app.state.broker.close()
         await engine.dispose()
 

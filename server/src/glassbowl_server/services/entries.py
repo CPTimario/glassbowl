@@ -118,6 +118,11 @@ class EntryService:
         event = await repository.lock_event()
         if event.frozen_at is not None:
             raise ConflictError("the entry list is already frozen")
+        if event.private_deleted_at is not None:
+            # Its names went with the retention rule: a draw would show bare IDs.
+            raise ConflictError(
+                "this list's private columns were deleted after the event; import it again first"
+            )
         entries = await repository.for_replay()  # IDs and hashes only, not 20,000 ORM objects
         if not entries:
             raise ConflictError("there are no entries to freeze; import a list first")

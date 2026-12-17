@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     resolver_enabled: bool = True
     """Run the in-process task that resolves due batches. Tests turn it off and call it."""
 
+    retention_sweep_every: timedelta = timedelta(hours=1)
+    """How often, at most, the retention sweep looks for private columns due for deletion. It
+    runs only when a request uses the database, never on a timer (``services/retention.py``)."""
+
+    retention_enabled: bool = True
+    """Run the retention sweep when requests come in. Tests turn it off and call it."""
+
     fixture_beacons: bool = False
     """Draw against stand-in beacons this server makes up on drand's schedule, instead of drand
     (``draws/beacons.py``). Local development only: anyone can predict those beacons."""

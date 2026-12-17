@@ -93,6 +93,7 @@ class Event(Base):
         CheckConstraint(
             "(frozen_at IS NULL) = (live_until IS NULL)", name="frozen_with_live_until"
         ),
+        CheckConstraint("retention_days BETWEEN 0 AND 365", name="retention_days_range"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -123,6 +124,11 @@ class Event(Base):
     live_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Until when it counts as a live event, for one live free event per account; fixed at the
     freeze, set with ``frozen_at`` (see ``plans.live_until``)."""
+    retention_days: Mapped[int] = mapped_column(Integer, server_default="30")
+    """How many days after the event its entries' private columns are kept (see
+    ``retention.py``)."""
+    private_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the retention sweep cleared the private columns; reset by a new import."""
 
 
 class EventMember(Base):

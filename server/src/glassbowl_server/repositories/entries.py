@@ -54,6 +54,10 @@ class EntryRepository:
         With COPY rather than INSERT: for 20,000 rows an ORM insert spends most of a second
         building parameters on the event loop, and several more on the round trips."""
         await self.session.execute(delete(Entry).where(Entry.event_id == self.event_id))
+        # New private columns: the retention sweep deletes them in their turn.
+        await self.session.execute(
+            update(Event).where(Event.id == self.event_id).values(private_deleted_at=None)
+        )
         if not entries:
             return
         records = [

@@ -20,6 +20,9 @@ const EVENT = {
   pool_root: null,
   plan: 'FREE',
   limits: { entries: 1000, rounds: 3, operators: false, logo: false },
+  retention_days: 30,
+  private_deleted_at: null,
+  private_deletion_due: '2027-05-12T16:00:00Z',
 }
 const PASS = { ...EVENT, plan: 'PASS', limits: { entries: 5000, rounds: null, operators: true, logo: true } }
 const FROZEN = { ...EVENT, frozen_at: '2027-04-01T10:00:00Z', pool_root: 'ab'.repeat(32) }
@@ -84,6 +87,8 @@ test('a new event is created from its details, then asks for the entries', async
   type('Date', '2027-04-12')
   type('Time zone', 'Asia/Manila')
   type('Organiser shown publicly', 'Parish Council')
+  expect(screen.getByLabelText('Keep names and other private columns')).toHaveProperty('value', '30')
+  type('Keep names and other private columns', '7')
   await press('Continue')
   await heading('Add your entries')
   expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
@@ -92,6 +97,7 @@ test('a new event is created from its details, then asks for the entries', async
     date: '2027-04-12',
     time_zone: 'Asia/Manila',
     organiser: 'Parish Council',
+    retention_days: 7,
   })
   expect(screen.getByText('Spring Fair')).toBeDefined() // in the top bar
 })
@@ -360,6 +366,80 @@ test('an owner opening an event still being set up goes to the next step to do',
   const router = open('/events/e1')
   await heading('Set up the rounds')
   expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
+})
+
+test('the event page says when private columns are deleted, and when they were', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...FROZEN, retention_days: 14, private_deletion_due: '2027-04-26T16:00:00Z' }),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  open('/events/e1')
+  // Midnight in Manila is 16:00 UTC the day before.
+  await screen.findByText(
+    'Names and other private columns are deleted on 27 April 2027, 14 days after the event. IDs, fingerprints and the record stay.',
+  )
+  cleanup()
+
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...FROZEN, private_deleted_at: '2027-05-12T16:30:00Z', private_deletion_due: null }),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  open('/events/e1')
+  // 16:30 UTC is past midnight in Manila: the day is the event's.
+  await screen.findByText('Names and other private columns were deleted on 13 May 2027. Entries show their IDs.')
+})
+
+test('a shorter retention that deletes the names at once has to be confirmed', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2027-05-01T00:00:00Z')) // the names are due on 12 May
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'PATCH /events/e1': ok({ ...EVENT, retention_days: 7 }),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  open('/events/e1/setup/details')
+  await heading('Name your event')
+  type('Keep names and other private columns', '14') // due 28 April: already past
+  await press('Continue')
+  expect(screen.getByText(/will be deleted within the hour, for good/)).toBeDefined()
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+  await press('Continue')
+  await heading('Add your entries')
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ retention_days: 14 })
+})
+
+test('a shorter retention still in the future saves at once', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2027-04-15T00:00:00Z')) // 7 days: due 19 April
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'PATCH /events/e1': ok({ ...EVENT, retention_days: 14 }),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  open('/events/e1/setup/details')
+  await heading('Name your event')
+  type('Keep names and other private columns', '7')
+  await press('Continue')
+  expect(screen.queryByText(/within the hour/)).toBeNull()
+  await heading('Add your entries')
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ retention_days: 7 })
+})
+
+test('the retention setting can’t change once the columns are gone', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...EVENT, private_deleted_at: '2027-05-12T16:30:00Z' }),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  open('/events/e1/setup/details')
+  await heading('Name your event')
+  expect(screen.getByLabelText('Keep names and other private columns')).toHaveProperty('disabled', true)
 })
 
 test('searching the list asks the API', async () => {
