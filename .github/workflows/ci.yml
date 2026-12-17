@@ -61,6 +61,14 @@ jobs:
       - name: Check the TypeScript draw engine
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: just check-draw-ts
+      # glassbowl-verify as someone outside the project installs it: its wheel alone, with
+      # glassbowl-draw from the commit its dependency pins, run on the real bundle.
+      - name: Install and run glassbowl-verify
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          uv build --wheel packages/glassbowl-verify -o "$RUNNER_TEMP/verify"
+          uvx --isolated --from "$(ls "$RUNNER_TEMP"/verify/*.whl)" \
+            glassbowl-verify --offline vectors/bundles/real.json
 
   web:
     runs-on: ubuntu-latest

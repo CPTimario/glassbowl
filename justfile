@@ -44,6 +44,7 @@ check-draw-ts:
 # Regenerate vectors/ from the Python implementation (changing published vectors changes v1)
 vectors:
     uv run python packages/glassbowl-draw/scripts/generate_vectors.py
+    uv run python packages/glassbowl-verify/scripts/generate_bundle_cases.py
 
 # Run the tests without the slow statistical ones
 test-fast *args:

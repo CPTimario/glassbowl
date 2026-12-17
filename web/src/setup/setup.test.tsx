@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -437,7 +437,7 @@ test('back from Stripe, the step waits for the payment to land, then carries on'
   const router = open('/events/e1/setup/check?checkout=done')
   expect(await screen.findByText('Payment received, updating your event…')).toBeDefined()
   expect(screen.queryByRole('region', { name: /This list has/ })).toBeNull()
-  expect(router.state.location.search).toBe('')
+  await waitFor(() => expect(router.state.location.search).toBe('')) // cleared by an effect
 
   for (const _ of [1, 2]) await act(async () => vi.advanceTimersByTimeAsync(POLL_MS))
   expect(await screen.findByText('Event Pass added. Thank you!')).toBeDefined()

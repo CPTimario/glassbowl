@@ -204,23 +204,76 @@ export async function verifyBundle(eventId: string, bundle: Bundle, options: Opt
 // --- the bundle's shape ---------------------------------------------------------------------
 
 function checkShape(bundle: Bundle): void {
-  const object = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value)
-  if (!object(bundle)) throw new Mismatch('This isn’t a record this page can read.')
+  if (!isObject(bundle)) throw new Mismatch('This isn’t a record this page can read.')
   if (bundle.format !== BUNDLE_FORMAT || bundle.algorithm !== ALGORITHM) {
     throw new Mismatch(`This record is in a format this page can’t check (${String(bundle.format)}).`)
   }
   const fine =
     typeof bundle.event === 'string' &&
     typeof bundle.raffleId === 'string' &&
-    typeof bundle.upto === 'number' &&
+    isInteger(bundle.upto) &&
     Array.isArray(bundle.audit) &&
-    bundle.audit.every(object) &&
+    bundle.audit.every(isAuditRecord) &&
     Array.isArray(bundle.draws) &&
     Array.isArray(bundle.batches) &&
-    bundle.batches.every((b) => object(b) && Array.isArray(b.winners) && Array.isArray(b.replacements)) &&
-    (bundle.entries === null || (object(bundle.entries) && Array.isArray(bundle.entries.list) && bundle.entries.list.every(object)))
+    bundle.batches.every(isBatch) &&
+    'entries' in bundle &&
+    (bundle.entries === null || isEntries(bundle.entries))
   if (!fine) throw new Mismatch('This record is incomplete or malformed: it can’t be checked.')
 }
+
+/* The shape every verifier holds a bundle to, the same in glassbowl-verify (``verify.py``), so
+ * an odd field gets the same verdict from both: integers are never booleans or fractions, and
+ * times are UTC, ``YYYY-MM-DDTHH:MM:SS[.ffffff]Z``, and real dates. */
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
+const isText = (value: unknown): value is string => typeof value === 'string'
+const isTextList = (value: unknown) => Array.isArray(value) && value.every(isText)
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/
+
+/** A UTC time a verifier reads the same everywhere: ``Date.parse`` would also take local times
+ * and roll 30 February over into March. */
+export function isTime(value: unknown): value is string {
+  if (!isText(value) || !TIME.test(value)) return false
+  const ms = Date.parse(value)
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19)
+}
+
+const isAuditRecord = (r: unknown) =>
+  isObject(r) &&
+  isInteger(r.seq) &&
+  isText(r.type) &&
+  isTime(r.at) &&
+  isObject(r.payload) &&
+  isText(r.prevHash) &&
+  isText(r.hash)
+
+const isBeaconCopy = (b: unknown) =>
+  b === null || (isObject(b) && isInteger(b.round) && isText(b.randomness) && isText(b.signature))
+
+const isBatch = (b: unknown) =>
+  isObject(b) &&
+  isInteger(b.round) &&
+  isInteger(b.batch) &&
+  isText(b.status) &&
+  isObject(b.commitment) &&
+  isText(b.commitmentHash) &&
+  'beacon' in b &&
+  isBeaconCopy(b.beacon) &&
+  isTextList(b.winners) &&
+  Array.isArray(b.replacements) &&
+  b.replacements.every(isObject) &&
+  'voidReason' in b &&
+  (b.voidReason === null || isText(b.voidReason))
+
+const isEntries = (e: unknown) =>
+  isObject(e) &&
+  isInteger(e.count) &&
+  isText(e.poolRoot) &&
+  Array.isArray(e.list) &&
+  e.list.every((x) => isObject(x) && isText(x.id) && isText(x.privateHash) && isText(x.leafHash))
 
 // --- the audit log ------------------------------------------------------------------------
 
