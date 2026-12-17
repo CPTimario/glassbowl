@@ -16,6 +16,7 @@ from glassbowl_server.errors import ConflictError
 from glassbowl_server.models import Entry
 from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
 
@@ -77,7 +78,7 @@ class EntryService:
         self, event_id: uuid.UUID, source: SourceFormat, prepared: Prepared
     ) -> ImportSummary:
         repository = self._entries(event_id)
-        event = await repository.lock_event()
+        event = await lock_event(self.session, event_id)
         if event.frozen_at is not None:
             raise ConflictError("the entry list is frozen and can't be replaced")
         await repository.replace(prepared.entries, prepared.private_hashes)
@@ -116,7 +117,7 @@ class EntryService:
         # take turns, so only one of them can.
         now = self.clock()
         others_live = await self.events.other_live_free_events(event_id, now)
-        event = await repository.lock_event()
+        event = await lock_event(self.session, event_id)
         if event.frozen_at is not None:
             raise ConflictError("the entry list is already frozen")
         if event.private_deleted_at is not None:

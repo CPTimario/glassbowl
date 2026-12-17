@@ -27,6 +27,7 @@ from glassbowl_server.models import Event, Payment, Plan
 from glassbowl_server.payments import CheckoutRequest, PaymentGateway
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event, lock_event_if_exists
 from glassbowl_server.repositories.payments import PaymentRepository
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
@@ -66,8 +67,7 @@ class CheckoutService:
         await self.events.authorize(event_id, Action.BUY_PASS)
         payments = PaymentRepository(self.session)
         # Locked so two tabs take turns: the second finds the first's session.
-        event = await payments.lock_event(event_id)
-        assert event is not None  # authorised just now, and events aren't deleted
+        event = await lock_event(self.session, event_id)
         if event.frozen_at is not None:
             raise ConflictError("the list is locked in: the event's plan can't change any more")
         if event.plan != Plan.FREE:
@@ -156,7 +156,7 @@ class PaymentWebhooks:
         if event_id is None or session.amount_total is None or session.currency is None:
             logger.warning("Checkout Session %s isn't an Event Pass; ignored", session.id)
             return
-        event = await self.payments.lock_event(event_id)
+        event = await lock_event_if_exists(self.session, event_id)
         if event is None:
             logger.error("Checkout Session %s names no known event %s", session.id, event_id)
             return
@@ -246,8 +246,7 @@ class PaymentWebhooks:
                 )
             logger.info("PaymentIntent %s isn't an Event Pass; ignored", payment_intent)
             return None
-        event = await self.payments.lock_event(payment.event_id)
-        assert event is not None  # the foreign key keeps it
+        event = await lock_event(self.session, payment.event_id)  # the foreign key keeps it
         return event, await self.payments.lock(payment.checkout_session)
 
     async def _log(self, event: Event, type_: str, payload: dict[str, CanonicalValue]) -> None:

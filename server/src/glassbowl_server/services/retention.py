@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_server.clock import Clock
 from glassbowl_server.models import Event
-from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.retention import RetentionRepository
 from glassbowl_server.retention import deletion_due
 
@@ -83,7 +83,7 @@ class RetentionSweep:
         async with self.sessionmaker() as session:
             # Under the event's lock, and checked again: an import, a draw or a new date may
             # have come in since the list was read.
-            await EntryRepository(session, event_id).lock_event()
+            await lock_event(session, event_id)
             repository = RetentionRepository(session)
             current = await repository.candidates(event_id)
             if not current or not _is_due(*current[0], now):

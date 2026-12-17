@@ -37,17 +37,6 @@ class EntryRepository:
         self.session = session
         self.event_id = event_id
 
-    async def lock_event(self) -> Event:
-        """The event row, locked FOR NO KEY UPDATE until the transaction ends: imports, the freeze
-        and audit appends for this event then happen one at a time."""
-        query = (
-            select(Event)
-            .where(Event.id == self.event_id)
-            .with_for_update(key_share=True)
-            .execution_options(populate_existing=True)  # as locked, not as loaded before
-        )
-        return (await self.session.scalars(query)).one()
-
     async def replace(self, entries: list[ParsedEntry], private_hashes: list[str]) -> None:
         """Store ``entries`` in order, with each one's ``private_columns_hash``.
 

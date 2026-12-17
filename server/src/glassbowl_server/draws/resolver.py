@@ -39,6 +39,7 @@ from glassbowl_server.models import PendingBatch
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.draws import PendingBatchRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +148,7 @@ class Resolver:
         event_id: uuid.UUID = seen.event_id
         async with self.sessionmaker() as session:
             entries = EntryRepository(session, event_id)
-            await entries.lock_event()
+            await lock_event(session, event_id)
             pending = PendingBatchRepository(session)
             current = await pending.for_event(event_id)
             if current is None or (current.round, current.batch, current.beacon_round) != (

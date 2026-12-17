@@ -4,7 +4,6 @@
 import re
 import uuid
 
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
@@ -14,6 +13,7 @@ from glassbowl_server.errors import ConflictError, InvalidInputError
 from glassbowl_server.models import Event, Plan
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.entries import EntryRepository
+from glassbowl_server.repositories.event_rows import lock_event, set_plan
 
 STRIPE_REFERENCE = re.compile(
     r"(?:in|pi|ch|py)_[A-Za-z0-9]{8,64}|cs_(?:live|test)_[A-Za-z0-9]{8,128}"
@@ -81,14 +81,12 @@ class PlanService:
             raise InvalidInputError(str(error)) from error
         if plan != Plan.CUSTOM and entry_limit is not None:
             raise InvalidInputError("only a custom plan has its own entry limit")
-        event = await EntryRepository(self.session, event_id).lock_event()
+        event = await lock_event(self.session, event_id)
         if event.frozen_at is not None:
             raise ConflictError("the entry list is frozen: the event's plan can't change any more")
         if (event.plan, event.entry_limit) == (plan, entry_limit) and reference is None:
             return event
-        await self.session.execute(
-            update(Event).where(Event.id == event_id).values(plan=plan, entry_limit=entry_limit)
-        )
+        await set_plan(self.session, event_id, plan, entry_limit)
         payload: dict[str, CanonicalValue] = {"plan": plan.value}
         if entry_limit is not None:
             payload["entryLimit"] = entry_limit
