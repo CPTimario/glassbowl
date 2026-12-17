@@ -1,33 +1,58 @@
-# Glassbowl
+# CLAUDE.md
 
-A hosted tool for organisers to run multi-round raffle draws at their events: genuinely random, publicly verifiable draws in batches per round, a live projector view and audited redraws. See README.md for the product overview.
+This file guides Claude Code (claude.ai/code) in this repository.
 
-## Where things are
+## What this is
 
-- **Work items:** GitHub issues in this repo, grouped into epics (parent issues with sub-issues) on the "glassbowl" GitHub Project. Each issue is self-contained: its body is the spec, and its "Done when" list is the acceptance criteria. Reference the issue in commits (`Closes #N`).
-- **Code layout:**
-  - `packages/glassbowl-draw/`: the draw engine in Python (`glassbowl_draw`). Pure functions; the drand client is the only I/O.
-  - `packages/glassbowl-draw-ts/`: TypeScript port for the browser verifier (not started).
-  - `spec/glassbowl-draw-v1.md`: the algorithm spec for third-party verifiers. Keep it in step with the code; it's a contract, not a design note.
-  - `vectors/`: shared JSON test vectors, each with a JSON Schema in `vectors/schema/`. Both implementations must pass them byte for byte. Regenerate with `just vectors`.
-  - `server/`: FastAPI app (`glassbowl_server`): routes → services → repositories, SQLAlchemy 2 async (asyncpg), Alembic in `server/migrations/`. Domain errors map to HTTP status codes only in `errors.py`.
-  - `web/`: React app (not started).
-- Design notes live outside the repo. Don't add planning docs here; put decisions that matter to code in the issue or in code comments.
+Glassbowl is a hosted tool for organisers to run multi-round raffle draws at their events: genuinely random, publicly verifiable draws in batches per round, a live projector view and audited redraws. Each batch commits to a future drand beacon round, and winners follow deterministically from it, so anyone can re-run any draw. Start with `docs/README.md`; `docs/overview.md` has the vocabulary (entry, round, batch, commitment, beacon, redraw, void, freeze).
 
 ## Commands
 
-Use `just`; recipes wrap uv. `just check` is what CI runs and what "done" means.
+Everything runs through `just` (recipes wrap uv and pnpm). `just check` is what CI runs and what "done" means.
 
 ```sh
-just sync        # install packages and dev tools into .venv
-just check       # lint, format check, mypy (strict), tests
-just fix         # apply ruff fixes and formatting
-just test -k x   # pytest with arguments; just test-fast skips @pytest.mark.slow
-just db-up       # Postgres in Docker; then just test-server runs the @pytest.mark.db tests
-just serve       # the API on :8000 (just migrate first)
+just sync              # install Python packages, dev tools and Node packages
+just check             # check-python + check-draw-ts + check-web
+just check-python      # ruff lint, format check, mypy (strict), pytest
+just fix               # apply ruff fixes and formatting
+just test -k name      # pytest with arguments (e.g. one test); just test-fast skips @pytest.mark.slow
+just db-up             # Postgres in Docker; needed by the server's @pytest.mark.db tests
+just test-server       # server tests, failing (not skipping) without the database
+just migrate && just serve   # the API on :8000
+just web               # the web app on :5173
+just vectors           # regenerate vectors/ (must leave them unchanged unless v1 is changing, which it never does)
 ```
 
-Python 3.12+, uv workspace (root `pyproject.toml` holds the tool settings), ruff, mypy strict, pytest.
+- Local settings come from `.env` (copy `.env.example`); `just` loads it into the environment.
+- On a loaded machine, web tests can time out: `cd web && pnpm exec vitest run --maxWorkers=2`.
+- Don't run server code from inside `server/src/glassbowl_server/integrations/`: `email.py` there shadows the standard library.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `packages/glassbowl-draw/` | The draw engine in Python (`glassbowl_draw`): pure functions, the drand client is its only I/O |
+| `packages/glassbowl-draw-ts/` | Its TypeScript port, for the browser verifier |
+| `packages/glassbowl-verify/` | `glassbowl-verify`, the command-line verifier |
+| `spec/glassbowl-draw-v1.md` | The algorithm spec for third-party verifiers. A contract: keep it in step with the code |
+| `vectors/` | Shared JSON test vectors (with JSON Schemas) both engines must pass byte for byte |
+| `server/` | FastAPI app `glassbowl_server`, Alembic migrations, tests |
+| `web/` | React app (Vite, TypeScript, react-router, vitest) |
+| `docs/` | Documentation, one topic per page, linked from `docs/README.md` |
+
+`plans/` is gitignored: local planning and design notes. Don't add planning docs to the repo; decisions that matter to code go in the issue or a code comment.
+
+## Server architecture
+
+Routes (`api/`) → services (`services/`) → repositories (`repositories/`), SQLAlchemy 2 async with asyncpg. Pure business rules in `rules/` (plans, retention, logos); outside services in `integrations/` (Resend email, payments); `draws/`, `entries/`, `live/`, `audit/` for those domains. Full map and routes: `docs/server.md`.
+
+- Domain errors map to HTTP status codes only in `errors.py`. Error body: `{"error": {code, message, details}}`.
+- Services check roles via `services/permissions.py`; routes never decide. Tenancy: `EventRepository` is built per account, so other tenants' events are 404.
+- Every change to an event appends to its hash-chained audit log in the same transaction. Payloads hold account IDs, never emails (the log becomes public), and their shape is checked by verifiers.
+- The app's database role (`glassbowl_app`) gets SELECT and INSERT by default; a migration needing UPDATE or DELETE grants it. Never edit a merged migration; models must match migrations.
+- **Nothing on a timer may query Postgres while idle** (Neon free tier: 100 compute-hours a month). Caches and rate limits live in memory.
+- Settings are grouped models in `config.py`, each read from `GROUP_FIELD` variables with no prefix (`DATABASE_URL`, `EMAIL_RESEND_API_KEY`, `LIMITS_SIGN_IN_PER_IP`). `.env.example` and `docs/configuration.md` list them all. In tests build settings with `local_settings(...)` from `server/tests/app_settings.py`, which pins every group so `.env` can't leak in.
+- Tests use fakes from `server/tests/fakes.py` (clock, outbox, beacons, payment gateway); nothing reaches the network.
 
 ## Rules for the draw engine
 
@@ -41,10 +66,23 @@ The algorithm is `glassbowl-draw/v1`. Anyone must be able to re-run a draw and g
 
 ## Key product decisions
 
+Changing one of these is a product decision, not a code change. Details in `docs/`.
+
 - Randomness: commit, then reveal against **drand quicknet**, one beacon per batch. If drand is unavailable, the batch is voided and recommitted.
 - Redraws: a single-winner redraw takes the next position in the committed sequence. Voiding a batch or round needs a new commitment. Nothing is ever overwritten; the audit log is append-only and hash-chained.
-- An entry is one row of the list (a person or a ticket) and can win once per round. Winners of earlier rounds are excluded by default, settable per round.
-- IDs are auto-assigned (`E-0001`…) when the list has none.
-- Hosting: Render (web service, Postgres, static site for the React app) in Frankfurt; Cloudflare for DNS and proxy only. No Cloudflare-specific compute.
-- Pricing: free up to 100 entries per event; one-off Event Pass per event ($9 up to 2,000 entries, $29 up to 20,000). Verification is never paywalled.
+- An entry is one row of the list (a person or a ticket) and can win once per round. Winners of earlier rounds are excluded by default, settable per round. IDs are auto-assigned (`E-0001`…) when the list has none.
+- The presenter reveals each batch in the mode the operator picks: **whole batch** (default; up to 10 winners per screen in a 5 × 2 grid, Next for the next 10) or **one at a time**. Winners appear in committed order. The 10 is a presenting limit only; batch size isn't capped.
+- Pricing: Free up to 1,000 entries per event (3 rounds, owner only, one live free event at a time); a one-off **Event Pass** at $9 per event up to 3,000 entries; above that a custom plan by quote, granted with `glassbowl-admin`. Verification is never paywalled.
+- Payments: currently Stripe Checkout (hosted, one-time) with a signed, idempotent webhook; moving to **Polar** as merchant of record (#72).
+- Hosting: free tiers, so the only fixed cost is the domain `glassbowl.app`. API on a Render free web service in Frankfurt (`api.glassbowl.app`, sleeps after 15 min idle, kept warm by a Cloudflare Worker pinging `/health`); Postgres on Neon Free in Frankfurt; web app on Cloudflare Pages (`glassbowl.app`); Cloudflare DNS and proxy; email through Resend's HTTP API from `mail.glassbowl.app`. `/health` must stop querying Postgres before deploy (#28).
 - Online only for v1; offline mode is deferred.
+
+## Work items
+
+GitHub issues in this repo, grouped into epics (parent issues with sub-issues) on the "glassbowl" GitHub Project. Each issue's body is its spec and its "Done when" list the acceptance criteria. Reference the issue in commits (`Closes #N`, or `Refs #N` when not fully done).
+
+## Keep in step
+
+- A behaviour change updates the doc page that describes it (`docs/`), in the same change.
+- A new setting goes in `config.py`, `.env.example` and `docs/configuration.md`.
+- A change to the algorithm's code keeps `spec/glassbowl-draw-v1.md` accurate and `just vectors` byte-identical.
