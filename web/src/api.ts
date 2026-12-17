@@ -63,6 +63,9 @@ async function request<T>(method: string, path: string, body?: Body): Promise<T>
 
 type ValidationIssue = { loc?: (string | number)[]; msg?: string }
 
+/** Pydantic starts a validator's own message with "Value error, ". */
+const withoutPrefix = (message: string) => message.replace(/^Value error, /, '')
+
 /** The app's errors are ``{"error": {code, message, details}}``; FastAPI's own request
  * validation answers ``{"detail": [{loc, msg}]}``, which becomes an ``invalid_input``. */
 function errorFrom(status: number, body: unknown): ApiError {
@@ -80,9 +83,10 @@ function errorFrom(status: number, body: unknown): ApiError {
     const fields: Record<string, string> = {}
     for (const issue of issues) {
       const field = issue.loc?.filter((part) => part !== 'body').join('.') ?? ''
-      if (field && issue.msg && !(field in fields)) fields[field] = issue.msg.replace(/^Value error, /, '')
+      if (field && issue.msg && !(field in fields)) fields[field] = withoutPrefix(issue.msg)
     }
-    const message = Object.values(fields)[0] ?? issues[0]?.msg?.replace(/^Value error, /, '') ?? 'That isn’t valid.'
+    const first = issues[0]?.msg
+    const message = Object.values(fields)[0] ?? (first === undefined ? 'That isn’t valid.' : withoutPrefix(first))
     return new ApiError(status, 'invalid_input', message, { fields })
   }
   return new ApiError(status, 'http_error', `the server answered ${status}`)
@@ -173,9 +177,9 @@ export const createEvent = (fields: EventFields) =>
 export const updateEvent = (id: string, fields: Partial<EventFields>) =>
   request<EventSummary>('PATCH', event(id), { json: fields })
 
-/** Stripe's payment page for the event's Event Pass: the browser goes there to pay. */
 /** The setup steps that can offer the Event Pass; Stripe sends the organiser back to the one they left. */
 export type CheckoutStep = 'details' | 'check' | 'rounds' | 'lock'
+/** Stripe's payment page for the event's Event Pass: the browser goes there to pay. */
 export const startCheckout = (id: string, step: CheckoutStep = 'check') =>
   request<{ url: string }>('POST', `${event(id)}/checkout`, { json: { step } })
 
