@@ -223,7 +223,7 @@ function checkShape(bundle: Bundle): void {
   if (!fine) throw new Mismatch('This record is incomplete or malformed: it can’t be checked.')
 }
 
-/* The shape every verifier holds a bundle to, the same in glassbowl-verify (``verify.py``), so
+/* The shape every verifier holds a bundle to, the same in glassbowl-verify (``shape.py``), so
  * an odd field gets the same verdict from both: integers are never booleans or fractions, and
  * times are UTC, ``YYYY-MM-DDTHH:MM:SS[.ffffff]Z``, and real dates. */
 
