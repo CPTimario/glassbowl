@@ -27,7 +27,7 @@ from glassbowl_server.integrations.payments import (
     PaymentGateway,
     WebhookDelivery,
 )
-from glassbowl_server.models import Event, Payment, Plan
+from glassbowl_server.models import Event, OpenCheckout, Payment, Plan
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.event_rows import lock_event, lock_event_if_exists
@@ -75,11 +75,7 @@ class CheckoutService:
             raise ConflictError("this event already has a paid plan")
         plans.check_pass_covers(await EntryRepository(self.session, event_id).count())
         open_ = await payments.open_checkout(event_id)
-        if (
-            open_ is not None
-            and open_.expires_at > self.clock() + REUSE_MARGIN
-            and await self.gateway.is_checkout_live(open_.checkout_id)
-        ):
+        if open_ is not None and await self._reusable(open_, payments):
             return open_.url
         back = f"{self.app_url}/events/{event_id}/setup/{step}"
         request = CheckoutRequest(
@@ -91,6 +87,17 @@ class CheckoutService:
         await payments.keep_open_checkout(event_id, checkout)
         await self.session.commit()
         return checkout.url
+
+    async def _reusable(self, open_: OpenCheckout, payments: PaymentRepository) -> bool:
+        """Whether the event's last checkout can still take this payment: not about to expire,
+        not dead in Polar, and not already paid. One whose order we've recorded is spent even
+        though Polar still calls it succeeded: the event is free again only because that payment
+        was refunded or didn't apply, and its page can't take another."""
+        return (
+            open_.expires_at > self.clock() + REUSE_MARGIN
+            and not await payments.checkout_paid(open_.checkout_id)
+            and await self.gateway.is_checkout_live(open_.checkout_id)
+        )
 
 
 class PaymentWebhooks:

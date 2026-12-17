@@ -42,6 +42,11 @@ class PaymentRepository:
         )
         return inserted is not None
 
+    async def checkout_paid(self, checkout_id: str) -> bool:
+        """Whether an order from this checkout is recorded."""
+        query = select(Payment.order_id).where(Payment.checkout_id == checkout_id)
+        return await self.session.scalar(query) is not None
+
     async def get(self, order_id: str) -> Payment | None:
         return await self.session.get(Payment, order_id)
 
