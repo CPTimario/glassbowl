@@ -1,5 +1,6 @@
 """Events and their members, with the role checks."""
 
+import logging
 import uuid
 from datetime import datetime
 
@@ -10,7 +11,12 @@ from glassbowl_server import plans, retention
 from glassbowl_server.audit.chain import GENESIS_HASH, Head
 from glassbowl_server.clock import Clock
 from glassbowl_server.email import EmailMessage, EmailSender
-from glassbowl_server.errors import ConflictError, EmailUnverifiedError, NotFoundError
+from glassbowl_server.errors import (
+    ConflictError,
+    EmailUnavailableError,
+    EmailUnverifiedError,
+    NotFoundError,
+)
 from glassbowl_server.models import Account, Role
 from glassbowl_server.rate_limits import Rate
 from glassbowl_server.repositories.accounts import AccountRepository
@@ -23,6 +29,8 @@ from glassbowl_server.repositories.events import (
 )
 from glassbowl_server.services.auth import normalise_email
 from glassbowl_server.services.permissions import Action, require
+
+logger = logging.getLogger(__name__)
 
 
 class EventService:
@@ -137,7 +145,12 @@ class EventService:
             f"{self.account.email} added you as an operator of {view.event.name!r} on Glassbowl."
             f"\n\nSign in with this email address at {self.app_url}/sign-in to run its draws."
         )
-        await self.email.send(EmailMessage(email, "You're an operator on Glassbowl", body))
+        try:
+            await self.email.send(EmailMessage(email, "You're an operator on Glassbowl", body))
+        except EmailUnavailableError:
+            # The invite stands without it (they can sign in anyway); failing now would only
+            # make a retry answer "already on this event".
+            logger.warning("the operator invite email for event %s wasn't sent", event_id)
         return Member(invitee.id, email, Role.OPERATOR)
 
     def require_verified(self) -> None:

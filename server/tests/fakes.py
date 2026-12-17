@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from glassbowl_draw.drand import Beacon, BeaconSignatureInvalidError, BeaconUnavailableError
 from glassbowl_server.email import EmailMessage
+from glassbowl_server.errors import EmailUnavailableError
 from glassbowl_server.payments import Checkout, CheckoutRequest
 
 SignIn = Callable[[str], TestClient]
@@ -28,8 +29,11 @@ class FakeClock:
 @dataclass
 class Outbox:
     messages: list[EmailMessage] = field(default_factory=list)
+    down: bool = False  # True: sending fails the way Resend being unreachable does
 
     async def send(self, message: EmailMessage) -> None:
+        if self.down:
+            raise EmailUnavailableError("the email couldn't be sent; try again in a moment")
         self.messages.append(message)
 
     def last_to(self, email: str) -> EmailMessage:

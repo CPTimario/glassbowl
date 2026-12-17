@@ -34,7 +34,7 @@ services:
       GLASSBOWL_DATABASE_URL: postgresql+asyncpg://${GLASSBOWL_APP_LOGIN}@db:5432/glassbowl
       GLASSBOWL_MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}@db:5432/glassbowl
       GLASSBOWL_SECURE_COOKIES: "false"  # local HTTP only
-      GLASSBOWL_LOG_EMAILS: "true"  # no email provider yet: sign-in links appear in the log
+      GLASSBOWL_LOG_EMAILS: "true"  # local only: sign-in links appear in the log, not sent
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

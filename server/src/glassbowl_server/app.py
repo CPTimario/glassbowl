@@ -19,7 +19,7 @@ from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource, FixtureBeaconSource
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.draws.resolver import Resolver
-from glassbowl_server.email import EmailSender, LogEmailSender
+from glassbowl_server.email import EmailSender, LogEmailSender, ResendEmailSender
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.live.broker import Broker, connect_args
@@ -73,10 +73,13 @@ def create_app(
         if settings.retention_enabled:
             await app.state.retention.stop()
         await app.state.broker.close()
+        if owns_email_sender and isinstance(app.state.email_sender, ResendEmailSender):
+            await app.state.email_sender.close()  # it opens again on the next run's first send
         await engine.dispose()
 
     app = FastAPI(title="Glassbowl", lifespan=lifespan)
     app.state.settings = settings
+    owns_email_sender = email_sender is None  # an injected one is the caller's to close
     app.state.email_sender = email_sender or _default_email_sender(settings)
     app.state.clock = clock
     app.state.payment_gateway = payment_gateway or _default_payment_gateway(settings)
@@ -107,10 +110,13 @@ def create_app(
 
 
 def _default_email_sender(settings: Settings) -> EmailSender:
+    if settings.resend_api_key:
+        return ResendEmailSender(settings.resend_api_key.get_secret_value(), settings.email_sender)
     if settings.log_emails:
         return LogEmailSender()
     raise RuntimeError(
-        "no email provider is configured; set GLASSBOWL_LOG_EMAILS=true for local development"
+        "no email provider is configured: set GLASSBOWL_RESEND_API_KEY, or"
+        " GLASSBOWL_LOG_EMAILS=true for local development"
     )
 
 

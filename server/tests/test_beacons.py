@@ -43,5 +43,5 @@ def test_fixture_beacons_are_refused_where_the_app_looks_deployed(
     monkeypatch: pytest.MonkeyPatch, deployed: dict[str, object]
 ) -> None:
     monkeypatch.setenv("GLASSBOWL_DATABASE_URL", "postgresql+asyncpg://u:p@localhost/db")
-    with pytest.raises(ValueError, match="local development only"):
-        Settings(fixture_beacons=True, **deployed)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="fixture_beacons is for local development only"):
+        Settings(fixture_beacons=True, log_emails=False, _env_file=None, **deployed)  # type: ignore[arg-type]

@@ -7,6 +7,7 @@ from pydantic import PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from glassbowl_draw.drand import PERIOD_SECONDS
+from glassbowl_server.email import DEFAULT_SENDER
 from glassbowl_server.plans import FREE_EVENTS_PER_MONTH
 from glassbowl_server.rate_limits import Rate, RateSetting
 
@@ -79,6 +80,13 @@ class Settings(BaseSettings):
     """Write outgoing email, sign-in links included, to the log instead of sending it. Local
     development only: anyone who can read the log could sign in as anyone."""
 
+    resend_api_key: SecretStr | None = None
+    """A Resend API key with sending access only (``re_…``): sign-in links and other email go
+    through Resend's HTTPS API. Required wherever the app is deployed."""
+
+    email_sender: str = DEFAULT_SENDER
+    """The From address, on the domain verified in Resend."""
+
     stripe_api_key: SecretStr | None = None
     """Stripe key for creating Checkout Sessions: a restricted key (``rk_…``) that may write
     Checkout Sessions. Without it, "Upgrade this event" answers that payments aren't set up."""
@@ -105,8 +113,9 @@ class Settings(BaseSettings):
     sign_in_rate_per_ip: RateEnv = Rate(30, timedelta(hours=1))
     """Sign-in links asked for from one IP address (an IPv6 /64), against bulk sign-ups."""
 
-    sign_in_rate_overall: RateEnv = Rate(300, timedelta(hours=1))
-    """Sign-in links sent in all, so the email provider's quota can't be used up."""
+    sign_in_rate_overall: RateEnv = Rate(90, timedelta(days=1))
+    """Sign-in links sent in all, kept under the email provider's daily quota (Resend's free
+    plan sends 100 a day) so other email still goes out. Raise it with the plan."""
 
     import_rate_per_account: RateEnv = Rate(60, timedelta(hours=1))
     """List uploads (inspect, import and paste) by one account. Counted once the upload has
@@ -133,6 +142,16 @@ class Settings(BaseSettings):
             raise ValueError(
                 "fixture_beacons is for local development only: turn off secure_cookies and"
                 " serve the app over plain HTTP to use it"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _log_emails_local_only(self) -> Self:
+        # A sign-in link in a log signs in whoever reads it: never where the app looks deployed.
+        if self.log_emails and (self.secure_cookies or self.app_url.startswith("https://")):
+            raise ValueError(
+                "log_emails is for local development only: set GLASSBOWL_RESEND_API_KEY to send"
+                " email, or turn off secure_cookies and serve the app over plain HTTP"
             )
         return self
 

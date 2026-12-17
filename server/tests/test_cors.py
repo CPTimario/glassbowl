@@ -14,6 +14,7 @@ def _client(**overrides: object) -> TestClient:
     settings = Settings(
         database_url="postgresql+asyncpg://nobody@127.0.0.1:1/none",
         app_url=APP,
+        log_emails=False,  # whatever .env says locally: the app URL is HTTPS
         **overrides,  # type: ignore[arg-type]
     )
     return TestClient(create_app(settings, email_sender=Outbox()))
