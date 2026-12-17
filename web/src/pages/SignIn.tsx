@@ -70,7 +70,7 @@ function RequestLink() {
         )}
       </form>
       <p className="small muted">
-        New here? The same link creates your account. Events up to 100 entries are free.
+        New here? The same link creates your account. Events up to 1,000 entries are free.
       </p>
     </>
   )

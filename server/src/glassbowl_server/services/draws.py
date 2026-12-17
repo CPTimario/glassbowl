@@ -21,6 +21,7 @@ from glassbowl_draw.raffle import (
     ReplayError,
     Void,
 )
+from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
@@ -163,9 +164,10 @@ class DrawService:
 
     async def add_round(self, event_id: uuid.UUID, settings: RoundSettings) -> Round:
         await self.events.authorize(event_id, Action.CONFIGURE_ROUNDS)
-        await EntryRepository(self.session, event_id).lock_event()
+        event = await EntryRepository(self.session, event_id).lock_event()
         rounds = RoundRepository(self.session, event_id)
         number = await rounds.next_number()
+        plans.check_rounds(event, number)
         round_ = Round(event_id=event_id, number=number, **self._columns(settings))
         await rounds.add(round_)
         await self._log("round.configured", event_id, settings.audit_payload(number))

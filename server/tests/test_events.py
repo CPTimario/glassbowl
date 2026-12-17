@@ -7,6 +7,7 @@ import pytest
 from fakes import FakeClock, Outbox, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from paid import change_plan, paid_event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.api.deps import EventServiceDep
@@ -41,6 +42,8 @@ def test_the_creator_owns_the_event(sign_in: SignIn) -> None:
         "organiser": None,
         "frozen_at": None,
         "pool_root": None,
+        "plan": "FREE",
+        "limits": {"entries": 1_000, "rounds": 3, "operators": False, "logo": False},
     }
     assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
 
@@ -148,10 +151,10 @@ async def _audit(url: str, event_id: str) -> list[tuple[str, dict[str, object]]]
 
 
 def test_an_invited_operator_sees_the_event_with_the_operator_role(
-    sign_in: SignIn, outbox: Outbox
+    sign_in: SignIn, outbox: Outbox, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _create_event(ada)
+    event_id = paid_event(ada, database_url)
     response = ada.post(f"/events/{event_id}/operators", json={"email": "Cy@Example.com"})
     assert response.status_code == 201
     assert response.json()["role"] == "operator"
@@ -165,9 +168,9 @@ def test_an_invited_operator_sees_the_event_with_the_operator_role(
     }
 
 
-def test_an_operator_cannot_edit_or_invite(sign_in: SignIn) -> None:
+def test_an_operator_cannot_edit_or_invite(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _create_event(ada)
+    event_id = paid_event(ada, database_url)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
     rename = cy.patch(f"/events/{event_id}", json={"name": "Cy's fair"})
@@ -177,9 +180,11 @@ def test_an_operator_cannot_edit_or_invite(sign_in: SignIn) -> None:
         assert response.json()["error"]["code"] == "forbidden"
 
 
-def test_inviting_someone_already_on_the_event_conflicts(sign_in: SignIn) -> None:
+def test_inviting_someone_already_on_the_event_conflicts(
+    sign_in: SignIn, database_url: str
+) -> None:
     ada = sign_in("ada@example.com")
-    event_id = _create_event(ada)
+    event_id = paid_event(ada, database_url)
     assert ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).is_success
     for email in ("cy@example.com", "ada@example.com"):
         response = ada.post(f"/events/{event_id}/operators", json={"email": email})
@@ -197,6 +202,7 @@ async def _invite_twice_at_once(url: str) -> None:
         owner = await _account(session, "ada@example.com")
         event_id = (await EventRepository(session, owner.id).create("Spring fair")).event.id
         await session.commit()
+        await change_plan(session, event_id)
 
     async def invite() -> int:
         async with make_session() as session:
@@ -225,10 +231,10 @@ def _with_void_probe(app: FastAPI) -> FastAPI:
     return app
 
 
-def test_an_operator_attempting_a_void_gets_403(sign_in: SignIn) -> None:
+def test_an_operator_attempting_a_void_gets_403(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
     _with_void_probe(ada.app)  # type: ignore[arg-type]
-    event_id = _create_event(ada)
+    event_id = paid_event(ada, database_url)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
     _with_void_probe(cy.app)  # type: ignore[arg-type]

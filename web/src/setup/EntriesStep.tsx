@@ -96,7 +96,7 @@ export function EntriesStep() {
       <div className="setup__columns">
         <DropZone
           accept={ACCEPT}
-          note="CSV, Excel (.xlsx) or TXT · free up to 100 entries"
+          note="CSV, Excel (.xlsx) or TXT · free up to 1,000 entries"
           disabled={busy}
           onFile={(file) => void chooseFile(file)}
         />

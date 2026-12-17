@@ -31,8 +31,10 @@ def vector_csv() -> bytes:
     return out.getvalue().encode()
 
 
-def frozen_event(client: TestClient) -> str:
-    event_id: str = client.post("/events", json={"name": "Spring fair"}).json()["id"]
+def frozen_event(client: TestClient, event_id: str | None = None) -> str:
+    """``event_id`` frozen with the vector entries; a new event without one."""
+    if event_id is None:
+        event_id = client.post("/events", json={"name": "Spring fair"}).json()["id"]
     response = client.post(
         f"/events/{event_id}/entries/import",
         files={"file": ("list.csv", vector_csv())},

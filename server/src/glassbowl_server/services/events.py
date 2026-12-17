@@ -1,10 +1,12 @@
 """Events and their members, with the role checks."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_draw.canonical import CanonicalValue
+from glassbowl_server import plans
 from glassbowl_server.audit.chain import GENESIS_HASH, Head
 from glassbowl_server.clock import Clock
 from glassbowl_server.email import EmailMessage, EmailSender
@@ -101,6 +103,7 @@ class EventService:
 
     async def invite_operator(self, event_id: uuid.UUID, email: str) -> Member:
         view = await self.authorize(event_id, Action.INVITE_OPERATORS)
+        plans.check_operators(view.event)
         email = normalise_email(email)
         invitee = await self.accounts.get_or_create(email)
         if not await self.events.add_member(event_id, invitee.id, Role.OPERATOR):
@@ -119,6 +122,14 @@ class EventService:
         )
         await self.email.send(EmailMessage(email, "You're an operator on Glassbowl", body))
         return Member(invitee.id, email, Role.OPERATOR)
+
+    async def other_live_free_events(self, event_id: uuid.UUID, now: datetime) -> int:
+        """How many of the account's other free events are live, for the one-free-event rule.
+        Locks the account until the transaction ends, so two of its events can't both pass."""
+        return await self.events.live_free_events(event_id, now)
+
+    async def operator_count(self, event_id: uuid.UUID) -> int:
+        return await self.events.operator_count(event_id)
 
     async def audit_head(self, event_id: uuid.UUID) -> Head:
         await self.authorize(event_id, Action.VIEW)

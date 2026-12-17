@@ -40,7 +40,12 @@ class EntryRepository:
     async def lock_event(self) -> Event:
         """The event row, locked FOR NO KEY UPDATE until the transaction ends: imports, the freeze
         and audit appends for this event then happen one at a time."""
-        query = select(Event).where(Event.id == self.event_id).with_for_update(key_share=True)
+        query = (
+            select(Event)
+            .where(Event.id == self.event_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)  # as locked, not as loaded before
+        )
         return (await self.session.scalars(query)).one()
 
     async def replace(self, entries: list[ParsedEntry], private_hashes: list[str]) -> None:
@@ -125,7 +130,6 @@ class EntryRepository:
             public_id: label or public_id for public_id, label in await self.session.execute(query)
         }
 
-    async def freeze(self, at: datetime, pool_root: bytes) -> None:
-        await self.session.execute(
-            update(Event).where(Event.id == self.event_id).values(frozen_at=at, pool_root=pool_root)
-        )
+    async def freeze(self, at: datetime, pool_root: bytes, live_until: datetime) -> None:
+        values = {"frozen_at": at, "pool_root": pool_root, "live_until": live_until}
+        await self.session.execute(update(Event).where(Event.id == self.event_id).values(**values))

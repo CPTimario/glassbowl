@@ -10,9 +10,10 @@ from typing import Annotated
 from fastapi import APIRouter, status
 from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
+from glassbowl_server import plans
 from glassbowl_server.api.deps import EventServiceDep
 from glassbowl_server.errors import InvalidInputError
-from glassbowl_server.models import Role
+from glassbowl_server.models import Plan, Role
 from glassbowl_server.repositories.events import EventDetails, EventView, Member
 
 router = APIRouter(tags=["events"])
@@ -56,6 +57,25 @@ class EventPatch(BaseModel):
     organiser: Organiser | None = None
 
 
+class LimitsOut(BaseModel):
+    """What the event's plan allows, for the app to show before a limit is hit."""
+
+    entries: int
+    rounds: int | None
+    """``None``: unlimited."""
+    operators: bool
+    logo: bool
+
+    @classmethod
+    def of(cls, limits: plans.Limits) -> "LimitsOut":
+        return cls(
+            entries=limits.entries,
+            rounds=limits.rounds,
+            operators=limits.operators,
+            logo=limits.logo,
+        )
+
+
 class EventOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -66,6 +86,8 @@ class EventOut(BaseModel):
     frozen_at: datetime | None
     pool_root: str | None
     """Merkle root of the frozen entry list, lowercase hex."""
+    plan: Plan
+    limits: LimitsOut
 
     @classmethod
     def of(cls, view: EventView) -> "EventOut":
@@ -80,6 +102,8 @@ class EventOut(BaseModel):
             organiser=event.organiser,
             frozen_at=event.frozen_at,
             pool_root=root,
+            plan=event.plan,
+            limits=LimitsOut.of(plans.event_limits(event)),
         )
 
 

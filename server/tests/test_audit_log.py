@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 import pytest
 from fakes import FakeClock, Outbox, SignIn
+from paid import change_plan, set_plan
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
@@ -37,10 +38,11 @@ async def _records(url: str, event_id: uuid.UUID) -> list[AuditRecord]:
     return records
 
 
-def _event_with_history(sign_in: SignIn) -> uuid.UUID:
+def _event_with_history(sign_in: SignIn, url: str) -> uuid.UUID:
     ada = sign_in("ada@example.com")
     event_id = ada.post("/events", json={"name": "Spring fair"}).json()["id"]
     ada.patch(f"/events/{event_id}", json={"name": "Summer fair"})
+    set_plan(url, event_id)  # operators come with the Event Pass
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     return uuid.UUID(event_id)
 
@@ -48,23 +50,25 @@ def _event_with_history(sign_in: SignIn) -> uuid.UUID:
 def test_event_changes_are_logged_and_the_chain_verifies(
     sign_in: SignIn, database_url: str
 ) -> None:
-    event_id = _event_with_history(sign_in)
+    event_id = _event_with_history(sign_in, database_url)
     records = asyncio.run(_records(database_url, event_id))
     assert [(r.seq, r.type) for r in records] == [
         (1, "event.created"),
         (2, "event.renamed"),
-        (3, "member.added"),
+        (3, "plan.changed"),
+        (4, "member.added"),
     ]
     assert records[1].payload == {"name": "Summer fair"}
-    assert "@" not in str(records[2].payload)  # account IDs, never emails
+    assert records[2].payload == {"plan": "PASS"}
+    assert "@" not in str(records[3].payload)  # account IDs, never emails
     assert verify_chain(event_id, records).hash == records[-1].hash
 
 
 def test_members_see_the_head_hash_and_others_do_not(sign_in: SignIn, database_url: str) -> None:
-    event_id = _event_with_history(sign_in)
+    event_id = _event_with_history(sign_in, database_url)
     head = sign_in("cy@example.com").get(f"/events/{event_id}/audit/head").json()
     records = asyncio.run(_records(database_url, event_id))
-    assert head == {"seq": 3, "hash": records[-1].hash.hex()}
+    assert head == {"seq": 4, "hash": records[-1].hash.hex()}
     assert sign_in("bob@example.com").get(f"/events/{event_id}/audit/head").status_code == 404
 
 
@@ -79,7 +83,7 @@ def test_members_see_the_head_hash_and_others_do_not(sign_in: SignIn, database_u
 def test_the_trigger_rejects_changes_even_from_the_table_owner(
     sign_in: SignIn, owner_database_url: str, statement: str
 ) -> None:
-    _event_with_history(sign_in)
+    _event_with_history(sign_in, owner_database_url)
     with pytest.raises(DBAPIError, match="append-only"):
         asyncio.run(_execute(owner_database_url, [statement]))
 
@@ -91,7 +95,7 @@ def test_the_trigger_rejects_changes_even_from_the_table_owner(
 def test_the_app_role_has_no_update_or_delete_privilege(
     sign_in: SignIn, database_url: str, statement: str
 ) -> None:
-    _event_with_history(sign_in)
+    _event_with_history(sign_in, database_url)
     with pytest.raises(DBAPIError, match="permission denied"):
         asyncio.run(_execute(database_url, [statement]))
 
@@ -103,7 +107,7 @@ def test_the_app_role_has_no_update_or_delete_privilege(
 def test_the_app_role_cannot_remove_the_log_through_its_event(
     sign_in: SignIn, database_url: str, statement: str
 ) -> None:
-    _event_with_history(sign_in)
+    _event_with_history(sign_in, database_url)
     with pytest.raises(DBAPIError, match=r"foreign key|permission denied"):
         asyncio.run(_execute(database_url, [statement]))
 
@@ -113,7 +117,7 @@ async def _cut_tail(owner_url: str, event_id: uuid.UUID) -> None:
         owner_url,
         [
             "SET LOCAL session_replication_role = replica",
-            f"DELETE FROM audit_events WHERE event_id = '{event_id}' AND seq = 3",
+            f"DELETE FROM audit_events WHERE event_id = '{event_id}' AND seq = 4",
         ],
     )
 
@@ -121,7 +125,7 @@ async def _cut_tail(owner_url: str, event_id: uuid.UUID) -> None:
 def test_a_cut_tail_is_detected_against_the_head_published_before(
     sign_in: SignIn, database_url: str, owner_database_url: str
 ) -> None:
-    event_id = _event_with_history(sign_in)
+    event_id = _event_with_history(sign_in, database_url)
     published = sign_in("ada@example.com").get(f"/events/{event_id}/audit/head").json()
     asyncio.run(_cut_tail(owner_database_url, event_id))
     records = asyncio.run(_records(database_url, event_id))
@@ -135,7 +139,7 @@ def test_a_cut_tail_is_detected_against_the_head_published_before(
 def test_tampering_that_bypasses_the_guards_is_detected(
     sign_in: SignIn, database_url: str, owner_database_url: str
 ) -> None:
-    event_id = _event_with_history(sign_in)
+    event_id = _event_with_history(sign_in, database_url)
     forge = [
         "SET LOCAL session_replication_role = replica",  # a superuser switching triggers off
         'UPDATE audit_events SET payload = \'{"name": "Forged fair"}\' WHERE seq = 2',
@@ -179,6 +183,7 @@ async def _invite_and_rename_concurrently(url: str) -> uuid.UUID:
         owner = await AccountRepository(session).get_or_create("ada@example.com")
         event_id = (await EventRepository(session, owner.id).create("Fair")).event.id
         await session.commit()
+        await change_plan(session, event_id)
 
     async def invite(n: int) -> None:
         async with make_session() as session:
@@ -200,5 +205,5 @@ def test_concurrent_invites_and_renames_neither_deadlock_nor_break_the_chain(
 ) -> None:
     event_id = asyncio.run(_invite_and_rename_concurrently(database_url))
     records = asyncio.run(_records(database_url, event_id))
-    assert len(records) == 6 + 4  # the event was created directly, without a record
+    assert len(records) == 1 + 6 + 4  # the plan change, then the invites and renames
     verify_chain(event_id, records)
