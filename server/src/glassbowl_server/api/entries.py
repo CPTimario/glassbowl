@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from glassbowl_server.api.deps import ClockDep, EventServiceDep
+from glassbowl_server.api.deps import ClockDep, EventServiceDep, UploadLimit
 from glassbowl_server.db import SessionDep
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES, SourceFormat
 from glassbowl_server.entries.preparing import ColumnChoice
@@ -96,7 +96,7 @@ class FreezeOut(BaseModel):
     pool_root: str
 
 
-@router.post("/events/{event_id}/entries/inspect")
+@router.post("/events/{event_id}/entries/inspect", dependencies=[UploadLimit])
 async def inspect_upload(
     event_id: uuid.UUID,
     entries: EntryServiceDep,
@@ -108,7 +108,7 @@ async def inspect_upload(
     return InspectionOut(**found.__dict__)
 
 
-@router.post("/events/{event_id}/entries/import")
+@router.post("/events/{event_id}/entries/import", dependencies=[UploadLimit])
 async def import_upload(
     event_id: uuid.UUID,
     entries: EntryServiceDep,
@@ -123,7 +123,7 @@ async def import_upload(
     return ImportOut(format=summary.format, count=summary.count, auto_ids=summary.auto_ids)
 
 
-@router.post("/events/{event_id}/entries/paste")
+@router.post("/events/{event_id}/entries/paste", dependencies=[UploadLimit])
 async def import_paste(event_id: uuid.UUID, body: PasteIn, entries: EntryServiceDep) -> ImportOut:
     summary = await entries.import_paste(event_id, body.text)
     return ImportOut(format=summary.format, count=summary.count, auto_ids=summary.auto_ids)

@@ -21,6 +21,14 @@ class AccountRepository:
         )
         return (await self.session.scalars(select(Account).where(Account.email == email))).one()
 
+    async def mark_verified(self, account_id: uuid.UUID, now: datetime) -> None:
+        """Record that the account used a sign-in link, the first time it does."""
+        await self.session.execute(
+            update(Account)
+            .where(Account.id == account_id, Account.verified_at.is_(None))
+            .values(verified_at=now)
+        )
+
 
 class SignInTokenRepository:
     def __init__(self, session: AsyncSession) -> None:

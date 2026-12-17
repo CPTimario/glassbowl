@@ -110,6 +110,7 @@ class EntryService:
     async def freeze(self, event_id: uuid.UUID) -> Freeze:
         """Fix the list's IDs and order for good, and log its Merkle root."""
         await self.events.authorize(event_id, Action.EDIT_EVENT)
+        self.events.require_verified()
         repository = self._entries(event_id)
         # The owner first, then the event: two of the owner's free events going live at once
         # take turns, so only one of them can.

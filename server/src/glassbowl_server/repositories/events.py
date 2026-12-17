@@ -76,8 +76,9 @@ class EventRepository:
         name: str,
         details: EventDetails | None = None,
         retention_days: int = retention.DEFAULT_DAYS,
+        now: datetime | None = None,
     ) -> EventView:
-        """A new event, owned by this account."""
+        """A new event, owned by this account, created at ``now`` (the database's time if unset)."""
         details = details or EventDetails()
         event = Event(
             id=uuid.uuid4(),
@@ -87,6 +88,8 @@ class EventRepository:
             organiser=details.organiser,
             retention_days=retention_days,
         )
+        if now is not None:
+            event.created_at = now
         self.session.add(event)
         await self.session.flush()
         self.session.add(
@@ -106,14 +109,37 @@ class EventRepository:
         )
         return result.scalar_one_or_none() is not None
 
+    async def free_events_started_since(self, since: datetime) -> list[datetime]:
+        """When this account started each of its own free events after ``since``, oldest first.
+
+        Locks the account's row first, like ``live_free_events``, so two events started at
+        once are counted one at a time."""
+        await self._lock_account()
+        query = (
+            select(Event.created_at)
+            .join(EventMember, EventMember.event_id == Event.id)
+            .where(
+                EventMember.account_id == self.account_id,
+                EventMember.role == Role.OWNER,
+                Event.plan == Plan.FREE,
+                Event.created_at > since,
+            )
+            .order_by(Event.created_at)
+        )
+        return list(await self.session.scalars(query))
+
+    async def _lock_account(self) -> None:
+        # FOR NO KEY UPDATE, so the account's sign-ins and invitations don't wait.
+        await self.session.execute(
+            select(Account.id).where(Account.id == self.account_id).with_for_update(key_share=True)
+        )
+
     async def live_free_events(self, other_than: uuid.UUID, now: datetime) -> int:
         """How many of this account's own free events but ``other_than`` are live at ``now``.
 
         Locks the account's row first (``FOR NO KEY UPDATE``, so its sign-ins and invitations
         don't wait), so two of its freezes check this one at a time."""
-        await self.session.execute(
-            select(Account.id).where(Account.id == self.account_id).with_for_update(key_share=True)
-        )
+        await self._lock_account()
         query = (
             select(func.count())
             .select_from(Event)

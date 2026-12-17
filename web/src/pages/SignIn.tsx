@@ -18,11 +18,21 @@ export function SignIn() {
 
 const TRY_AGAIN = "That didn't work. Try again in a moment."
 
+/** Why asking for a link failed: too many asked for lately (the API says how long to wait), or
+ * anything else. */
+function failureOf(error: unknown): string {
+  if (!(error instanceof ApiError) || error.status !== 429) return TRY_AGAIN
+  const { retry_after: seconds } = (error.details ?? {}) as { retry_after?: number }
+  const minutes = Math.max(1, Math.ceil((seconds ?? 60) / 60))
+  return `Too many sign-in links were asked for. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+}
+
 /** Screen 2.1, then 2.2 once the link is on its way. */
 function RequestLink() {
   const { account } = useAuth()
   const [email, setEmail] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+  const [failure, setFailure] = useState(TRY_AGAIN)
 
   if (account) return <Navigate to="/" replace />
 
@@ -31,7 +41,8 @@ function RequestLink() {
     try {
       await requestSignIn(email)
       setState('sent')
-    } catch {
+    } catch (error) {
+      setFailure(failureOf(error))
       setState('failed')
     }
   }
@@ -65,7 +76,7 @@ function RequestLink() {
         </Button>
         {state === 'failed' && (
           <p role="alert" className="alert">
-            {TRY_AGAIN}
+            {failure}
           </p>
         )}
       </form>
@@ -80,13 +91,15 @@ function RequestLink() {
 /** Screen 2.2. */
 function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: () => void }) {
   const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+  const [failure, setFailure] = useState(TRY_AGAIN)
 
   const sendAgain = async () => {
     setResend('sending')
     try {
       await requestSignIn(email)
       setResend('sent')
-    } catch {
+    } catch (error) {
+      setFailure(failureOf(error))
       setResend('failed')
     }
   }
@@ -115,7 +128,7 @@ function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: ()
       </div>
       <p role="status" className={resend === 'failed' ? 'alert' : 'small muted'}>
         {resend === 'sent' && 'Sent again. The newest link is the one to use.'}
-        {resend === 'failed' && TRY_AGAIN}
+        {resend === 'failed' && failure}
       </p>
     </>
   )

@@ -82,6 +82,22 @@ test('a signed-out visitor is sent to sign in and can ask for a link', async () 
   expect(screen.getByLabelText('Email')).toHaveProperty('value', 'org@example.com')
 })
 
+test('too many links asked for says how long to wait', async () => {
+  fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': SIGNED_OUT,
+    'POST /auth/sign-in': {
+      status: 429,
+      body: { error: { code: 'rate_limited', message: 'too many sign-in links', details: { limit: 'sign-in links', retry_after: 610 } } },
+    },
+  })
+  open('/sign-in')
+  await signInHeading()
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'org@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Too many sign-in links were asked for. Try again in 11 minutes.')
+})
+
 test('the link signs in once and lands on the start page, then signing out works', async () => {
   const calls = fakeApi({
     'GET /health': HEALTHY,

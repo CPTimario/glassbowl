@@ -1,5 +1,6 @@
 """Request dependencies: settings, the clock, email, the signed-in account and the services."""
 
+import hmac
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Request
@@ -9,6 +10,7 @@ from glassbowl_server.config import Settings
 from glassbowl_server.db import SessionDep
 from glassbowl_server.email import EmailSender
 from glassbowl_server.models import Account
+from glassbowl_server.rate_limits import RateLimits, ip_key
 from glassbowl_server.services.auth import AuthService
 from glassbowl_server.services.events import EventService
 
@@ -68,3 +70,47 @@ def get_event_service(
 
 
 EventServiceDep = Annotated[EventService, Depends(get_event_service)]
+
+
+def get_rate_limits(request: Request) -> RateLimits:
+    limits: RateLimits = request.app.state.rate_limits
+    return limits
+
+
+RateLimitsDep = Annotated[RateLimits, Depends(get_rate_limits)]
+
+
+EDGE_HEADER = "X-Glassbowl-Edge"
+
+
+def client_ip(request: Request, settings: SettingsDep) -> str:
+    """The key the client's address is counted under (``rate_limits.ip_key``), from the most
+    trusted source that gives a valid address:
+
+    1. ``client_ip_header`` (Cloudflare's), only on a request carrying ``edge_secret``;
+    2. the last ``X-Forwarded-For`` entry, added by the platform's proxy, if trusted;
+    3. the connection's own address."""
+    candidates: list[str] = []
+    if settings.client_ip_header and settings.edge_secret:
+        sent = request.headers.get(EDGE_HEADER, "").encode()
+        if hmac.compare_digest(sent, settings.edge_secret.get_secret_value().encode()):
+            candidates.append(request.headers.get(settings.client_ip_header, ""))
+    if settings.trust_forwarded_for:
+        candidates.append(request.headers.get("X-Forwarded-For", "").rpartition(",")[2])
+    candidates.append(request.client.host if request.client else "")
+    for candidate in candidates:
+        if key := ip_key(candidate):
+            return key
+    return "unknown"
+
+
+ClientIp = Annotated[str, Depends(client_ip)]
+
+
+def limit_uploads(account: CurrentAccount, limits: RateLimitsDep) -> None:
+    """Count one list upload against the account's rate. It runs once the upload has arrived
+    and before the event is looked up, so it spares the parsing, and refused ones count too."""
+    limits.imports_per_account.hit(str(account.id))
+
+
+UploadLimit = Depends(limit_uploads)

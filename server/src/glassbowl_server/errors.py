@@ -81,6 +81,25 @@ class ForbiddenError(DomainError):
     code = "forbidden"
 
 
+class EmailUnverifiedError(ForbiddenError):
+    """The account hasn't yet shown it owns its email address by using a sign-in link."""
+
+    code = "email_unverified"
+
+
+class RateLimitedError(DomainError):
+    """Too many of these requests in a while. ``details["retry_after"]`` is in seconds and also
+    goes out as the ``Retry-After`` header."""
+
+    code = "rate_limited"
+
+
+class FreeEventCapError(RateLimitedError):
+    """The account has started as many free events as it may in the cap's window."""
+
+    code = "free_event_cap"
+
+
 class ConflictError(DomainError):
     """The request clashes with the current state, e.g. drawing out of sequence."""
 
@@ -168,6 +187,7 @@ STATUS_CODES: dict[type[DomainError], int] = {
     BeaconLeadTooShortError: 503,
     WorkerUnavailableError: 503,
     PaymentsUnavailableError: 503,
+    RateLimitedError: 429,
 }
 
 
@@ -187,6 +207,8 @@ async def _handle_domain_error(_: Request, error: Exception) -> JSONResponse:
     body = {"error": content}
     # Never cached: public views are cached for good once they exist, but not before.
     headers = {"Cache-Control": "no-store"}
+    if isinstance(error, RateLimitedError) and error.details:
+        headers["Retry-After"] = str(error.details["retry_after"])
     return JSONResponse(body, status_code=status_code_for(error), headers=headers)
 
 
