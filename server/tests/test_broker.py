@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from glassbowl_server.live.broker import CHANNEL, Broker, connect_args
-from glassbowl_server.services.live import SingleFlight
+from glassbowl_server.live.caches import SingleFlight
 
 
 class FakeConnection:

@@ -23,10 +23,10 @@ from glassbowl_server.email import EmailSender, LogEmailSender, ResendEmailSende
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.live.broker import Broker, connect_args
+from glassbowl_server.live.caches import ResultCache, VersionCache
 from glassbowl_server.payments import NoGateway, PaymentGateway, StripeGateway
 from glassbowl_server.rate_limits import RateLimiter, RateLimits
 from glassbowl_server.services.bundle import BundleCaches
-from glassbowl_server.services.live import ResultCache, VersionCache
 from glassbowl_server.services.retention import RetentionSweep
 
 logger = logging.getLogger(__name__)

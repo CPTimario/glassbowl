@@ -30,22 +30,18 @@ from glassbowl_server.audit.chain import AuditRecord, format_time
 from glassbowl_server.cpu import in_thread
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import NotFoundError
-from glassbowl_server.live.publication import (
-    DRAW_PREFIX,
-    LogRecord,
-    Publication,
-    RoundRule,
-    publish,
-)
+from glassbowl_server.live.caches import ResultCache
+from glassbowl_server.live.publication import DRAW_PREFIX, Publication
 from glassbowl_server.models import Event
 from glassbowl_server.repositories.audit import AuditRepository
-from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository, ReplayRow
 from glassbowl_server.services.live import (
     FROZEN,
-    ResultCache,
+    PUBLIC_PREFIX,
     batch_json,
     beacon_json,
+    publication_of,
+    require_event,
     stable_json,
 )
 
@@ -57,7 +53,7 @@ type Batches = list[dict[str, Any]]
 
 
 def bundle_url(event_id: uuid.UUID, upto: int) -> str:
-    return f"/public/events/{event_id}/bundles/{upto}"
+    return f"{PUBLIC_PREFIX}/{event_id}/bundles/{upto}"
 
 
 def _bytes_cache(size: int) -> ResultCache[bytes]:
@@ -174,13 +170,9 @@ class BundleService:
         return cached
 
     async def _log(self, event_id: uuid.UUID) -> tuple[list[AuditRecord], Publication]:
-        if await self.session.get(Event, event_id) is None:
-            raise NotFoundError("there's no such event")
+        await require_event(self.session, event_id)
         records = await AuditRepository(self.session, event_id).records()
-        rounds = await RoundRepository(self.session, event_id).all()
-        rules = {r.number: RoundRule(r.winners, r.live_view) for r in rounds}
-        publication = publish((LogRecord(r.seq, r.type, r.payload) for r in records), rules)
-        return records, publication
+        return records, await publication_of(self.session, event_id, records)
 
 
 def _event(record: AuditRecord) -> dict[str, Any]:

@@ -12,7 +12,8 @@ from fakes import FakeBeacons, FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from glassbowl_server.services.live import VersionCache, stream_records
+from glassbowl_server.live.caches import VersionCache
+from glassbowl_server.services.live import stream_records
 
 pytestmark = pytest.mark.db
 
