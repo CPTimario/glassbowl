@@ -19,7 +19,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { CanonicalJSONError, MAX_SAFE_INTEGER, canonicalJson } from './canonical.ts'
 import { entryLeaf, entryLeafFromHash, leafHash, merkleRootFromHashes } from './merkle.ts'
 import { firstPositions } from './sampling.ts'
-import { deriveSeed } from './seed.ts'
+import { deriveSeed, HASH_SIZE } from './seed.ts'
 
 const GENESIS_HASH = '0'.repeat(64)
 
@@ -78,7 +78,7 @@ const FIELDS = new Map<string, { required: string[]; optional: string[] }>([
   ['disqualify', { required: ['round', 'entryId', 'reason'], optional: [] }],
   ['void', { required: ['round', 'batch', 'reason'], optional: [] }],
 ])
-const HEX_32 = /^[0-9a-f]{64}$/
+const HASH_HEX = /^[0-9a-f]{64}$/
 
 const invalid = (detail: string) => new ReplayError('INVALID_EVENT', detail)
 
@@ -101,8 +101,13 @@ function str(data: JsonObject, key: string): string {
 
 function hash(data: JsonObject, key: string): Uint8Array {
   const value = str(data, key)
-  if (!HEX_32.test(value)) throw invalid(`${key} must be 64 lowercase hex characters`)
+  if (!HASH_HEX.test(value)) throw invalid(`${key} must be 64 lowercase hex characters`)
   return hexToBytes(value)
+}
+
+function jsonTypeName(value: unknown): string {
+  if (value === null) return 'null'
+  return Array.isArray(value) ? 'an array' : typeof value
 }
 
 /** Build an event from its JSON form, strictly: unknown or missing keys, values of the wrong JSON
@@ -110,7 +115,7 @@ function hash(data: JsonObject, key: string): Uint8Array {
  * ``alternates`` defaults to its ``batchSize`` and its ``priorWinners`` to ``EXCLUDE``. */
 export function parseEvent(data: unknown): Event {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    throw invalid(`an event must be a JSON object, got ${data === null ? 'null' : Array.isArray(data) ? 'an array' : typeof data}`)
+    throw invalid(`an event must be a JSON object, got ${jsonTypeName(data)}`)
   }
   const object = data as JsonObject
   const kind = object.type
@@ -180,7 +185,7 @@ export function validateEvent(event: Event): void {
     if (typeof value !== 'number' || !Number.isInteger(value)) throw invalid(`${name} must be an integer`)
     if (value < minimum || value > MAX_SAFE_INTEGER) throw invalid(`${name} must be between ${minimum} and 2^53 - 1, got ${value}`)
   }
-  if (event.type === 'reveal' && event.beaconRandomness.length !== 32) throw invalid('beacon randomness must be 32 bytes')
+  if (event.type === 'reveal' && event.beaconRandomness.length !== HASH_SIZE) throw invalid(`beacon randomness must be ${HASH_SIZE} bytes`)
 }
 
 // --- outputs -----------------------------------------------------------------------------
@@ -333,18 +338,39 @@ export class Replay {
     return this.#entries.map((entry) => entry.id).filter((id) => !excluded.has(id))
   }
 
-  #latest(round: number, batch: number, countingOnly = false): Batch {
-    const candidates = countingOnly ? this.#counting() : this.batches
-    const last = candidates.at(-1)
-    if (!last || last.round !== round || last.batch !== batch) {
-      throw new ReplayError('OUT_OF_SEQUENCE', `round ${round} batch ${batch} is not the latest batch`)
-    }
-    return last
+  #latest(round: number, batch: number): Batch {
+    return lastBatchIs(this.batches, round, batch)
+  }
+
+  #latestCounting(round: number, batch: number): Batch {
+    return lastBatchIs(this.#counting(), round, batch)
   }
 
   // -- events
 
   #commit(event: Commit): void {
+    this.#checkCanCommit(event)
+    const pool = this.#poolFor(event.round, event.priorWinners)
+    if (pool.length < event.batchSize) {
+      throw new ReplayError('POOL_TOO_SMALL', `${pool.length} eligible entries for a batch of ${event.batchSize}`)
+    }
+    const commitment = this.#commitment(event, pool)
+    this.batches.push({
+      round: event.round,
+      batch: event.batch,
+      status: 'COMMITTED',
+      pool,
+      commitment,
+      commitmentHash: commitmentHash(commitment),
+      sequence: [],
+      winners: [],
+      replacements: [],
+      voidReason: null,
+    })
+  }
+
+  /** The sequencing rules a commit must meet before its pool is worked out. */
+  #checkCanCommit(event: Commit): void {
     const previous = this.batches.at(-1)
     if (previous?.status === 'COMMITTED') {
       throw new ReplayError('OUT_OF_SEQUENCE', 'the previous batch must be revealed or voided first')
@@ -363,12 +389,11 @@ export class Replay {
     if (previous && event.beaconRound <= previous.commitment.beaconRound) {
       throw new ReplayError('BEACON_ROUND_NOT_LATER', `beacon round ${event.beaconRound} is not after ${previous.commitment.beaconRound}`)
     }
+  }
 
-    const pool = this.#poolFor(event.round, event.priorWinners)
-    if (pool.length < event.batchSize) {
-      throw new ReplayError('POOL_TOO_SMALL', `${pool.length} eligible entries for a batch of ${event.batchSize}`)
-    }
-    const commitment: Commitment = {
+  #commitment(event: Commit, pool: string[]): Commitment {
+    const previous = this.batches.at(-1)
+    return {
       raffleId: this.#raffleId,
       round: event.round,
       batch: event.batch,
@@ -380,18 +405,6 @@ export class Replay {
       beaconRound: event.beaconRound,
       prevCommitmentHash: previous ? previous.commitmentHash : GENESIS_HASH,
     }
-    this.batches.push({
-      round: event.round,
-      batch: event.batch,
-      status: 'COMMITTED',
-      pool,
-      commitment,
-      commitmentHash: commitmentHash(commitment),
-      sequence: [],
-      winners: [],
-      replacements: [],
-      voidReason: null,
-    })
   }
 
   #reveal(event: Reveal): void {
@@ -429,10 +442,19 @@ export class Replay {
   }
 
   #void(event: Void): void {
-    const batch = this.#latest(event.round, event.batch, true)
+    const batch = this.#latestCounting(event.round, event.batch)
     batch.status = 'VOIDED'
     batch.voidReason = event.reason
   }
+}
+
+/** The last of ``batches``, which must be round ``round`` batch ``batch``. */
+function lastBatchIs(batches: readonly Batch[], round: number, batch: number): Batch {
+  const last = batches.at(-1)
+  if (!last || last.round !== round || last.batch !== batch) {
+    throw new ReplayError('OUT_OF_SEQUENCE', `round ${round} batch ${batch} is not the latest batch`)
+  }
+  return last
 }
 
 function leafOf(entry: Entry): Uint8Array {
