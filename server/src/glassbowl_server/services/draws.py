@@ -25,7 +25,7 @@ from glassbowl_server import plans
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.draws.beacons import BeaconSource
-from glassbowl_server.draws.log import draw_events, event_json
+from glassbowl_server.draws.log import committed_round, draw_events, event_json
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import (
     AlreadyVoidedError,
@@ -314,8 +314,7 @@ class DrawService:
     def _require_no_due_beacon(self, batch: Batch) -> None:
         """A pending batch can be voided only before its beacon is out. After that anyone can
         work out its winners, so its result must reach the log first."""
-        beacon_round = batch.commitment["beaconRound"]
-        assert isinstance(beacon_round, int)
+        beacon_round = committed_round(batch)
         if batch.status is BatchStatus.COMMITTED and self.clock() >= _due_at(beacon_round):
             raise BeaconDueError(
                 f"drand round {beacon_round} is out; wait for the batch to be revealed, then void"
@@ -407,9 +406,7 @@ class DrawService:
     def _beacon_round(self, batches: list[Batch], latest: int) -> int:
         beacon_round = round_at((self.clock() + self.settings.draws.beacon_lead).timestamp())
         if batches:
-            previous = batches[-1].commitment["beaconRound"]
-            assert isinstance(previous, int)
-            beacon_round = max(beacon_round, previous + 1)
+            beacon_round = max(beacon_round, committed_round(batches[-1]) + 1)
         if beacon_round <= latest:
             raise BeaconRoundAlreadyPastError(
                 f"drand has already published round {latest}, so round {beacon_round} can't be"

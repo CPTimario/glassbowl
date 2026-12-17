@@ -6,15 +6,13 @@ always ``glassbowl_draw.raffle.replay_json`` over those records: the server and 
 the same code on the same log. The raffle ID in commitments is the event's UUID.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from glassbowl_draw.canonical import CanonicalValue
-from glassbowl_draw.raffle import Commit, Entry, Event, Redraw, Reveal, Void
+from glassbowl_draw.raffle import Batch, Commit, Event, Redraw, Reveal, Void
+from glassbowl_server.live.publication import DRAW_PREFIX
 from glassbowl_server.repositories.audit import AuditRepository
-from glassbowl_server.repositories.entries import ReplayRow
-
-DRAW_PREFIX = "draw."
 
 
 def event_json(event: Event) -> dict[str, CanonicalValue]:
@@ -55,17 +53,18 @@ def event_json(event: Event) -> dict[str, CanonicalValue]:
     raise NotImplementedError(f"{type(event).__name__} isn't logged by this server yet")
 
 
-def replay_entries(rows: Sequence[ReplayRow]) -> list[Entry]:
-    """The frozen list as the engine needs it, from the stored hashes (private columns may be
-    gone under the retention rule)."""
-    return [Entry(row.public_id, private_hash=row.private_hash) for row in rows]
+def committed_round(batch: Batch) -> int:
+    """The drand round ``batch`` is committed to."""
+    round_ = batch.commitment["beaconRound"]
+    assert isinstance(round_, int)
+    return round_
 
 
 async def draw_events(audit: AuditRepository) -> list[dict[str, Any]]:
+    """The engine events of the event's draw log, in order."""
     events: list[dict[str, Any]] = []
     for record in await audit.records(prefixes=(DRAW_PREFIX,)):
-        if record.type.startswith(DRAW_PREFIX):
-            event = record.payload["event"]
-            assert isinstance(event, Mapping)
-            events.append(dict(event))
+        event = record.payload["event"]
+        assert isinstance(event, Mapping)
+        events.append(dict(event))
     return events
