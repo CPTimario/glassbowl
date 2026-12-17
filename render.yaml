@@ -1,0 +1,44 @@
+# The API on Render, as a Blueprint (New → Blueprint, pointing at this repository). Values marked
+# `sync: false` are secrets or per-environment: Render asks for them when the Blueprint is first
+# applied, and they never live in git. docs/deployment.md walks through the setup.
+services:
+  - type: web
+    name: glassbowl-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    region: frankfurt
+    plan: free
+    # Answers without touching Postgres, so Render's checks don't keep Neon awake.
+    healthCheckPath: /health
+    # Deploys each commit to main once its GitHub checks (CI) pass, so a commit that fails them
+    # never ships.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Neon: the app login on the pooled endpoint; the owner and LISTEN on the direct one.
+      - key: GB_DATABASE_URL
+        sync: false
+      - key: GB_DATABASE_MIGRATION_URL
+        sync: false
+      - key: GB_DATABASE_LISTEN_URL
+        sync: false
+      - key: GB_APP_URL
+        value: https://glassbowl.app
+      - key: GB_EMAIL_RESEND_API_KEY
+        sync: false
+      - key: GB_POLAR_ACCESS_TOKEN
+        sync: false
+      - key: GB_POLAR_EVENT_PASS_PRODUCT
+        sync: false
+      - key: GB_POLAR_WEBHOOK_SECRET
+        sync: false
+      - key: GB_POLAR_SERVER
+        value: production
+      # Render's proxy adds the last X-Forwarded-For entry; Cloudflare in front sends the
+      # client's address, trusted only with the edge secret its Transform Rule adds.
+      - key: GB_PROXY_TRUST_FORWARDED_FOR
+        value: "true"
+      - key: GB_PROXY_CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: GB_PROXY_EDGE_SECRET
+        generateValue: true
