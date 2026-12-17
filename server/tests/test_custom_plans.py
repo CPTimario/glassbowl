@@ -9,6 +9,7 @@ from importlib.metadata import entry_points
 from types import SimpleNamespace
 
 import pytest
+from app_settings import local_settings
 from fakes import FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -18,7 +19,6 @@ from stripe_events import PASS_PRICE, charge_refunded, deliver, pay
 
 from glassbowl_server import admin
 from glassbowl_server.audit.chain import AuditRecord, verify_chain
-from glassbowl_server.config import Settings
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.payments import StripeGateway
 from glassbowl_server.repositories.audit import AuditRepository
@@ -35,7 +35,7 @@ def _admin(database_url: str, *argv: str, answer: str = "y") -> tuple[int, str, 
         asked.append(question)
         return answer
 
-    settings = Settings(database_url=database_url, _env_file=None)
+    settings = local_settings(database_url)
     code = asyncio.run(admin.run(list(argv), settings, out, ask=ask, clock=FakeClock()))
     return code, out.getvalue(), asked
 
@@ -220,7 +220,7 @@ def test_a_grant_not_confirmed_changes_nothing(sign_in: SignIn, database_url: st
         raise EOFError
 
     out_ = io.StringIO()
-    settings = Settings(database_url=database_url, _env_file=None)
+    settings = local_settings(database_url)
     argv = ["grant", event_id, "--entries", "5000", "--reference", REFERENCE]
     assert asyncio.run(admin.run(argv, settings, out_, ask=no_terminal)) == 1
     assert out_.getvalue().splitlines()[-1] == "Nothing changed."
@@ -274,7 +274,7 @@ def test_the_admin_command_needs_a_command() -> None:
         asyncio.run(
             admin.run(
                 [],
-                Settings(database_url="postgresql+asyncpg://x@y/z", _env_file=None),
+                local_settings("postgresql+asyncpg://x@y/z"),
                 io.StringIO(),
             )
         )

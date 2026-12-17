@@ -72,7 +72,7 @@ class Resolver:
 
     async def run(self) -> None:
         """Resolve batches as they fall due until cancelled, idle while none are pending."""
-        interval = self.settings.resolver_interval.total_seconds()
+        interval = self.settings.draws.resolver_interval.total_seconds()
         while True:
             self._wake.clear()  # before reading, so a commit during the pass isn't missed
             try:
@@ -120,7 +120,7 @@ class Resolver:
             forged = isinstance(error, BeaconSignatureInvalidError)
             if forged:
                 logger.error("drand round %s: forged beacons: %s", pending.beacon_round, error)
-            if self.clock() < pending.due_at + self.settings.beacon_unavailable_after:
+            if self.clock() < pending.due_at + self.settings.draws.beacon_unavailable_after:
                 if not forged:
                     logger.warning("drand round %s not available: %s", pending.beacon_round, error)
                 return False

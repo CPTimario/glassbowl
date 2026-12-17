@@ -4,11 +4,12 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from app_settings import local_settings
 from fakes import FakeClock
 
 from glassbowl_draw.drand import BeaconUnavailableError, round_at, round_time
 from glassbowl_server import app as app_module
-from glassbowl_server.config import Settings
+from glassbowl_server.config import AppSettings, AuthSettings, DrawSettings, Settings
 from glassbowl_server.draws.beacons import DrandBeaconSource, FixtureBeaconSource
 
 
@@ -28,20 +29,23 @@ def test_fixture_beacons_come_out_on_drands_schedule() -> None:
 
 
 def test_the_app_draws_against_drand_unless_told_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GLASSBOWL_DATABASE_URL", "postgresql+asyncpg://u:p@localhost/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@localhost/db")
     clock = FakeClock()
     assert isinstance(app_module._default_beacon_source(Settings(), clock), DrandBeaconSource)
-    local = Settings(fixture_beacons=True, secure_cookies=False)
+    local = local_settings(draws=DrawSettings(fixture_beacons=True))
     assert isinstance(app_module._default_beacon_source(local, clock), FixtureBeaconSource)
 
 
 @pytest.mark.parametrize(
-    "deployed",
-    [{"secure_cookies": True}, {"secure_cookies": False, "app_url": "https://glassbowl.app"}],
+    ("auth", "app"),
+    [
+        (AuthSettings(secure_cookies=True), AppSettings()),
+        (AuthSettings(secure_cookies=False), AppSettings(url="https://glassbowl.app")),
+    ],
+    ids=["secure cookies", "https app"],
 )
 def test_fixture_beacons_are_refused_where_the_app_looks_deployed(
-    monkeypatch: pytest.MonkeyPatch, deployed: dict[str, object]
+    auth: AuthSettings, app: AppSettings
 ) -> None:
-    monkeypatch.setenv("GLASSBOWL_DATABASE_URL", "postgresql+asyncpg://u:p@localhost/db")
-    with pytest.raises(ValueError, match="fixture_beacons is for local development only"):
-        Settings(fixture_beacons=True, log_emails=False, _env_file=None, **deployed)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="DRAWS_FIXTURE_BEACONS is for local development only"):
+        local_settings(draws=DrawSettings(fixture_beacons=True), auth=auth, app=app)

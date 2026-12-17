@@ -26,7 +26,7 @@ def origin_of(url: str) -> str:
 
 def allowed_origins(settings: Settings) -> list[str]:
     """The app's own origin, then any extra ones configured (a local dev server, say)."""
-    origins = [origin_of(settings.app_url), *map(origin_of, settings.extra_cors_origins)]
+    origins = [origin_of(settings.app.url), *map(origin_of, settings.app.extra_cors_origins)]
     return list(dict.fromkeys(origins))
 
 

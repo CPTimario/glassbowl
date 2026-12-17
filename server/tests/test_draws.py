@@ -296,9 +296,10 @@ def test_the_resolver_queries_only_while_batches_are_pending(
     monkeypatch.setattr(PendingBatchRepository, "due", due)
     monkeypatch.setattr(PendingBatchRepository, "next_due", next_due)
     resolver: Resolver = ada.app.state.resolver  # type: ignore[attr-defined]
-    resolver.settings = resolver.settings.model_copy(
+    draws = resolver.settings.draws.model_copy(
         update={"resolver_interval": timedelta(milliseconds=50)}
     )
+    resolver.settings = resolver.settings.model_copy(update={"draws": draws})
     assert ada.portal is not None
     task = ada.portal.start_task_soon(resolver.run)
     try:

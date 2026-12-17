@@ -66,7 +66,7 @@ class DrandBeaconSource:
 
 
 class FixtureBeaconSource:
-    """Stand-in beacons for running the app locally without drand (``GLASSBOWL_FIXTURE_BEACONS``).
+    """Stand-in beacons for running the app locally without drand (``DRAWS_FIXTURE_BEACONS``).
 
     Rounds come out on quicknet's schedule by this server's clock, so draws count down and reveal
     as they would live. Each round's randomness is ``sha256("glassbowl fixture beacon" || round)``

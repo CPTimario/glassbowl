@@ -1,22 +1,18 @@
 import pytest
+from app_settings import local_settings
 from fakes import Outbox
 from fastapi.testclient import TestClient
 
 from glassbowl_server.app import create_app
-from glassbowl_server.config import Settings
+from glassbowl_server.config import AppSettings
 from glassbowl_server.cors import allowed_origins, origin_of
 
 APP = "https://glassbowl.app"
 
 
-def _client(**overrides: object) -> TestClient:
+def _client(app: AppSettings | None = None) -> TestClient:
     # No lifespan (no ``with``): nothing here touches Postgres.
-    settings = Settings(
-        database_url="postgresql+asyncpg://nobody@127.0.0.1:1/none",
-        app_url=APP,
-        log_emails=False,  # whatever .env says locally: the app URL is HTTPS
-        **overrides,  # type: ignore[arg-type]
-    )
+    settings = local_settings(app=app or AppSettings(url=APP))
     return TestClient(create_app(settings, email_sender=Outbox()))
 
 
@@ -97,10 +93,11 @@ def test_health_is_readable_from_any_origin() -> None:
 
 
 def test_extra_origins_are_added_after_the_app() -> None:
-    settings = Settings(
-        database_url="postgresql+asyncpg://nobody@127.0.0.1:1/none",
-        app_url="http://localhost:5173/",
-        extra_cors_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    settings = local_settings(
+        app=AppSettings(
+            url="http://localhost:5173/",
+            extra_cors_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+        )
     )
     assert allowed_origins(settings) == ["http://localhost:5173", "http://127.0.0.1:5173"]
 

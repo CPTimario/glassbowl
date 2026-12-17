@@ -6,12 +6,14 @@ import logging
 
 import httpx2
 import pytest
+from app_settings import local_settings
 from fakes import FakeClock, Outbox, SignIn
 from fastapi.testclient import TestClient
 from paid import paid_event
+from pydantic import SecretStr
 
 from glassbowl_server.app import create_app
-from glassbowl_server.config import Settings
+from glassbowl_server.config import AppSettings, AuthSettings, EmailSettings
 from glassbowl_server.csrf import CLIENT_HEADER
 from glassbowl_server.email import (
     DEFAULT_SENDER,
@@ -27,7 +29,7 @@ MESSAGE = EmailMessage(
     subject="Your Glassbowl sign-in link",
     body="Sign in: https://glassbowl.app/sign-in?token=SECRET",
 )
-LOCAL_DB = "postgresql+asyncpg://app@localhost/glassbowl"
+LOG_ONLY = EmailSettings(log_only=True)
 
 Reply = httpx2.Response | Exception
 
@@ -164,32 +166,22 @@ def test_the_sender_can_be_closed_and_used_again() -> None:
 
 
 def test_logging_email_is_refused_wherever_the_app_looks_deployed() -> None:
-    with pytest.raises(ValueError, match="log_emails is for local development only"):
-        Settings(database_url=LOCAL_DB, log_emails=True, secure_cookies=True, _env_file=None)
-    with pytest.raises(ValueError, match="log_emails is for local development only"):
-        Settings(
-            database_url=LOCAL_DB,
-            log_emails=True,
-            secure_cookies=False,
-            app_url="https://glassbowl.app",
-            _env_file=None,
-        )
-    Settings(database_url=LOCAL_DB, log_emails=True, secure_cookies=False, _env_file=None)
+    with pytest.raises(ValueError, match="EMAIL_LOG_ONLY is for local development only"):
+        local_settings(email=LOG_ONLY, auth=AuthSettings(secure_cookies=True))
+    with pytest.raises(ValueError, match="EMAIL_LOG_ONLY is for local development only"):
+        local_settings(email=LOG_ONLY, app=AppSettings(url="https://glassbowl.app"))
+    local_settings(email=LOG_ONLY)
 
 
 def test_the_app_sends_through_resend_when_it_has_a_key() -> None:
-    settings = Settings(
-        database_url=LOCAL_DB, resend_api_key="re_live_key", log_emails=False, _env_file=None
-    )
+    settings = local_settings(email=EmailSettings(resend_api_key=SecretStr("re_live_key")))
     sender = create_app(settings).state.email_sender
     assert isinstance(sender, ResendEmailSender)
     asyncio.run(sender.close())
-    local = Settings(database_url=LOCAL_DB, log_emails=True, secure_cookies=False, _env_file=None)
+    local = local_settings(email=LOG_ONLY)
     assert isinstance(create_app(local).state.email_sender, LogEmailSender)
-    with pytest.raises(RuntimeError, match="GLASSBOWL_RESEND_API_KEY"):
-        create_app(
-            Settings(database_url=LOCAL_DB, log_emails=False, resend_api_key=None, _env_file=None)
-        )
+    with pytest.raises(RuntimeError, match="EMAIL_RESEND_API_KEY"):
+        create_app(local_settings())
 
 
 class _Down:
@@ -199,13 +191,7 @@ class _Down:
 
 @pytest.mark.db
 def test_a_sign_in_link_that_cant_be_sent_is_503(database_url: str, clock: FakeClock) -> None:
-    settings = Settings(
-        database_url=database_url,
-        secure_cookies=False,
-        resolver_enabled=False,
-        log_emails=False,
-        _env_file=None,
-    )
+    settings = local_settings(database_url)
     app = create_app(settings, email_sender=_Down(), clock=clock)
     with TestClient(app, headers={CLIENT_HEADER: "tests"}) as client:
         response = client.post("/auth/sign-in", json={"email": "ada@example.com"})

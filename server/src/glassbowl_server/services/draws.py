@@ -405,7 +405,7 @@ class DrawService:
         return batch
 
     def _beacon_round(self, batches: list[Batch], latest: int) -> int:
-        beacon_round = round_at((self.clock() + self.settings.beacon_lead).timestamp())
+        beacon_round = round_at((self.clock() + self.settings.draws.beacon_lead).timestamp())
         if batches:
             previous = batches[-1].commitment["beaconRound"]
             assert isinstance(previous, int)
@@ -429,7 +429,7 @@ class DrawService:
         rounds_after = beacon_round - latest - 1
         by_drand = rounds_after * PERIOD_SECONDS - (now - latest_at).total_seconds()
         lead = min(by_clock, by_drand)
-        if lead < self.settings.beacon_min_lead.total_seconds():
+        if lead < self.settings.draws.beacon_min_lead.total_seconds():
             raise BeaconLeadTooShortError(
                 f"drand round {beacon_round} may be out within {max(lead, 0):.0f} s, too soon to"
                 " commit to safely; draw again"

@@ -155,7 +155,7 @@ class MemberOut(BaseModel):
 @router.post("/events", status_code=status.HTTP_201_CREATED)
 async def create_event(body: EventIn, events: EventServiceDep, settings: SettingsDep) -> EventOut:
     created = await events.create(
-        body.name, body.details(), body.retention_days, settings.free_events_per_month
+        body.name, body.details(), body.retention_days, settings.limits.free_events_per_month
     )
     return EventOut.of(created)
 

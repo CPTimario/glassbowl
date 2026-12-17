@@ -48,7 +48,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         cpu.warm_up()
-        engine = create_engine(str(settings.database_url))
+        engine = create_engine(str(settings.database.url))
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.resolver = Resolver(
@@ -58,19 +58,23 @@ def create_app(
             settings,
             app.state.replays,
         )
-        if settings.retention_enabled:
+        if settings.retention.enabled:
             app.state.retention = RetentionSweep(
-                app.state.sessionmaker, clock, settings.retention_sweep_every
+                app.state.sessionmaker, clock, settings.retention.sweep_every
             )
-        listen_url = settings.listen_database_url or settings.database_url
+        listen_url = settings.database.listen_url or settings.database.url
         app.state.broker = Broker(connect_args(str(listen_url)))
-        task = asyncio.create_task(app.state.resolver.run()) if settings.resolver_enabled else None
+        task = (
+            asyncio.create_task(app.state.resolver.run())
+            if settings.draws.resolver_enabled
+            else None
+        )
         yield
         if task is not None:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-        if settings.retention_enabled:
+        if settings.retention.enabled:
             await app.state.retention.stop()
         await app.state.broker.close()
         if owns_email_sender and isinstance(app.state.email_sender, ResendEmailSender):
@@ -83,15 +87,15 @@ def create_app(
     app.state.email_sender = email_sender or _default_email_sender(settings)
     app.state.clock = clock
     app.state.payment_gateway = payment_gateway or _default_payment_gateway(settings)
-    app.state.versions = VersionCache(settings.version_cache_ttl.total_seconds())
+    app.state.versions = VersionCache(settings.live.version_cache_ttl.total_seconds())
     app.state.results = ResultCache[bytes]()
     app.state.replays = Replays()
-    app.state.bundles = BundleCaches(latest_ttl=settings.version_cache_ttl.total_seconds())
+    app.state.bundles = BundleCaches(latest_ttl=settings.live.version_cache_ttl.total_seconds())
     app.state.rate_limits = RateLimits(
-        sign_in_per_email=RateLimiter("sign-in links", settings.sign_in_rate_per_email, clock),
-        sign_in_per_ip=RateLimiter("sign-in requests", settings.sign_in_rate_per_ip, clock),
-        sign_in_overall=RateLimiter("sign-in links", settings.sign_in_rate_overall, clock),
-        imports_per_account=RateLimiter("uploads", settings.import_rate_per_account, clock),
+        sign_in_per_email=RateLimiter("sign-in links", settings.limits.sign_in_per_email, clock),
+        sign_in_per_ip=RateLimiter("sign-in requests", settings.limits.sign_in_per_ip, clock),
+        sign_in_overall=RateLimiter("sign-in links", settings.limits.sign_in_overall, clock),
+        imports_per_account=RateLimiter("uploads", settings.limits.imports_per_account, clock),
     )
     install_error_handlers(app)
     app.middleware("http")(require_client_header)
@@ -110,27 +114,29 @@ def create_app(
 
 
 def _default_email_sender(settings: Settings) -> EmailSender:
-    if settings.resend_api_key:
-        return ResendEmailSender(settings.resend_api_key.get_secret_value(), settings.email_sender)
-    if settings.log_emails:
+    if settings.email.resend_api_key:
+        return ResendEmailSender(
+            settings.email.resend_api_key.get_secret_value(), settings.email.sender
+        )
+    if settings.email.log_only:
         return LogEmailSender()
     raise RuntimeError(
-        "no email provider is configured: set GLASSBOWL_RESEND_API_KEY, or"
-        " GLASSBOWL_LOG_EMAILS=true for local development"
+        "no email provider is configured: set EMAIL_RESEND_API_KEY, or"
+        " EMAIL_LOG_ONLY=true for local development"
     )
 
 
 def _default_payment_gateway(settings: Settings) -> PaymentGateway:
-    if settings.stripe_api_key and settings.stripe_event_pass_price:
+    if settings.stripe.api_key and settings.stripe.event_pass_price:
         return StripeGateway(
-            settings.stripe_api_key.get_secret_value(), settings.stripe_event_pass_price
+            settings.stripe.api_key.get_secret_value(), settings.stripe.event_pass_price
         )
     logger.warning("Stripe isn't configured: the Event Pass can't be bought on this server")
     return NoGateway()
 
 
 def _default_beacon_source(settings: Settings, clock: Clock) -> BeaconSource:
-    if settings.fixture_beacons:
+    if settings.draws.fixture_beacons:
         logger.warning("drawing against FIXTURE beacons: predictable, for local development only")
         return FixtureBeaconSource(clock)
     return DrandBeaconSource()

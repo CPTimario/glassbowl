@@ -58,9 +58,9 @@ async def complete_sign_in(
     response.set_cookie(
         SESSION_COOKIE,
         signed_in.session_token,
-        max_age=int(settings.session_lifetime.total_seconds()),
+        max_age=int(settings.auth.session_lifetime.total_seconds()),
         httponly=True,
-        secure=settings.secure_cookies,
+        secure=settings.auth.secure_cookies,
         samesite="lax",
     )
     return AccountOut(id=signed_in.account.id, email=signed_in.account.email)

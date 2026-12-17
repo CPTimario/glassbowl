@@ -66,7 +66,7 @@ def get_event_service(
     settings: SettingsDep,
     clock: ClockDep,
 ) -> EventService:
-    return EventService(session, account, email, settings.app_url, clock)
+    return EventService(session, account, email, settings.app.url, clock)
 
 
 EventServiceDep = Annotated[EventService, Depends(get_event_service)]
@@ -91,11 +91,11 @@ def client_ip(request: Request, settings: SettingsDep) -> str:
     2. the last ``X-Forwarded-For`` entry, added by the platform's proxy, if trusted;
     3. the connection's own address."""
     candidates: list[str] = []
-    if settings.client_ip_header and settings.edge_secret:
+    if settings.proxy.client_ip_header and settings.proxy.edge_secret:
         sent = request.headers.get(EDGE_HEADER, "").encode()
-        if hmac.compare_digest(sent, settings.edge_secret.get_secret_value().encode()):
-            candidates.append(request.headers.get(settings.client_ip_header, ""))
-    if settings.trust_forwarded_for:
+        if hmac.compare_digest(sent, settings.proxy.edge_secret.get_secret_value().encode()):
+            candidates.append(request.headers.get(settings.proxy.client_ip_header, ""))
+    if settings.proxy.trust_forwarded_for:
         candidates.append(request.headers.get("X-Forwarded-For", "").rpartition(",")[2])
     candidates.append(request.client.host if request.client else "")
     for candidate in candidates:

@@ -31,7 +31,7 @@ def get_checkout_service(
     settings: SettingsDep,
     clock: ClockDep,
 ) -> CheckoutService:
-    return CheckoutService(session, events, gateway, settings.app_url, clock)
+    return CheckoutService(session, events, gateway, settings.app.url, clock)
 
 
 class CheckoutIn(BaseModel):
@@ -73,7 +73,7 @@ async def stripe_webhook(
 ) -> ReceivedOut:
     """Signed by Stripe, checked against the raw body before anything is parsed. Answers 200
     for events it ignores too, so Stripe doesn't retry them."""
-    secret = settings.stripe_webhook_secret
+    secret = settings.stripe.webhook_secret
     event = verify_webhook(
         await request.body(), stripe_signature, secret.get_secret_value() if secret else None
     )

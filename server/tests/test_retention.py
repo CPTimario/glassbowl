@@ -8,6 +8,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from app_settings import local_settings
 from drawing import add_round, frozen_event, revealed, vector_csv
 from fakes import FakeBeacons, FakeClock, Outbox, SignIn
 from fastapi.testclient import TestClient
@@ -17,7 +18,6 @@ from glassbowl_draw.merkle import entry_leaf_from_hash, merkle_root
 from glassbowl_draw.raffle import Entry as DrawEntry
 from glassbowl_draw.raffle import replay_json
 from glassbowl_server.app import create_app
-from glassbowl_server.config import Settings
 from glassbowl_server.csrf import CLIENT_HEADER
 from glassbowl_server.db import create_engine, create_sessionmaker
 from glassbowl_server.models import Entry, Event
@@ -99,7 +99,7 @@ def test_a_sweep_runs_at_most_once_per_interval() -> None:
 def test_only_requests_that_use_the_database_start_a_sweep(
     database_url: str, clock: FakeClock, outbox: Outbox
 ) -> None:
-    settings = Settings(database_url=database_url, secure_cookies=False, resolver_enabled=False)
+    settings = local_settings(database_url)
     app = create_app(settings, email_sender=outbox, clock=clock)
     with TestClient(app, headers={CLIENT_HEADER: "tests"}) as client:
         sweep: RetentionSweep = app.state.retention

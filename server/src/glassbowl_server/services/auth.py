@@ -50,11 +50,11 @@ class AuthService:
         """Email a one-time sign-in link. Behaves the same whether or not the account exists."""
         email = normalise_email(email)
         token = secrets.token_urlsafe(32)
-        expires_at = self.clock() + self.settings.sign_in_link_lifetime
+        expires_at = self.clock() + self.settings.auth.sign_in_link_lifetime
         await self.tokens.add(_hash(token), email, expires_at)
         await self.session.commit()
-        link = f"{self.settings.app_url}/sign-in?{urlencode({'token': token})}"
-        minutes = int(self.settings.sign_in_link_lifetime.total_seconds() // 60)
+        link = f"{self.settings.app.url}/sign-in?{urlencode({'token': token})}"
+        minutes = int(self.settings.auth.sign_in_link_lifetime.total_seconds() // 60)
         body = f"Sign in to Glassbowl:\n\n{link}\n\nThe link works once, for {minutes} minutes."
         await self.email.send(
             EmailMessage(to=email, subject="Your Glassbowl sign-in link", body=body)
@@ -69,7 +69,7 @@ class AuthService:
         account = await self.accounts.get_or_create(email)
         await self.accounts.mark_verified(account.id, now)  # the link reached that inbox
         session_token = secrets.token_urlsafe(32)
-        expires_at = now + self.settings.session_lifetime
+        expires_at = now + self.settings.auth.session_lifetime
         await self.sessions.add(_hash(session_token), account.id, expires_at)
         await self.session.commit()
         return SignedIn(account, session_token)
