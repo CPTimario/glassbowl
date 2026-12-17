@@ -10,8 +10,9 @@ from glassbowl_server import plans, retention
 from glassbowl_server.audit.chain import GENESIS_HASH, Head
 from glassbowl_server.clock import Clock
 from glassbowl_server.email import EmailMessage, EmailSender
-from glassbowl_server.errors import ConflictError, NotFoundError
+from glassbowl_server.errors import ConflictError, EmailUnverifiedError, NotFoundError
 from glassbowl_server.models import Account, Role
+from glassbowl_server.rate_limits import Rate
 from glassbowl_server.repositories.accounts import AccountRepository
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.events import (
@@ -61,9 +62,14 @@ class EventService:
         name: str,
         details: EventDetails | None = None,
         retention_days: int = retention.DEFAULT_DAYS,
+        free_events: Rate = plans.FREE_EVENTS_PER_MONTH,
     ) -> EventView:
+        """A new event on the free plan, if the account hasn't reached ``free_events``."""
         details = details or EventDetails()
-        view = await self.events.create(name, details, retention_days)
+        now = self.clock()
+        started = await self.events.free_events_started_since(now - free_events.per)
+        plans.check_free_event_cap(started, now, free_events)
+        view = await self.events.create(name, details, retention_days, now)
         payload: dict[str, CanonicalValue] = {"name": name, "owner": str(self.account.id)}
         payload |= {k: v for k, v in _details_payload(details).items() if v}  # only what's set
         await self.audit(view.event.id).append("event.created", payload, self.clock())
@@ -133,6 +139,13 @@ class EventService:
         )
         await self.email.send(EmailMessage(email, "You're an operator on Glassbowl", body))
         return Member(invitee.id, email, Role.OPERATOR)
+
+    def require_verified(self) -> None:
+        """Only an account that has shown it owns its email address may put a list live."""
+        if self.account.verified_at is None:
+            raise EmailUnverifiedError(
+                "confirm your email address first: sign in with the link we email you"
+            )
 
     async def other_live_free_events(self, event_id: uuid.UUID, now: datetime) -> int:
         """How many of the account's other free events are live, for the one-free-event rule.

@@ -52,6 +52,9 @@ class Account(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(320), unique=True)
     created_at: Mapped[datetime] = _timestamp()
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When it first used a sign-in link, proving it owns ``email``; unset for an invited
+    account that hasn't signed in yet."""
 
 
 class SignInToken(Base):

@@ -10,8 +10,9 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from glassbowl_server.entries.parsing import MAX_ENTRIES
-from glassbowl_server.errors import PlanLimitExceededError
+from glassbowl_server.errors import FreeEventCapError, PlanLimitExceededError
 from glassbowl_server.models import Event, Plan
+from glassbowl_server.rate_limits import Rate, retry_after
 
 FREE_ENTRIES = 1_000
 FREE_ROUNDS = 3
@@ -21,6 +22,9 @@ CUSTOM_MAX_ENTRIES = MAX_ENTRIES
 constraint (models and migration 0007) repeats it as 20000; a test keeps them equal."""
 
 CONTACT = "hello@glassbowl.app"
+
+FREE_EVENTS_PER_MONTH = Rate(10, timedelta(days=30))
+"""The default cap on free events one account may start (``Settings.free_events_per_month``)."""
 
 Lift = Literal["event_pass", "contact"]
 
@@ -145,3 +149,23 @@ def live_until(event: Event, frozen_at: datetime) -> datetime:
         return floor
     zone = ZoneInfo(event.time_zone) if event.time_zone else UTC
     return max(floor, datetime.combine(event.date + timedelta(days=1), time(), zone))
+
+
+def check_free_event_cap(started: list[datetime], now: datetime, cap: Rate) -> None:
+    """Whether the account may start another free event, given when it started the free events
+    it still has in ``cap``'s window (oldest first)."""
+    recent = [at for at in started if at > now - cap.per]
+    if len(recent) < cap.count:
+        return
+    wait = (recent[-cap.count] + cap.per - now).total_seconds()
+    raise FreeEventCapError(
+        f"you've started {len(recent)} free events in the last {_window(cap.per)}, the most"
+        f" the free plan allows; buy an Event Pass for one of them, or email {CONTACT}",
+        {"limit": "free_events_per_month", "cap": cap.count, "retry_after": retry_after(wait)},
+    )
+
+
+def _window(per: timedelta) -> str:
+    """``30 days``, ``12 hours``, ``1 hour``."""
+    count, unit = (per.days, "day") if per.days else (max(1, per.seconds // 3600), "hour")
+    return f"{count} {unit}" if count == 1 else f"{count} {unit}s"

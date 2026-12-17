@@ -11,7 +11,7 @@ from fastapi import APIRouter, status
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
 
 from glassbowl_server import plans, retention
-from glassbowl_server.api.deps import EventServiceDep
+from glassbowl_server.api.deps import EventServiceDep, SettingsDep
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan, Role
 from glassbowl_server.repositories.events import EventDetails, EventView, Member
@@ -148,8 +148,11 @@ class MemberOut(BaseModel):
 
 
 @router.post("/events", status_code=status.HTTP_201_CREATED)
-async def create_event(body: EventIn, events: EventServiceDep) -> EventOut:
-    return EventOut.of(await events.create(body.name, body.details(), body.retention_days))
+async def create_event(body: EventIn, events: EventServiceDep, settings: SettingsDep) -> EventOut:
+    created = await events.create(
+        body.name, body.details(), body.retention_days, settings.free_events_per_month
+    )
+    return EventOut.of(created)
 
 
 @router.get("/events")

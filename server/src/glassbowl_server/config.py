@@ -1,12 +1,17 @@
 """Settings, read from the environment (prefix ``GLASSBOWL_``) or a local ``.env`` file."""
 
 from datetime import timedelta
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import PostgresDsn, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from glassbowl_draw.drand import PERIOD_SECONDS
+from glassbowl_server.plans import FREE_EVENTS_PER_MONTH
+from glassbowl_server.rate_limits import Rate, RateSetting
+
+RateEnv = Annotated[RateSetting, NoDecode]
+"""Read from the environment as written (``5/15m``), not as JSON."""
 
 
 class Settings(BaseSettings):
@@ -84,6 +89,41 @@ class Settings(BaseSettings):
 
     stripe_event_pass_price: str | None = None
     """The Event Pass's one-time Price ID (``price_…``)."""
+
+    # Free-tier abuse limits. Each is an environment variable, so changing one needs a restart
+    # with the new value, not a new build. Rates are written like 5/15m or 30/h.
+
+    free_events_per_month: RateEnv = FREE_EVENTS_PER_MONTH
+    """How many events still on the free plan one account may have started in any 30 days. Every
+    new event starts free, so this caps creating events too; one since put on a paid plan stops
+    counting."""
+
+    sign_in_rate_per_email: RateEnv = Rate(5, timedelta(minutes=15))
+    """Sign-in links emailed to one inbox (``+tags`` ignored), so nobody can flood it. Over it,
+    the request is answered as usual but nothing more is sent: the recent links are there."""
+
+    sign_in_rate_per_ip: RateEnv = Rate(30, timedelta(hours=1))
+    """Sign-in links asked for from one IP address (an IPv6 /64), against bulk sign-ups."""
+
+    sign_in_rate_overall: RateEnv = Rate(300, timedelta(hours=1))
+    """Sign-in links sent in all, so the email provider's quota can't be used up."""
+
+    import_rate_per_account: RateEnv = Rate(60, timedelta(hours=1))
+    """List uploads (inspect, import and paste) by one account. Counted once the upload has
+    arrived, so it limits the parsing, not the bandwidth (``body_limit.py`` caps that)."""
+
+    trust_forwarded_for: bool = False
+    """Take the client's address from the last ``X-Forwarded-For`` entry, the one the hosting
+    platform's own proxy adds (Render's). Off locally, where nothing adds it."""
+
+    client_ip_header: str | None = None
+    """A header with the client's address set by a proxy in front of the platform, such as
+    ``CF-Connecting-IP`` for Cloudflare. Trusted only with ``edge_secret``."""
+
+    edge_secret: SecretStr | None = None
+    """A secret the proxy in front sends as ``X-Glassbowl-Edge`` (a Cloudflare Transform Rule).
+    ``client_ip_header`` is trusted only on requests that carry it, since anyone can reach the
+    platform's own address directly and send any header they like."""
 
     @model_validator(mode="after")
     def _fixture_beacons_local_only(self) -> Self:

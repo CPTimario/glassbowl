@@ -67,6 +67,7 @@ class AuthService:
         if email is None:
             raise InvalidSignInLinkError("this sign-in link is invalid, used or expired")
         account = await self.accounts.get_or_create(email)
+        await self.accounts.mark_verified(account.id, now)  # the link reached that inbox
         session_token = secrets.token_urlsafe(32)
         expires_at = now + self.settings.session_lifetime
         await self.sessions.add(_hash(session_token), account.id, expires_at)

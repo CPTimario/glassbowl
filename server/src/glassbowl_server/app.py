@@ -24,6 +24,7 @@ from glassbowl_server.entries.parsing import MAX_FILE_BYTES
 from glassbowl_server.errors import install_error_handlers
 from glassbowl_server.live.broker import Broker, connect_args
 from glassbowl_server.payments import NoGateway, PaymentGateway, StripeGateway
+from glassbowl_server.rate_limits import RateLimiter, RateLimits
 from glassbowl_server.services.bundle import BundleCaches
 from glassbowl_server.services.live import ResultCache, VersionCache
 from glassbowl_server.services.retention import RetentionSweep
@@ -83,6 +84,12 @@ def create_app(
     app.state.results = ResultCache[bytes]()
     app.state.replays = Replays()
     app.state.bundles = BundleCaches(latest_ttl=settings.version_cache_ttl.total_seconds())
+    app.state.rate_limits = RateLimits(
+        sign_in_per_email=RateLimiter("sign-in links", settings.sign_in_rate_per_email, clock),
+        sign_in_per_ip=RateLimiter("sign-in requests", settings.sign_in_rate_per_ip, clock),
+        sign_in_overall=RateLimiter("sign-in links", settings.sign_in_rate_overall, clock),
+        imports_per_account=RateLimiter("uploads", settings.import_rate_per_account, clock),
+    )
     install_error_handlers(app)
     app.middleware("http")(require_client_header)
     # Added after the CSRF check, so it runs before it, routing and any form parsing.
