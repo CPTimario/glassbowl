@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Self
 
-from pydantic import PostgresDsn, model_validator
+from pydantic import PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from glassbowl_draw.drand import PERIOD_SECONDS
@@ -66,6 +66,17 @@ class Settings(BaseSettings):
     log_emails: bool = False
     """Write outgoing email, sign-in links included, to the log instead of sending it. Local
     development only: anyone who can read the log could sign in as anyone."""
+
+    stripe_api_key: SecretStr | None = None
+    """Stripe key for creating Checkout Sessions: a restricted key (``rk_…``) that may write
+    Checkout Sessions. Without it, "Upgrade this event" answers that payments aren't set up."""
+
+    stripe_webhook_secret: SecretStr | None = None
+    """The webhook endpoint's signing secret (``whsec_…``). Without it, the webhook refuses
+    every delivery."""
+
+    stripe_event_pass_price: str | None = None
+    """The Event Pass's one-time Price ID (``price_…``)."""
 
     @model_validator(mode="after")
     def _fixture_beacons_local_only(self) -> Self:

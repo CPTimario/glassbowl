@@ -10,10 +10,9 @@ import { useListSummary } from '../events/listSummary'
 import { useSetup } from './context'
 import { idRange } from './ids'
 import { messageOf } from './messages'
+import { planSummary } from './plan'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
-
-const FREE_ENTRIES = 100
 
 /** Screen 3.6: a last look, then lock the list in for good. */
 export function LockStep() {
@@ -98,12 +97,10 @@ export function LockStep() {
                   ))}
           </dd>
         </div>
-        {summary && summary.total <= FREE_ENTRIES && (
-          <div className="summary__row">
-            <dt>Plan</dt>
-            <dd>Free · up to {FREE_ENTRIES} entries</dd>
-          </div>
-        )}
+        <div className="summary__row">
+          <dt>Plan</dt>
+          <dd>{planSummary(event)}</dd>
+        </div>
       </dl>
       <div className="lock-points">
         <p className="label muted">When you lock in</p>

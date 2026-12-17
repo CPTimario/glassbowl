@@ -47,7 +47,7 @@ export function StatCard({
   label: string
   value: ReactNode
   note?: ReactNode
-  tone?: 'verified'
+  tone?: 'verified' | 'warning'
   icon?: ReactNode
 }) {
   return (

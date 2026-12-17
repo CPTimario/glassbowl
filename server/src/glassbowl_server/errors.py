@@ -56,6 +56,19 @@ class PlanLimitExceededError(DomainError):
     code = "plan_limit_exceeded"
 
 
+class InvalidWebhookError(DomainError):
+    """A webhook delivery whose signature doesn't check out against its raw body (forged,
+    altered or too old), or that isn't a Stripe event at all."""
+
+    code = "invalid_webhook"
+
+
+class PaymentsUnavailableError(DomainError):
+    """Payments aren't set up on this server, or Stripe couldn't be reached."""
+
+    code = "payments_unavailable"
+
+
 class NotFoundError(DomainError):
     """Also what a caller gets for another tenant's resources, so their existence doesn't leak."""
 
@@ -72,6 +85,13 @@ class ConflictError(DomainError):
     """The request clashes with the current state, e.g. drawing out of sequence."""
 
     code = "conflict"
+
+
+class PaymentNotRecordedError(ConflictError):
+    """A refund or dispute for a payment the webhook hasn't recorded yet: Stripe doesn't promise
+    to deliver events in order, so it's refused, and Stripe's retry comes after the payment."""
+
+    code = "payment_not_recorded"
 
 
 class BeaconRoundAlreadyPastError(ConflictError):
@@ -140,12 +160,14 @@ STATUS_CODES: dict[type[DomainError], int] = {
     UnauthenticatedError: 401,
     InvalidInputError: 422,
     PlanLimitExceededError: 402,
+    InvalidWebhookError: 400,
     NotFoundError: 404,
     ForbiddenError: 403,
     ConflictError: 409,
     BeaconUnavailableError: 503,
     BeaconLeadTooShortError: 503,
     WorkerUnavailableError: 503,
+    PaymentsUnavailableError: 503,
 }
 
 

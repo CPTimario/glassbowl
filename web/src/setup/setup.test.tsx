@@ -6,6 +6,8 @@ import { API_URL } from '../api'
 import { routes } from '../routes'
 import { fakeApi, ok } from '../test/fakeApi'
 
+import { POLL_MS } from './useCheckoutReturn'
+
 const SIGNED_IN = { 'GET /health': ok({ status: 'ok' }), 'GET /me': ok({ id: 'a1', email: 'jo@example.com' }) }
 const EVENT = {
   id: 'e1',
@@ -16,7 +18,10 @@ const EVENT = {
   organiser: 'Parish Council',
   frozen_at: null,
   pool_root: null,
+  plan: 'FREE',
+  limits: { entries: 1000, rounds: 3, operators: false, logo: false },
 }
+const PASS = { ...EVENT, plan: 'PASS', limits: { entries: 5000, rounds: null, operators: true, logo: true } }
 const FROZEN = { ...EVENT, frozen_at: '2027-04-01T10:00:00Z', pool_root: 'ab'.repeat(32) }
 const ENTRIES = {
   total: 3,
@@ -56,6 +61,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  sessionStorage.clear()
 })
 
 test('a new event is created from its details, then asks for the entries', async () => {
@@ -369,4 +376,101 @@ test('searching the list asks the API', async () => {
   await screen.findByText('Showing 1 of 1 matching “ben”')
   expect(calls.some((c) => c.path.includes('q=ben'))).toBe(true)
   expect(screen.queryByText('Cara Lim')).toBeNull()
+})
+
+const listOf = (total: number) => ({ ...ENTRIES, total })
+
+test('a list over the free plan offers the Event Pass, paid on Stripe’s page', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': ok(listOf(1500)),
+    'POST /events/e1/checkout': ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' }),
+  })
+  open('/events/e1/setup/check')
+  await heading('Check the IDs')
+
+  const callout = await screen.findByRole('region', { name: /This list has 1,500 entries\. Free covers up to 1,000\./ })
+  expect(within(callout).getByText(/up to 5,000 entries for \$9/)).toBeDefined()
+  expect(screen.getByText('Over the Free limit of 1,000')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true)
+  expect(screen.getByText('Buy an Event Pass or use a smaller list to continue.')).toBeDefined()
+  expect(within(callout).getByRole('link', { name: 'Use a different file' }).getAttribute('href')).toBe(
+    '/events/e1/setup/entries',
+  )
+
+  await press('Buy Event Pass · $9')
+  expect(calls.some((c) => c.method === 'POST' && c.path === '/events/e1/checkout')).toBe(true)
+  expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_1')
+})
+
+test('a list over the Event Pass is offered contact, not checkout', async () => {
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(5001)) })
+  open('/events/e1/setup/check')
+  const callout = await screen.findByRole('region', { name: /This list has 5,001 entries/ })
+
+  expect(within(callout).queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
+  expect(within(callout).getByRole('link', { name: 'Contact us' }).getAttribute('href')).toBe(
+    'mailto:hello@glassbowl.app',
+  )
+  expect(screen.getByText('Contact us or use a smaller list to continue.')).toBeDefined()
+})
+
+test('a list within the plan has no upgrade prompt', async () => {
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(ENTRIES) })
+  open('/events/e1/setup/check')
+  await screen.findByText('Free plan: up to 1,000')
+  expect(screen.queryByRole('region', { name: /This list has/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false)
+})
+
+test('back from Stripe, the step waits for the payment to land, then carries on', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let gets = 0
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': () => ok(++gets <= 2 ? EVENT : PASS), // the webhook lands on the third look
+    'GET /events/e1/entries': ok(listOf(1500)),
+  })
+  const router = open('/events/e1/setup/check?checkout=done')
+  expect(await screen.findByText('Payment received, updating your event…')).toBeDefined()
+  expect(screen.queryByRole('region', { name: /This list has/ })).toBeNull()
+  expect(router.state.location.search).toBe('')
+
+  for (const _ of [1, 2]) await act(async () => vi.advanceTimersByTimeAsync(POLL_MS))
+  expect(await screen.findByText('Event Pass added. Thank you!')).toBeDefined()
+  expect(screen.getByText('Event Pass plan: up to 5,000')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false)
+})
+
+test('a reload while the payment is on its way keeps waiting, with no second Buy', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  sessionStorage.setItem('glassbowl:checkout:e1', '1')
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(1500)) })
+  open('/events/e1/setup/check')
+
+  expect(await screen.findByText('Payment received, updating your event…')).toBeDefined()
+  await screen.findByText('Over the Free limit of 1,000')
+  expect(screen.queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
+  expect(screen.getByText('Your payment is on its way to us.')).toBeDefined()
+})
+
+test('back from Stripe without paying says nothing was charged', async () => {
+  fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(listOf(1500)) })
+  open('/events/e1/setup/check?checkout=cancelled')
+  expect(await screen.findByText('Payment cancelled. Nothing was charged.')).toBeDefined()
+  expect(await screen.findByRole('button', { name: 'Buy Event Pass · $9' })).toBeDefined()
+})
+
+test('the lock step shows the event’s plan', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(PASS),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'GET /events/e1/rounds': ok([ROUND]),
+  })
+  open('/events/e1/setup/lock')
+  expect(await screen.findByText('Event Pass · up to 5,000 entries')).toBeDefined()
 })

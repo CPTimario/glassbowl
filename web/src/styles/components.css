@@ -774,6 +774,10 @@
   color: var(--verified);
 }
 
+.stat__value--warning {
+  color: var(--pending);
+}
+
 .stat__note {
   color: var(--muted);
   font-size: 14px;
