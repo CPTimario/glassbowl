@@ -15,6 +15,7 @@ from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan, Role
 from glassbowl_server.repositories.events import EventDetails, EventView, Member
 from glassbowl_server.rules import plans, retention
+from glassbowl_server.services.events import LiveEvents
 from glassbowl_server.services.live import logo_url
 
 router = APIRouter(tags=["events"])
@@ -89,6 +90,30 @@ class LimitsOut(BaseModel):
         )
 
 
+class LiveEventOut(BaseModel):
+    name: str
+    live_until: datetime
+
+
+class LiveEventsOut(BaseModel):
+    """Free's live events, for the lock step to say what locking this event would use."""
+
+    cap: int
+    """How many free events one account may have live at once."""
+    others: list[LiveEventOut]
+    """The owner's other live free events, soonest to end first."""
+    would_be_live_until: datetime
+    """Until when this event would count as live if it were locked now."""
+
+    @classmethod
+    def of(cls, live: LiveEvents) -> "LiveEventsOut":
+        return cls(
+            cap=live.cap,
+            others=[LiveEventOut(name=o.name, live_until=o.live_until) for o in live.others],
+            would_be_live_until=live.would_be_live_until,
+        )
+
+
 class EventOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -117,9 +142,14 @@ class EventOut(BaseModel):
     finished: bool
     """Whether every round has all its winners drawn and revealed. Worked out for
     ``GET /events`` and ``GET /events/{id}``; other answers say false."""
+    live_events: LiveEventsOut | None
+    """For the owner of a free event that isn't locked yet: Free's live events. Worked out for
+    ``GET /events/{id}``, ``POST /events`` and ``PATCH /events/{id}``; ``None`` otherwise."""
 
     @classmethod
-    def of(cls, view: EventView, *, finished: bool = False) -> "EventOut":
+    def of(
+        cls, view: EventView, *, finished: bool = False, live_events: LiveEvents | None = None
+    ) -> "EventOut":
         event = view.event
         root = event.pool_root.hex() if event.pool_root else None
         return cls(
@@ -148,6 +178,7 @@ class EventOut(BaseModel):
             entry_count=view.entry_count,
             round_count=view.round_count,
             finished=finished,
+            live_events=LiveEventsOut.of(live_events) if live_events else None,
         )
 
 
@@ -180,7 +211,7 @@ async def create_event(body: EventIn, events: EventServiceDep, settings: Setting
     created = await events.create(
         body.name, body.details(), body.retention_days, settings.limits.free_events_per_month
     )
-    return EventOut.of(created)
+    return EventOut.of(created, live_events=await events.live_events(created))
 
 
 @router.get("/events")
@@ -195,7 +226,9 @@ async def get_event(
     event_id: uuid.UUID, events: EventServiceDep, draws: DrawServiceDep
 ) -> EventOut:
     view = await events.get(event_id)
-    return EventOut.of(view, finished=await draws.finished(view))
+    return EventOut.of(
+        view, finished=await draws.finished(view), live_events=await events.live_events(view)
+    )
 
 
 @router.patch("/events/{event_id}")
@@ -208,7 +241,7 @@ async def update_event(event_id: uuid.UUID, body: EventPatch, events: EventServi
     changed = frozenset(sent & {"date", "time_zone", "organiser"})
     details = EventDetails(body.date, body.time_zone, body.organiser)
     view = await events.update(event_id, body.name, details, changed, body.retention_days)
-    return EventOut.of(view)
+    return EventOut.of(view, live_events=await events.live_events(view))
 
 
 @router.get("/events/{event_id}/members")

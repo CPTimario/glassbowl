@@ -1,5 +1,5 @@
-"""Plans and their limits (issue #34): each limit at its boundary, the one-free-event rule, the plan
-bound to the event at the freeze, and verification the same on every plan."""
+"""Plans and their limits (issue #34): each limit at its boundary, Free's live events (#86), the
+plan bound to the event at the freeze, and verification the same on every plan."""
 
 import asyncio
 import uuid
@@ -106,11 +106,55 @@ def test_a_live_event_counts_until_the_end_of_its_day_and_at_least_the_day_after
     event.date, event.time_zone = date(2027, 3, 20), "Asia/Manila"
     frozen = datetime(2027, 3, 14, 18, 0, tzinfo=UTC)
     assert plans.live_until(event, frozen) == datetime(2027, 3, 20, 16, 0, tzinfo=UTC)  # Manila
-    # A date already past, or none, still counts until the end of the day after the freeze.
+    # A date already past, or none, still counts until the end of the day after the freeze, in
+    # the event's time zone: frozen on 15 March in Manila, it's live until 17 March there begins.
     event.date = date(2000, 1, 1)
+    assert plans.live_until(event, frozen) == datetime(2027, 3, 16, 16, 0, tzinfo=UTC)
+    event.date = None
+    assert plans.live_until(event, frozen) == datetime(2027, 3, 16, 16, 0, tzinfo=UTC)
+    # Without a time zone, in UTC: frozen on 14 March, live until 16 March begins.
+    event.time_zone = None
     assert plans.live_until(event, frozen) == datetime(2027, 3, 16, tzinfo=UTC)
-    event.date = event.time_zone = None
-    assert plans.live_until(event, frozen) == datetime(2027, 3, 16, tzinfo=UTC)
+
+
+def test_a_live_event_counts_whole_days_across_a_clock_change() -> None:
+    event = _event()
+    event.time_zone = "America/New_York"  # clocks go forward at 2am on 14 March 2027
+    # Frozen on 13 March (EST): live until 15 March begins, in EDT after the 23-hour day.
+    assert plans.live_until(event, datetime(2027, 3, 13, 17, 0, tzinfo=UTC)) == datetime(
+        2027, 3, 15, 4, 0, tzinfo=UTC
+    )
+    # Dated and frozen on the day itself, just after midnight EST: until 16 March begins (EDT).
+    event.date = date(2027, 3, 14)
+    assert plans.live_until(event, datetime(2027, 3, 14, 5, 30, tzinfo=UTC)) == datetime(
+        2027, 3, 16, 4, 0, tzinfo=UTC
+    )
+    # Dated a week on: the end of its day, in EDT.
+    event.date = date(2027, 3, 21)
+    assert plans.live_until(event, datetime(2027, 3, 14, 5, 30, tzinfo=UTC)) == datetime(
+        2027, 3, 22, 4, 0, tzinfo=UTC
+    )
+
+
+def test_free_allows_two_live_events_and_says_when_the_first_slot_frees_up() -> None:
+    sooner = plans.LiveEvent("Spring fair", datetime(2027, 4, 2, 23, 0, tzinfo=UTC))
+    later = plans.LiveEvent("Autumn fair", datetime(2027, 4, 3, tzinfo=UTC))
+    plans.check_free_events(_event(), [later])  # the second
+    plans.check_free_events(_event(Plan.PASS), [later, sooner])  # a pass doesn't use a slot
+    with pytest.raises(PlanLimitExceededError, match="2 live events") as raised:
+        plans.check_free_events(_event(), [sooner, later])  # as the repository lists them
+    assert "frees up at 2027-04-02T23:00:00Z" in raised.value.message
+    assert raised.value.details == {
+        "limit": "free_events",
+        "plan": "FREE",
+        "lift": "event_pass",
+        "allowed": 2,
+        "requested": 3,
+        "live": [
+            {"name": "Spring fair", "live_until": "2027-04-02T23:00:00Z"},
+            {"name": "Autumn fair", "live_until": "2027-04-03T00:00:00Z"},
+        ],
+    }
 
 
 def test_the_database_holds_custom_limits_to_the_import_limit() -> None:
@@ -205,16 +249,23 @@ def test_a_free_event_has_no_operators(sign_in: SignIn, database_url: str) -> No
 
 
 @db
-def test_one_free_event_at_a_time(sign_in: SignIn, clock: FakeClock, database_url: str) -> None:
+def test_two_free_events_at_a_time(sign_in: SignIn, clock: FakeClock, database_url: str) -> None:
     ada = sign_in("ada@example.com")
     first = event_with(ada, 10)
     ada.patch(f"/events/{first}", json={"date": "2027-04-01", "time_zone": "Europe/London"})
-    assert _freeze(ada, first) == 200
-    # Drafts are fine; going live while the first is on isn't.
+    assert _freeze(ada, first) == 200  # live until 3 April begins in London
     second = event_with(ada, 10, "Autumn fair")
-    refused = ada.post(f"/events/{second}/entries/freeze")
+    assert _freeze(ada, second) == 200  # no time zone: until 3 April begins in UTC
+    # Drafts are fine; going live while both are on isn't, and the refusal says until when.
+    third = event_with(ada, 10, "Winter fete")
+    refused = ada.post(f"/events/{third}/entries/freeze")
     assert refused.status_code == 402
-    assert refused.json()["error"]["details"]["limit"] == "free_events"
+    details = refused.json()["error"]["details"]
+    assert (details["limit"], details["allowed"], details["requested"]) == ("free_events", 2, 3)
+    assert details["live"] == [
+        {"name": "Spring fair", "live_until": "2027-04-02T23:00:00Z"},
+        {"name": "Autumn fair", "live_until": "2027-04-03T00:00:00Z"},
+    ]
     # Another account's free event doesn't count.
     bob = sign_in("bob@example.com")
     assert _freeze(bob, event_with(bob, 10)) == 200
@@ -224,10 +275,66 @@ def test_one_free_event_at_a_time(sign_in: SignIn, clock: FakeClock, database_ur
     assert _freeze(ada, paid) == 200
     # Moving the first event's date into the past doesn't end it early...
     ada.patch(f"/events/{first}", json={"date": "2000-01-01"})
-    assert _freeze(ada, second) == 402
+    assert _freeze(ada, third) == 402
     # ...but once it's over (its day, and the day after it went live), the next can go live.
-    clock.advance(timedelta(days=2))
-    assert _freeze(ada, second) == 200
+    clock.advance(timedelta(hours=37, minutes=59))
+    assert _freeze(ada, third) == 402
+    clock.advance(timedelta(minutes=1))
+    assert _freeze(ada, third) == 200
+
+
+@db
+def test_the_owner_sees_what_locking_a_free_event_would_use(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    draft = event_with(ada, 10)
+    assert ada.get(f"/events/{draft}").json()["live_events"] == {
+        "cap": 2,
+        "others": [],
+        "would_be_live_until": "2027-04-03T00:00:00Z",
+    }
+    # Worked out again as the details change: until the end of the event's day, in its zone.
+    patched = ada.patch(
+        f"/events/{draft}", json={"date": "2027-04-10", "time_zone": "Asia/Manila"}
+    ).json()
+    assert patched["live_events"]["would_be_live_until"] == "2027-04-10T16:00:00Z"
+    autumn = event_with(ada, 10, "Autumn fair")
+    assert _freeze(ada, autumn) == 200
+    assert ada.get(f"/events/{draft}").json()["live_events"]["others"] == [
+        {"name": "Autumn fair", "live_until": "2027-04-03T00:00:00Z"},
+    ]
+    winter = event_with(ada, 10, "Winter fete")
+    ada.patch(f"/events/{winter}", json={"date": "2027-04-01", "time_zone": "Europe/London"})
+    assert _freeze(ada, winter) == 200
+    created = ada.post("/events", json={"name": "Summer fete"}).json()
+    assert [other["name"] for other in created["live_events"]["others"]] == [
+        "Winter fete",  # soonest to end first
+        "Autumn fair",
+    ]
+    # Nothing to say for a locked event or a paid one.
+    assert ada.get(f"/events/{autumn}").json()["live_events"] is None
+    paid = event_with(ada, 10, "Winter gala")
+    set_plan(database_url, paid, Plan.PASS)
+    assert ada.get(f"/events/{paid}").json()["live_events"] is None
+    # Not worked out for the list.
+    assert {event["live_events"] for event in ada.get("/events").json()} == {None}
+
+
+@db
+def test_an_operator_never_sees_the_owners_live_events(sign_in: SignIn, database_url: str) -> None:
+    # Only reachable by refund: an Event Pass event keeps its operators when it's moved back to
+    # Free before the freeze.
+    ada = sign_in("ada@example.com")
+    event_id = event_with(ada, 10)
+    set_plan(database_url, event_id, Plan.PASS)
+    invited = ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    assert invited.status_code == 201
+    set_plan(database_url, event_id, Plan.FREE)
+    cy = sign_in("cy@example.com")
+    read = cy.get(f"/events/{event_id}").json()
+    assert (read["role"], read["plan"], read["live_events"]) == ("operator", "FREE", None)
+    assert ada.get(f"/events/{event_id}").json()["live_events"] is not None
 
 
 @db
@@ -258,8 +365,11 @@ def test_an_event_moved_back_to_free_is_checked_again_at_the_freeze(
 
 
 @db
-def test_two_free_events_going_live_at_once_take_turns(sign_in: SignIn, database_url: str) -> None:
+def test_two_free_events_going_live_at_once_take_turns_for_the_last_slot(
+    sign_in: SignIn, database_url: str
+) -> None:
     ada = sign_in("ada@example.com")
+    assert _freeze(ada, event_with(ada, 10, "Winter fete")) == 200
     first, second = event_with(ada, 10), event_with(ada, 10, "Autumn fair")
 
     async def freeze_both() -> list[int]:

@@ -13,11 +13,13 @@ Related: [Overview](overview.md) · [Entry lists](entry-lists.md) · [Configurat
 | Rounds | 3 | Unlimited |
 | Operators | Owner only | Up to 3, invited ones included |
 | Presenter badge | "Powered by Glassbowl" | Organiser logo, or none |
-| Live free events | One at a time per account | |
+| Live free events | Two at a time per account | |
 | Verification | Everything | Everything |
 
 - Limits are checked at the freeze, when a round is added and when an operator is invited. A request over a limit gets 402 `plan_limit_exceeded`, whose details say what lifts it: `lift: "event_pass"`, or `null` when nothing does (over the Event Pass).
-- One free event per account can be live at a time: from the freeze until the end of its event day (and at least the day after the freeze).
+- Two free events per account can be live at a time (`FREE_LIVE_EVENTS` in `rules/plans.py`). An event counts as live from the freeze until the end of its event day, and at least until the end of the day after the freeze, both in the event's time zone (UTC when it has none). That end is fixed at the freeze (`live_until`). An Event Pass event doesn't count.
+- A third is refused at the freeze with 402 `plan_limit_exceeded`, `limit: "free_events"`, `allowed: 2`, and `live`: the other live free events, soonest to end first, as `{"name", "live_until"}`, so the app can say when the first slot frees up.
+- Before that, the owner's read of a free event that isn't locked (`GET /events/{id}`, and the answers to `POST /events` and `PATCH /events/{id}`) carries `live_events`: `{"cap", "others": [{"name", "live_until"}], "would_be_live_until"}`, the last from the same rule with the server's clock. The lock step shows from it what locking would use, and disables the lock when no slot is left. It's `null` for a paid or locked event, and for operators.
 - The plan is bound to the event once its list is frozen: it can't change after that (a trigger enforces it).
 - Plan changes are logged (`plan.changed`, never billing details), so the public log shows an event's plan.
 

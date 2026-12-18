@@ -136,7 +136,7 @@ class EntryService:
         self.events.require_verified()
         repository = self._entries(event_id)
         # The owner first, then the event: two of the owner's free events going live at once
-        # take turns, so only one of them can.
+        # take turns, so they can't both take the last live slot.
         now = self.clock()
         others_live = await self.events.other_live_free_events(event_id, now)
         event = (await self.events.lock_for(event_id, Action.EDIT_EVENT)).event

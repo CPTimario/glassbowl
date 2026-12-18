@@ -53,6 +53,7 @@ test('the terms put the draw’s legality on the organiser, name Philippine law,
   expect(sections()).toContain('Law and disputes')
   expect(screen.getByText(/Getting any licence, permit or approval your draw needs/)).toBeDefined()
   expect(screen.getByText(/governed by the laws of the Philippines/)).toBeDefined()
+  expect(screen.getByText(/3 rounds per event, 2 live events at a time/)).toBeDefined()
   expect(screen.getByText(/\$9 per event, paid once, for up to 3,000/)).toBeDefined()
   expect(screen.getByRole('link', { name: 'data processing terms' }).getAttribute('href')).toBe('/dpa')
   expect(fetch).not.toHaveBeenCalled()

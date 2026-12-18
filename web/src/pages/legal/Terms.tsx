@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 
-import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../../setup/plan'
+import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_LIVE_EVENTS, FREE_ROUNDS } from '../../setup/plan'
 import { ExternalLink } from '../ExternalLink'
 import { SOURCES } from '../sources'
 import { LegalPage, Section } from './LegalPage'
@@ -71,8 +71,8 @@ export function Terms() {
       <Section id="plans" title="Plans and payment">
         <ul>
           <li>
-            <strong>Free:</strong> up to {count(FREE_ENTRIES)} entries and {FREE_ROUNDS} rounds per event, one event at
-            a time, with “Powered by Glassbowl” on screen.
+            <strong>Free:</strong> up to {count(FREE_ENTRIES)} entries and {FREE_ROUNDS} rounds per event, {FREE_LIVE_EVENTS}{' '}
+            live events at a time, with “Powered by Glassbowl” on screen.
           </li>
           <li>
             <strong>Event Pass:</strong> {EVENT_PASS_PRICE} per event, paid once, for up to {count(EVENT_PASS_ENTRIES)}{' '}

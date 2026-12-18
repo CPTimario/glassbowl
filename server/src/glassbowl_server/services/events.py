@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +18,7 @@ from glassbowl_server.errors import (
 )
 from glassbowl_server.integrations import email_templates
 from glassbowl_server.integrations.email import EmailSender
-from glassbowl_server.models import Account, Role
+from glassbowl_server.models import Account, Plan, Role
 from glassbowl_server.rate_limits import Rate
 from glassbowl_server.repositories.accounts import AccountRepository
 from glassbowl_server.repositories.audit import AuditRepository
@@ -36,6 +37,17 @@ logger = logging.getLogger(__name__)
 
 MEMBER_REMOVED = "member.removed"
 """The record that ends a removed operator's access, and their open stream (``api/live.py``)."""
+
+
+@dataclass(frozen=True)
+class LiveEvents:
+    """Free's live events, as a free event about to be locked sees them: the ``cap``, the
+    owner's ``others`` that are live (soonest to end first), and until when this one would be
+    live if it were locked now."""
+
+    cap: int
+    others: list[plans.LiveEvent]
+    would_be_live_until: datetime
 
 
 class EventService:
@@ -228,10 +240,23 @@ class EventService:
                 "confirm your email address first: sign in with the link we email you"
             )
 
-    async def other_live_free_events(self, event_id: uuid.UUID, now: datetime) -> int:
-        """How many of the account's other free events are live, for the one-free-event rule.
-        Locks the account until the transaction ends, so two of its events can't both pass."""
+    async def other_live_free_events(
+        self, event_id: uuid.UUID, now: datetime
+    ) -> list[plans.LiveEvent]:
+        """The account's other free events that are live, for Free's live event limit. Locks the
+        account until the transaction ends, so two of its events can't both pass."""
+        await self.events.lock_account()
         return await self.events.live_free_events(event_id, now)
+
+    async def live_events(self, view: EventView) -> LiveEvents | None:
+        """Free's live events, for the owner of a free event that isn't locked yet; ``None`` for
+        any other event, or anyone else. Read on request only, without the lock."""
+        event = view.event
+        if view.role is not Role.OWNER or event.plan != Plan.FREE or event.frozen_at is not None:
+            return None
+        now = self.clock()
+        others = await self.events.live_free_events(event.id, now)
+        return LiveEvents(plans.FREE_LIVE_EVENTS, others, plans.live_until(event, now))
 
     async def operator_count(self, event_id: uuid.UUID) -> int:
         return await self.events.operator_count(event_id)

@@ -137,6 +137,19 @@ export type Limits = {
   logo: boolean
 }
 
+/** One of the owner's free events that counts as live, and until when (ISO). */
+export type LiveEvent = { name: string; live_until: string }
+
+/** Free's live events, as a free event about to be locked sees them; worked out by the server. */
+export type LiveEvents = {
+  /** How many free events one account may have live at once. */
+  cap: number
+  /** The owner's other live free events, soonest to end first. */
+  others: LiveEvent[]
+  /** Until when this event would count as live if it were locked now (ISO). */
+  would_be_live_until: string
+}
+
 /** An event the account owns or helps run. */
 export type EventSummary = {
   id: string
@@ -166,6 +179,9 @@ export type EventSummary = {
   round_count: number
   /** Every round has all its winners revealed (worked out by ``GET /events`` and ``/events/{id}``). */
   finished: boolean
+  /** For the owner of a free event not locked yet (from ``GET /events/{id}``, ``POST /events`` and
+   * ``PATCH /events/{id}``); ``null`` otherwise. */
+  live_events: LiveEvents | null
 }
 
 export type EventFields = {

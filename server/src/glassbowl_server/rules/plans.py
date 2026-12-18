@@ -4,6 +4,7 @@ The numbers are the proposal in RD-18, pending the load test in #28: change them
 Verification is never limited by plan: nothing public reads it.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import Literal
@@ -24,6 +25,10 @@ CUSTOM_MAX_ENTRIES = MAX_ENTRIES
 constraint (models and migration 0007) repeats it as 20000; a test keeps them equal."""
 
 CONTACT = "hello@glassbowl.app"
+
+FREE_LIVE_EVENTS = 2
+"""Free events one account may have live at once (see ``live_until``). An Event Pass event
+doesn't count."""
 
 FREE_EVENTS_PER_MONTH = Rate(10, timedelta(days=30))
 """The default cap on free events one account may start (``GB_LIMITS_FREE_EVENTS_PER_MONTH``)."""
@@ -69,11 +74,24 @@ def event_limits(event: Event) -> Limits:
 _NAMES = {Plan.FREE: "Free", Plan.PASS: "Event Pass", Plan.CUSTOM: "custom"}
 
 
+@dataclass(frozen=True)
+class LiveEvent:
+    """One of the owner's free events that counts as live, and until when."""
+
+    name: str
+    live_until: datetime
+
+
 def _exceeded(
-    plan: Plan, limit: str, what: str, allowed: int | None, requested: int | None
+    plan: Plan,
+    limit: str,
+    what: str,
+    allowed: int | None,
+    requested: int | None,
+    **extra: object,
 ) -> PlanLimitExceededError:
     """The error for ``limit``, saying what lifts it: the Event Pass from Free when the pass
-    allows it, nothing otherwise."""
+    allows it, nothing otherwise. ``extra`` goes into the details as it is."""
     passing = limits_of(Plan.PASS)
     lifts_to_pass = plan == Plan.FREE and (
         limit != "entries" or (requested is not None and requested <= passing.entries)
@@ -91,6 +109,7 @@ def _exceeded(
         details["allowed"] = allowed
     if requested is not None:
         details["requested"] = requested
+    details |= extra
     return PlanLimitExceededError(f"The {_NAMES[plan]} plan {what}. {remedy}", details)
 
 
@@ -135,11 +154,11 @@ def check_logo(event: Event) -> None:
 
 
 def check_freeze(
-    event: Event, *, entries: int, rounds: int, operators: int, others_live: int
+    event: Event, *, entries: int, rounds: int, operators: int, others_live: Sequence[LiveEvent]
 ) -> None:
     """Everything the plan limits, as the list is frozen and the plan with it: the entries, and
     the rounds and operators again (an event moved back to Free before its freeze keeps those it
-    had), and one live free event per account."""
+    had), and the live free events per account."""
     check_entries(event, entries)
     check_rounds(event, rounds)
     if operators > 0:
@@ -147,23 +166,39 @@ def check_freeze(
     check_free_events(event, others_live)
 
 
-def check_free_events(event: Event, others_active: int) -> None:
-    """One active free event per account: ``others_active`` counts the owner's other free events
-    that are live (see ``live_until``)."""
-    if event.plan == Plan.FREE and others_active > 0:
-        what = "allows one live event at a time, and another of yours hasn't finished yet"
-        raise _exceeded(event.plan, "free_events", what, 1, others_active + 1)
+def check_free_events(event: Event, others_live: Sequence[LiveEvent]) -> None:
+    """At most ``FREE_LIVE_EVENTS`` live free events per account: ``others_live`` are the owner's
+    other free events that are live (see ``live_until``), soonest to end first as the
+    repository lists them. The refusal's details carry the cap (``allowed``) and each of them
+    in that order (``live``), so the app can say when the first slot frees up."""
+    if event.plan != Plan.FREE or len(others_live) < FREE_LIVE_EVENTS:
+        return
+    first = min(other.live_until for other in others_live)
+    what = (
+        f"allows {FREE_LIVE_EVENTS} live events at a time, and yours haven't finished yet;"
+        f" the first slot frees up at {_iso(first)}"
+    )
+    live = [{"name": other.name, "live_until": _iso(other.live_until)} for other in others_live]
+    requested = len(others_live) + 1
+    raise _exceeded(event.plan, "free_events", what, FREE_LIVE_EVENTS, requested, live=live)
+
+
+def _iso(at: datetime) -> str:
+    """``2027-04-03T00:00:00Z``, as the API writes its other times."""
+    return at.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def live_until(event: Event, frozen_at: datetime) -> datetime:
-    """Until when an event going live at ``frozen_at`` counts as live: the end of its day in its
-    time zone (UTC without one), and never before the end of the day after it went live. Fixed at
-    the freeze, so changing the date later doesn't end it early."""
-    floor = datetime.combine(frozen_at.astimezone(UTC).date() + timedelta(days=2), time(), UTC)
-    if event.date is None:
-        return floor
+    """Until when an event going live at ``frozen_at`` counts as live: the end of its day, and
+    never before the end of the day after it went live, both in its time zone (UTC without one).
+    Fixed at the freeze, so changing the date later doesn't end it early."""
     zone = ZoneInfo(event.time_zone) if event.time_zone else UTC
-    return max(floor, datetime.combine(event.date + timedelta(days=1), time(), zone))
+    went_live = frozen_at.astimezone(zone).date()
+    floor = datetime.combine(went_live + timedelta(days=2), time(), zone)
+    if event.date is None:
+        return floor.astimezone(UTC)
+    day_ends = datetime.combine(event.date + timedelta(days=1), time(), zone)
+    return max(floor, day_ends).astimezone(UTC)
 
 
 def check_free_event_cap(started: list[datetime], now: datetime, cap: Rate) -> None:
