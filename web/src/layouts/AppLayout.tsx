@@ -4,7 +4,6 @@ import { Outlet } from 'react-router'
 import { useAuth } from '../auth/context'
 import { Lockup } from '../components/Logo'
 import { Button } from '../components/ui/Button'
-import { eventsPath } from '../paths'
 import { CONTACT } from '../setup/plan'
 import { ThemeToggle } from '../theme/ThemeToggle'
 import { initials } from './initials'
@@ -45,7 +44,7 @@ export function AppLayout() {
     <>
       <header className="topbar">
         <div className="topbar__place">
-          <Lockup small to={eventsPath} />
+          <Lockup small />
           {crumb && (
             <>
               <span className="topbar__slash" aria-hidden="true">

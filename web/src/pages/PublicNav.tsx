@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
 
+import { useSignedInHint } from '../auth/signedInHint'
 import { CloseIcon, MenuIcon } from '../components/icons'
 import { Lockup } from '../components/Logo'
 import { buttonClass } from '../components/ui/buttonClass'
+import { eventsPath } from '../paths'
 import { CONTACT } from '../setup/plan'
 import { ThemeToggle } from '../theme/ThemeToggle'
 
@@ -44,6 +46,10 @@ export function PublicNav() {
   const [open, setOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
   const close = () => setOpen(false)
+  // From a flag in localStorage, never a request: these pages mustn't wake the API.
+  const signedIn = useSignedInHint()
+  const wayIn = signedIn ? eventsPath : '/sign-in'
+  const wayInLabel = signedIn ? 'Your events' : 'Sign in'
   useEffect(() => {
     if (!open) return
     // Esc closes the menu and puts focus back on its button, so the keyboard keeps its place.
@@ -64,8 +70,8 @@ export function PublicNav() {
       </ul>
       <div className="public-nav__cta">
         <ThemeToggle />
-        <Link to="/sign-in" className={buttonClass('ghost')}>
-          Sign in
+        <Link to={wayIn} className={buttonClass('ghost')}>
+          {wayInLabel}
         </Link>
         <Link to="/sign-in" className={buttonClass()}>
           Start free
@@ -90,8 +96,8 @@ export function PublicNav() {
         <Link to="/sign-in" className={buttonClass()} onClick={close}>
           Start free
         </Link>
-        <Link to="/sign-in" className={buttonClass('ghost')} onClick={close}>
-          Sign in
+        <Link to={wayIn} className={buttonClass('ghost')} onClick={close}>
+          {wayInLabel}
         </Link>
       </div>
     </nav>
