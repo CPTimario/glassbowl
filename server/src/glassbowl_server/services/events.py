@@ -15,7 +15,8 @@ from glassbowl_server.errors import (
     EmailUnverifiedError,
     NotFoundError,
 )
-from glassbowl_server.integrations.email import EmailMessage, EmailSender
+from glassbowl_server.integrations import email_templates
+from glassbowl_server.integrations.email import EmailSender
 from glassbowl_server.models import Account, Role
 from glassbowl_server.rate_limits import Rate
 from glassbowl_server.repositories.accounts import AccountRepository
@@ -31,6 +32,9 @@ from glassbowl_server.services.auth import normalise_email
 from glassbowl_server.services.permissions import Action, require
 
 logger = logging.getLogger(__name__)
+
+MEMBER_REMOVED = "member.removed"
+"""The record that ends a removed operator's access, and their open stream (``api/live.py``)."""
 
 
 class EventService:
@@ -141,17 +145,29 @@ class EventService:
         }
         await self.audit(event_id).append("member.added", payload, self.clock())
         await self.session.commit()
-        body = (
-            f"{self.account.email} added you as an operator of {view.event.name!r} on Glassbowl."
-            f"\n\nSign in with this email address at {self.app_url}/sign-in to run its draws."
-        )
+        invite = email_templates.OperatorInvite(email, self.account.email, view.event.name)
         try:
-            await self.email.send(EmailMessage(email, "You're an operator on Glassbowl", body))
+            await self.email.send(email_templates.operator_invite(invite, self.app_url))
         except EmailUnavailableError:
             # The invite stands without it (they can sign in anyway); failing now would only
             # make a retry answer "already on this event".
             logger.warning("the operator invite email for event %s wasn't sent", event_id)
         return Member(invitee.id, email, Role.OPERATOR)
+
+    async def remove_operator(self, event_id: uuid.UUID, account_id: uuid.UUID) -> None:
+        """Their access ends with this commit: the next request for the event is 404, and an open
+        stream of its records ends at this record (``api/live.py``). The owner isn't an
+        operator, so can't be removed this way. No email: the invite said this could happen."""
+        await self.authorize(event_id, Action.REMOVE_OPERATORS)
+        if not await self.events.remove_member(event_id, account_id, Role.OPERATOR):
+            raise NotFoundError("that account isn't an operator of this event")
+        payload = {
+            "account": str(account_id),
+            "role": Role.OPERATOR.value,
+            "by": str(self.account.id),
+        }
+        await self.audit(event_id).append(MEMBER_REMOVED, payload, self.clock())
+        await self.session.commit()
 
     def require_verified(self) -> None:
         """Only an account that has shown it owns its email address may put a list live."""

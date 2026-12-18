@@ -11,6 +11,7 @@ from drawing import add_round, at, audit_records, draw, frozen_event, resolve, r
 from fakes import FakeBeacons, FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from paid import paid_event
 
 from glassbowl_server.live.caches import VersionCache
 from glassbowl_server.services.live import stream_records
@@ -115,6 +116,29 @@ def test_the_stream_endpoint_sends_each_record_with_its_seq_as_the_id(
     assert client.get(url).status_code == 401
     bob = sign_in("bob@example.com")
     assert bob.get(f"/events/{event_id}/stream").status_code == 404
+
+
+def test_a_removed_operators_stream_ends_at_their_removal(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    cy_id, dee_id = (
+        ada.post(f"/events/{event_id}/operators", json={"email": email}).json()["account_id"]
+        for email in ("cy@example.com", "dee@example.com")
+    )
+    cy = sign_in("cy@example.com")
+    head = _head(database_url, event_id)
+    broker: Any = cy.app.state.broker  # type: ignore[attr-defined]
+    with cy.stream("GET", f"/events/{event_id}/stream?after={head}") as response:
+        wait_for(lambda: broker.listening)
+        for removed in (dee_id, cy_id):  # someone else's removal doesn't end Cy's stream
+            assert ada.delete(f"/events/{event_id}/operators/{removed}").status_code == 204
+        messages = _messages(response, 3)  # returns early: the stream ends after two
+    removals = [json.loads(m["data"])["payload"]["account"] for m in messages]
+    assert removals == [dee_id, cy_id]
+    wait_for(lambda: not broker.listening)  # closed at once: no LISTEN connection left open
+    assert cy.get(f"/events/{event_id}/stream").status_code == 404
 
 
 def test_the_version_answers_304_until_it_moves(

@@ -1,6 +1,7 @@
 """Outgoing email (#33): Resend over HTTPS in production, the log only locally."""
 
 import asyncio
+import dataclasses
 import json
 import logging
 
@@ -65,10 +66,10 @@ def _refusal(status: int, name: str, **headers: str) -> httpx2.Response:
     )
 
 
-def _send(sender: ResendEmailSender) -> None:
+def _send(sender: ResendEmailSender, message: EmailMessage = MESSAGE) -> None:
     async def go() -> None:
         try:
-            await sender.send(MESSAGE)
+            await sender.send(message)
         finally:
             await sender.close()
 
@@ -90,6 +91,13 @@ def test_a_message_goes_to_resend_as_plain_text_from_glassbowl() -> None:
         "text": "Sign in: https://glassbowl.app/sign-in?token=SECRET",
     }
     assert DEFAULT_SENDER == "Glassbowl <noreply@mail.glassbowl.app>"
+
+
+def test_a_message_with_html_sends_it_next_to_the_text() -> None:
+    sender, seen, _ = _sender(httpx2.Response(200, json={"id": "4ef9a417"}))
+    _send(sender, dataclasses.replace(MESSAGE, html="<p>Sign in</p>"))
+    sent = json.loads(seen[0].content)
+    assert (sent["text"], sent["html"]) == (MESSAGE.body, "<p>Sign in</p>")
 
 
 OK = httpx2.Response(200, json={"id": "4ef9a417"})

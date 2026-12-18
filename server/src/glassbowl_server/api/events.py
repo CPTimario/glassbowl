@@ -195,6 +195,13 @@ async def invite_operator(
     return MemberOut.of(await events.invite_operator(event_id, body.email))
 
 
+@router.delete("/events/{event_id}/operators/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_operator(
+    event_id: uuid.UUID, account_id: uuid.UUID, events: EventServiceDep
+) -> None:
+    await events.remove_operator(event_id, account_id)
+
+
 class AuditHeadOut(BaseModel):
     seq: int
     hash: str

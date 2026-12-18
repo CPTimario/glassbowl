@@ -15,3 +15,39 @@
   display: grid;
   gap: var(--space-16);
 }
+
+.people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  list-style: none;
+}
+
+.people__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  min-height: 56px;
+  padding: var(--space-8) 20px;
+}
+
+.people__row + .people__row {
+  border-top: var(--border-default) solid var(--border);
+}
+
+.people__email {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.people__invite {
+  display: grid;
+  gap: var(--space-12);
+  max-width: 32rem;
+}

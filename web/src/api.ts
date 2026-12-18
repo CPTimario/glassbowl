@@ -169,6 +169,15 @@ export type EventFields = {
 
 const event = (id: string) => `/events/${encodeURIComponent(id)}`
 
+/** Someone on an event: its owner, or an operator the owner added. */
+export type Member = { account_id: string; email: string; role: Role }
+
+export const listMembers = (eventId: string) => request<Member[]>('GET', `${event(eventId)}/members`)
+export const inviteOperator = (eventId: string, email: string) =>
+  request<Member>('POST', `${event(eventId)}/operators`, { json: { email } })
+export const removeOperator = (eventId: string, accountId: string) =>
+  request<void>('DELETE', `${event(eventId)}/operators/${encodeURIComponent(accountId)}`)
+
 export const listEvents = () => request<EventSummary[]>('GET', '/events')
 export const getEvent = (id: string) => request<EventSummary>('GET', event(id))
 export const createEvent = (fields: EventFields) =>

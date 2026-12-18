@@ -14,7 +14,8 @@ from glassbowl_server.errors import (
     RateLimitedError,
     UnauthenticatedError,
 )
-from glassbowl_server.integrations.email import EmailMessage, EmailSender
+from glassbowl_server.integrations import email_templates
+from glassbowl_server.integrations.email import EmailSender
 from glassbowl_server.models import Account
 from glassbowl_server.rate_limits import RateLimits, email_key
 from glassbowl_server.repositories.accounts import (
@@ -76,10 +77,10 @@ class AuthService:
         await self.session.commit()
         link = f"{self.settings.app.url}/sign-in?{urlencode({'token': token})}"
         minutes = int(self.settings.auth.sign_in_link_lifetime.total_seconds() // 60)
-        body = f"Sign in to Glassbowl:\n\n{link}\n\nThe link works once, for {minutes} minutes."
-        await self.email.send(
-            EmailMessage(to=email, subject="Your Glassbowl sign-in link", body=body)
+        message = email_templates.sign_in_link(
+            email_templates.SignInLink(email, link, minutes), self.settings.app.url
         )
+        await self.email.send(message)
 
     async def complete(self, token: str) -> SignedIn:
         """Redeem a sign-in link: the account (created on first sign-in) and a new session."""

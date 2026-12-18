@@ -1,0 +1,84 @@
+"""The emails' HTML and plain-text versions (Penpot, page Emails)."""
+
+import re
+
+import pytest
+
+from glassbowl_server.integrations.email import EmailMessage
+from glassbowl_server.integrations.email_templates import (
+    OperatorInvite,
+    SignInLink,
+    operator_invite,
+    sign_in_link,
+)
+
+APP = "https://glassbowl.app"
+LINK = f"{APP}/sign-in?token=pQ7x-Vb2c"
+
+
+def _sign_in(to: str = "you@example.org") -> EmailMessage:
+    return sign_in_link(SignInLink(to, LINK, 15), APP)
+
+
+def _invite(inviter: str = "maria@example.org", event: str = "Spring Fair Raffle") -> EmailMessage:
+    return operator_invite(OperatorInvite("you@example.org", inviter, event), APP)
+
+
+def _html(message: EmailMessage) -> str:
+    assert message.html is not None
+    return message.html
+
+
+def test_both_versions_of_the_sign_in_email_carry_the_link_and_its_lifetime() -> None:
+    message = _sign_in()
+    assert message.subject == "Your Glassbowl sign-in link"
+    for version in (message.body, _html(message)):
+        assert LINK in version
+        assert "The link works once, for 15 minutes." in version
+        assert "you@example.org" in version
+    assert f"\n\n{LINK}\n\n" in message.body  # on a line of its own, to click or copy whole
+    assert _html(message).count(f'href="{LINK}"') == 2  # the button and the written-out link
+
+
+def test_both_versions_of_the_invite_say_who_added_you_to_what_and_link_to_sign_in() -> None:
+    message = _invite()
+    assert message.subject == "You're an operator on Glassbowl"
+    for version in (message.body, _html(message)):
+        assert "maria@example.org" in version
+        assert "Spring Fair Raffle" in version
+        assert f"{APP}/sign-in" in version
+        assert "the event's owner can remove you" in version
+    assert "token" not in message.body  # the ordinary sign-in page, not a one-time link
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        _invite(event='<script>alert("x")</script> & co'),
+        _invite(inviter='"><img src=x onerror=alert(1)>@example.org'),
+        _sign_in(to="<b>you</b>@example.org"),
+    ],
+    ids=["event name", "inviter", "address"],
+)
+def test_user_supplied_values_are_escaped_in_the_html(message: EmailMessage) -> None:
+    html = _html(message)
+    assert "<script>" not in html
+    assert "<img src=x" not in html
+    assert "<b>you</b>" not in html
+    assert re.search(r"&lt;(script|b)&gt;|&quot;&gt;&lt;img", html)
+
+
+def test_the_html_follows_the_build_rules() -> None:
+    html = _html(_invite())
+    assert 'name="color-scheme" content="light"' in html
+    assert "max-width:600px" in html
+    assert re.findall(r"<img [^>]*>", html) == [
+        f'<img src="{APP}/email/logo@2x.png" width="28" height="28" alt="Glassbowl"'
+        ' style="display:block;border:0;outline:none;">'
+    ]
+    assert "#f2b33d" not in html.lower()  # gold only in the logo's ball
+    preheader = re.search(r'<div style="display:none;[^"]*">(.*?)(?:&#847;|</div>)', html, re.S)
+    assert preheader is not None
+    assert preheader.group(1) == (
+        "maria@example.org added you to Spring Fair Raffle. Sign in to help run its draws."
+    )
