@@ -16,7 +16,7 @@ flowchart TD
 ```
 
 - **Routes** (`api/`) parse requests, call one service method and shape the response. Dependencies (session, signed-in account, services, rate limits) are built in `api/deps.py`.
-- **Services** (`services/`) do one use case each: check the caller's role (`services/permissions.py`), apply the rules, append to the audit log and commit.
+- **Services** (`services/`) do one use case each: check the caller's role (`services/permissions.py`; a change checks it again under the event's lock, `EventService.authorize_locked`), apply the rules, append to the audit log and commit.
 - **Repositories** (`repositories/`) hold the SQL. `EventRepository` is built for one account and joins every query on its memberships, which is what keeps tenants apart. `event_rows.py` holds the unscoped event-row lock that serialises draws and audit appends.
 - **Rules** (`rules/`) are pure functions the services apply; **integrations** (`integrations/`) wrap outside services behind small interfaces that tests replace with fakes.
 - **Errors:** services raise the domain errors in `errors.py`, and `STATUS_CODES` there is the only place they become HTTP status codes. Anything else is a bug: `report_unexpected_errors` logs it with a short reference (`7f3a-21c0`) and answers 500 `internal_error` with `details.reference`, which the app shows for support.

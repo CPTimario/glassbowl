@@ -109,8 +109,8 @@ class RetentionSettings(BaseModel):
 
     sweep_every: timedelta = timedelta(hours=1)
     """How often, at most, the sweep looks for private columns due for deletion and purges old
-    sign-in links and sessions. It runs only
-    when a request uses the database, never on a timer (``services/retention.py``)."""
+    sign-in links and sessions. It runs only when a request uses the database, never on a timer
+    (``services/retention.py``)."""
 
     enabled: bool = True
     """Run the sweep (private columns, sign-in links, sessions) when requests come in. Tests

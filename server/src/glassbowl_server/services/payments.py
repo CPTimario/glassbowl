@@ -65,10 +65,9 @@ class CheckoutService:
         says it's the largest plan for now. While an earlier checkout is still live (another
         tab, a reload), it's that one again, so the pass isn't paid for twice. Polar sends the
         organiser back to the setup ``step`` they bought it from."""
-        await self.events.authorize(event_id, Action.BUY_PASS)
         payments = PaymentRepository(self.session)
         # Locked so two tabs take turns: the second finds the first's checkout.
-        event = await lock_event(self.session, event_id)
+        event = (await self.events.authorize_locked(event_id, Action.BUY_PASS)).event
         if event.frozen_at is not None:
             raise ConflictError("the list is locked in: the event's plan can't change any more")
         if event.plan != Plan.FREE:

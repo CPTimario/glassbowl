@@ -9,7 +9,7 @@ export const idRange = (first: string, last: string) => (first === last ? first 
 
 export const autoIdRange = (count: number) => idRange(autoId(1, count), autoId(count, count))
 
-const PERSONAL_HEADER = /name|e-?mail|phone|mobile|tel\b|address|birth/i
+const PERSONAL_HEADER = /name|e-?mail|phone|mobile|\btel\b|address|birth/i
 const EMAIL = /\S+@\S+/
 // International (+63 917 …), or written with separators: US style (555-123-4567) or a Philippine
 // local mobile (0917-123-4567). A bare run of digits is more likely a ticket number.

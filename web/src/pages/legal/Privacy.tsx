@@ -38,8 +38,9 @@ export function Privacy() {
           </li>
           <li>
             <strong>Buyers of an Event Pass:</strong> Polar (polar.sh), our reseller and merchant of record, collects
-            your billing and payment details and is their controller under its own privacy policy. We receive only the
-            order’s ID, amount and currency, and whether it was refunded or disputed.
+            your billing and payment details and is their controller under its own privacy policy. When an order is paid,
+            Polar sends us its record; we keep only the order’s ID, amount and currency, and whether it was refunded or
+            disputed, and discard the rest.
           </li>
         </ul>
       </Section>
@@ -60,7 +61,10 @@ export function Privacy() {
               <td>Contract</td>
             </tr>
             <tr>
-              <td>Sign-in links and sessions, stored only as fingerprints (hashes)</td>
+              <td>
+                Sign-in links and sessions, their codes stored only as fingerprints (hashes); a link’s record keeps
+                your email address until it’s used or expires
+              </td>
               <td>To keep you signed in, for up to 30 days</td>
               <td>Contract</td>
             </tr>

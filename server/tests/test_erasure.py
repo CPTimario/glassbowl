@@ -2,18 +2,22 @@
 the sweep purging sign-in links and sessions that can no longer be used."""
 
 import asyncio
+import uuid
 from datetime import timedelta
 from typing import Any
 
 import pytest
-from drawing import add_round, audit_records, frozen_event, revealed, vector_csv
+from drawing import add_round, audit_records, frozen_event, revealed, statuses, vector_csv
 from fakes import FakeBeacons, FakeClock, Outbox, SignIn
 from fastapi.testclient import TestClient
 from paid import paid_event
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.db import create_engine, create_sessionmaker
-from glassbowl_server.models import Account, Session, SignInToken
+from glassbowl_server.models import Account, EventMember, Session, SignInToken
+from glassbowl_server.repositories.event_rows import lock_event
+from glassbowl_server.services import events as events_service
 from glassbowl_server.services.retention import RetentionSweep
 
 pytestmark = pytest.mark.db
@@ -162,6 +166,50 @@ def test_an_owner_deleting_their_account_deletes_operators_who_never_signed_in(
     # Dee was only ever invited, to an event nobody runs any more: nothing of theirs is kept.
     assert asyncio.run(_count(database_url, Account)) == 0
     assert asyncio.run(_count(database_url, SignInToken)) == 0
+
+
+def test_an_invitee_on_another_owners_event_keeps_their_account_and_that_event(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    bob = sign_in("bob@example.com")
+    adas = paid_event(ada, database_url)
+    bobs = paid_event(bob, database_url, name="Gala")
+    for client, event_id in ((ada, adas), (bob, bobs)):
+        invited = client.post(f"/events/{event_id}/operators", json={"email": "dee@example.com"})
+        assert invited.status_code == 201, invited.text
+
+    assert ada.request("DELETE", "/me", json={"confirm": "ada@example.com"}).status_code == 204
+    # Dee is still invited to Bob's event, so their account stays, and so does Bob's.
+    assert asyncio.run(_count(database_url, Account)) == 2
+    members = bob.get(f"/events/{bobs}/members").json()
+    assert sorted(m["role"] for m in members) == ["operator", "owner"]
+    dee = sign_in("dee@example.com")
+    assert [e["id"] for e in dee.get("/events").json()] == [bobs]
+
+
+def test_an_operator_removed_while_waiting_for_the_lock_cannot_draw(
+    sign_in: SignIn, database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id, cy = _with_operator(ada, database_url, sign_in)
+    frozen_event(ada, event_id)
+    add_round(ada, event_id)
+    cy_id = uuid.UUID(cy.get("/me").json()["id"])
+
+    async def removed_first(session: AsyncSession, locked: Any) -> None:
+        # Cy passed the first check; the owner removes them before Cy's request holds the lock.
+        engine = create_engine(database_url)
+        async with create_sessionmaker(engine)() as other, other.begin():
+            await other.execute(delete(EventMember).where(EventMember.account_id == cy_id))
+        await engine.dispose()
+        await lock_event(session, locked)
+
+    monkeypatch.setattr(events_service, "lock_event", removed_first)
+    response = cy.post(f"/events/{event_id}/rounds/1/batches")
+    assert response.status_code == 404, response.text
+    monkeypatch.undo()
+    assert statuses(ada, event_id) == []  # nothing was committed
 
 
 # Purging sign-in links and sessions.

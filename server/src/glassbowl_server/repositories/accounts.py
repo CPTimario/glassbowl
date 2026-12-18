@@ -22,8 +22,9 @@ class AccountRepository:
         return (await self.session.scalars(select(Account).where(Account.email == email))).one()
 
     async def lock(self, account_id: uuid.UUID) -> None:
-        """Lock the account's row (``FOR UPDATE``) before deleting it. Taken before any event's
-        lock, the same order a freeze takes them, so the two never deadlock."""
+        """Lock the account's row (``FOR UPDATE``) until the transaction ends. Deleting the
+        account takes it first, then events and sign-in links; a freeze takes it before the event
+        and a sign-in before its link, so none of them deadlock with a deletion."""
         await self.session.execute(
             select(Account.id).where(Account.id == account_id).with_for_update()
         )
@@ -62,6 +63,18 @@ class SignInTokenRepository:
     async def add(self, token_hash: bytes, email: str, expires_at: datetime) -> None:
         self.session.add(SignInToken(token_hash=token_hash, email=email, expires_at=expires_at))
         await self.session.flush()
+
+    async def email_for(self, token_hash: bytes, now: datetime) -> str | None:
+        """The email of an unused, unexpired token, without using it or locking it."""
+        return (
+            await self.session.scalars(
+                select(SignInToken.email).where(
+                    SignInToken.token_hash == token_hash,
+                    SignInToken.used_at.is_(None),
+                    SignInToken.expires_at > now,
+                )
+            )
+        ).one_or_none()
 
     async def use(self, token_hash: bytes, now: datetime) -> str | None:
         """Mark an unused, unexpired token as used and return its email; None if there's none.

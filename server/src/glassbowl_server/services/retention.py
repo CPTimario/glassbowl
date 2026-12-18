@@ -1,11 +1,11 @@
 """The retention sweep: deleting private columns once they fall due (see ``retention.py``).
 
 It also deletes sign-in links and sessions that can no longer be used. It runs inside the server,
-but never on a timer of its own: Neon's free compute sleeps only after
-five minutes without queries, and an hourly query would keep it awake for good. Instead a request
-that opens a database session pokes it (``db.get_session``), and it runs at most once every
-``GB_RETENTION_SWEEP_EVERY``. While nobody uses the app, nothing runs; deletion then waits for the
-next request, which comes with the next sign-in, audit page or draw.
+but never on a timer of its own: Neon's free compute sleeps only after five minutes without
+queries, and an hourly query would keep it awake for good. Instead a request that opens a database
+session pokes it (``db.get_session``), and it runs at most once every ``GB_RETENTION_SWEEP_EVERY``.
+While nobody uses the app, nothing runs; deletion then waits for the next request, which comes
+with the next sign-in, audit page or draw.
 """
 
 import asyncio

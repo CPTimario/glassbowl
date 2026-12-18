@@ -43,7 +43,7 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 | Watch the stream, read rounds | ✓ | ✓ |
 
 - **Members** (`GET /events/{id}/members`): each with `email`, `role`, `signed_in` (whether they have used a sign-in link yet, from `verified_at`) and `invite_email_failed`. Inviting a fourth operator is 402 `plan_limit_exceeded` (`limit: "operators"`, `allowed: 3`).
-- **Removing an operator** (`DELETE /events/{id}/operators/{account_id}`) deletes the membership and logs `member.removed` (`{account, role, by}`, account IDs only, like `member.added`) in the same transaction. Access ends at once: the account's next request for the event is 404, and its open console stream ends after the `member.removed` record, so the browser's reconnect gets 404 too. The owner can't be removed. The removed operator gets no email; the invite told them the owner could do this.
+- **Removing an operator** (`DELETE /events/{id}/operators/{account_id}`) deletes the membership and logs `member.removed` (`{account, role, by}`, account IDs only, like `member.added`) in the same transaction. Access ends at once: removing takes the event's lock, so a draw or redraw of theirs already waiting for it finds them gone; the account's next request for the event is 404, and its open console stream ends after the `member.removed` record, so the browser's reconnect gets 404 too. The owner can't be removed. The removed operator gets no email; the invite told them the owner could do this.
 
 ## Deleting an account
 
@@ -52,7 +52,7 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 - **Events it owns** stay as public records only. Their private columns are deleted, logging `entries.private_deleted` with `reason: "account deleted"`, and each operator is removed, logging `member.removed` (`by` is the deleted account's ID). The public record, the bundle and the audit page keep working; nobody can open the event in the app any more. An operator removed this way who never signed in and is on no other event is deleted too, with their sign-in links: they were only ever invited.
 - **Events it operates** log its leaving (`member.removed`, `by` its own ID), which ends any stream of the event it had open.
 - **Its sign-in links, sessions and memberships** are deleted, then the account.
-- **Locking:** the account's row is locked first, then each event, the order a freeze takes them, so the two never deadlock. Imports and invites authorize again once they hold the event's lock, so one that was waiting can't write to an event whose owner has just gone.
+- **Locking:** the account's row is locked first, then each event, the order a freeze takes them, so the two never deadlock. A sign-in takes the account's lock before it uses its link, so one completed while the account is being deleted finds its link gone and says so, rather than failing. Every change to an event checks the caller's role again once it holds the event's lock (`EventService.authorize_locked` / `lock_for`), so a request that was waiting can't write to an event whose owner has just gone, or as an operator just removed.
 - The audit log can't change, and it holds account IDs, never emails, so nothing in it names the person afterwards. Payments stay, for accounting; they hold Polar order IDs and amounts, not who paid.
 - Signing in again with the same address makes a new, empty account. In the web app it's the account menu's **Delete account**, confirmed by typing the address.
 
