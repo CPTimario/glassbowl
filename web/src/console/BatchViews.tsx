@@ -1,7 +1,8 @@
-import type { Batch } from '../api'
+import { type Batch, winnersExportUrl } from '../api'
 import { LockIcon, ProjectorIcon, WinnerIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
+import { buttonClass } from '../components/ui/buttonClass'
 import { clock } from '../lib/time'
 import type { PresenterStatus } from '../presenter/channel'
 import { formatRound } from '../public/drand'
@@ -42,7 +43,8 @@ export function CountdownCard({ batch, lockedAt, now, again = false }: {
 
 /** Screen 4.3's result: the batch's winners in the locked-in order. While the presenter window has
  * more to show (more screens of winners, or batches waiting their turn), Next there moves it on. */
-export function ResultCard({ batch, presenter, onPresenterNext }: {
+export function ResultCard({ eventId, batch, presenter, onPresenterNext }: {
+  eventId: string
   batch: Batch
   presenter: PresenterStatus | null
   onPresenterNext: () => void
@@ -67,6 +69,9 @@ export function ResultCard({ batch, presenter, onPresenterNext }: {
           </li>
         ))}
       </ol>
+      <p>
+        <WinnersDownload eventId={eventId} batch={batch} />
+      </p>
       <p className="batch-result__presenter">
         <ProjectorIcon />
         {presenterNote(batch, presenter)}
@@ -94,7 +99,7 @@ function presenterNote(batch: Batch, presenter: PresenterStatus | null): string 
 }
 
 /** Every batch of the round, with what became of it. */
-export function BatchTable({ batches, now }: { batches: Batch[]; now: number }) {
+export function BatchTable({ eventId, batches, now }: { eventId: string; batches: Batch[]; now: number }) {
   return (
     <section className="batches" aria-labelledby="batches-heading">
       <h2 id="batches-heading" className="label muted">
@@ -108,6 +113,7 @@ export function BatchTable({ batches, now }: { batches: Batch[]; now: number }) 
               <th scope="col">Winners</th>
               <th scope="col">Status</th>
               <th scope="col">Random number</th>
+              <th scope="col">Winners file</th>
             </tr>
           </thead>
           <tbody>
@@ -127,12 +133,31 @@ export function BatchTable({ batches, now }: { batches: Batch[]; now: number }) 
                     '–'
                   )}
                 </td>
+                <td>
+                  <WinnersDownload eventId={eventId} batch={batch} />
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     </section>
+  )
+}
+
+/** The batch's winners as CSV (replacements in place of the winners they replaced). A batch that
+ * isn't revealed, or was voided, has no winners to download. */
+function WinnersDownload({ eventId, batch }: { eventId: string; batch: Batch }) {
+  if (batch.status !== 'REVEALED') return '–'
+  return (
+    <a
+      href={winnersExportUrl(eventId, batch.round, batch.batch)}
+      download
+      className={buttonClass('secondary', 'small')}
+      aria-label={`Download winners (CSV), batch ${batch.batch}`}
+    >
+      Download winners (CSV)
+    </a>
   )
 }
 

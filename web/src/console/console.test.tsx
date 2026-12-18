@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-import type { Batch, RoundState } from '../api'
+import { API_URL, type Batch, type RoundState } from '../api'
 import { channelName, type PresenterMessage } from '../presenter/channel'
 import { routes } from '../routes'
 import { fakeApi, ok, type Reply } from '../test/fakeApi'
@@ -172,6 +172,25 @@ test('the pre-draw check runs, then a batch is locked in, counts down and is rev
   expect(within(result).getByText('random number 12,483,281')).toBeDefined()
   expect(screen.getByText('Every round is drawn.')).toBeDefined()
   expect(screen.getByRole('button', { name: /3 winners · checked/ })).toBeDefined()
+})
+
+test('a revealed batch links to its winners as CSV', async () => {
+  consoleApi(() => ({ ...ROUND, drawn: 3, batches: [REVEALED] }))
+  open()
+  await screen.findByRole('heading', { name: 'Batch 1 · drawn' })
+  const links = screen.getAllByRole('link', { name: /Download winners \(CSV\)/ })
+  expect(links).toHaveLength(2) // the result card and the batch table
+  for (const link of links) {
+    expect(link.getAttribute('href')).toBe(`${API_URL}/events/e1/rounds/1/batches/1/winners.csv`)
+  }
+})
+
+test('a voided or waiting batch has no winners link', async () => {
+  const voided = batch({ batch: 1, status: 'VOIDED', void_reason: 'test' })
+  consoleApi(() => ({ ...ROUND, batches: [voided, batch({ batch: 2 })] }))
+  open()
+  await screen.findByRole('button', { name: 'Drawing batch 2…' })
+  expect(screen.queryByRole('link', { name: /Download winners/ })).toBeNull()
 })
 
 test('when drand can’t be reached, drawing waits for a passing check', async () => {

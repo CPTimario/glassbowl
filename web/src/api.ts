@@ -288,6 +288,10 @@ export function listEntries(
 /** The ID-to-row CSV: a plain link, so the browser downloads it with the session cookie. */
 export const entriesExportUrl = (id: string) => `${API_URL}${event(id)}/entries/export.csv`
 
+/** A revealed batch's winners as CSV: a plain link, like the ID export. */
+export const winnersExportUrl = (id: string, number: number, batch: number) =>
+  `${API_URL}${event(id)}/rounds/${number}/batches/${batch}/winners.csv`
+
 /** Deletes the list's private columns now, before the retention period ends (owner only). */
 export const deletePrivateColumns = (id: string) =>
   request<{ entries: number }>('DELETE', `${event(id)}/entries/private`)

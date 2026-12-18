@@ -148,6 +148,12 @@ class BatchNotRevealedError(ConflictError):
     code = "batch_not_revealed"
 
 
+class VoidedBatchError(ConflictError):
+    """A voided batch has no winners to export."""
+
+    code = "batch_voided"
+
+
 class AlreadyVoidedError(ConflictError):
     code = "already_voided"
 

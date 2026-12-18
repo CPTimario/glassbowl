@@ -1,10 +1,13 @@
 """Round settings, round state and drawing a batch."""
 
+import csv
+import io
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, status
+from fastapi.responses import Response
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -16,6 +19,7 @@ from pydantic import (
 
 from glassbowl_draw.drand import round_time
 from glassbowl_draw.raffle import Batch, PriorWinners
+from glassbowl_server.api.csv_cells import spreadsheet_safe
 from glassbowl_server.api.deps import DrawServiceDep
 from glassbowl_server.draws.log import committed_round
 from glassbowl_server.entries.parsing import MAX_ENTRIES
@@ -230,6 +234,31 @@ async def draw_batch(
     """Commit the round's next batch. Winners appear once its drand round is published."""
     expected = body.batch if body else None
     return BatchOut.of(await draws.draw_batch(event_id, number, expected), {})
+
+
+@router.get("/events/{event_id}/rounds/{number}/batches/{batch}/winners.csv")
+async def winners_csv(
+    event_id: uuid.UUID, number: int, batch: int, draws: DrawServiceDep
+) -> Response:
+    """A revealed batch's winners in committed order, a redraw's replacement in the place of
+    the winner it replaced. Labels are blank once the private columns are deleted."""
+    found, labels = await draws.batch_winners(event_id, number, batch)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["round", "batch", "position", "id", "label"])
+    for position, entry_id in enumerate(found.winners, start=1):
+        writer.writerow(
+            [
+                found.round,
+                found.batch,
+                position,
+                spreadsheet_safe(entry_id),
+                spreadsheet_safe(labels.get(entry_id, "")),
+            ]
+        )
+    name = f"round-{found.round}-batch-{found.batch}-winners.csv"
+    headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+    return Response(buffer.getvalue(), media_type="text/csv; charset=utf-8", headers=headers)
 
 
 @router.post("/events/{event_id}/rounds/{number}/batches/{batch}/redraws")

@@ -85,6 +85,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /events/{id}/rounds/{n}`, `PUT /events/{id}/rounds/{n}` | member; owner, operator | Read a round with its batches; change its settings before the first batch |
 | `GET /events/{id}/draw-check` | member | The pre-draw check's server side: can the server reach drand right now |
 | `POST /events/{id}/rounds/{n}/batches` | owner, operator | Commit the next batch; with `{"batch": k}`, 409 `batch_already_drawn` unless k is the next batch |
+| `GET /events/{id}/rounds/{n}/batches/{b}/winners.csv` | owner, operator | A revealed batch's winners as CSV; 409 if voided or not revealed |
 | `POST /events/{id}/rounds/{n}/batches/{b}/redraws` | owner, operator | Redraw one winner |
 | `POST /events/{id}/rounds/{n}/batches/{b}/void` | owner, operator | Void the latest batch |
 | `POST /events/{id}/rounds/{n}/void` | owner, operator | Void the latest round |
