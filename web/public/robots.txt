@@ -1,0 +1,6 @@
+# Every page may be crawled: the app's routes and the public audit pages say noindex in their HTML,
+# which a crawler can only read if it may fetch them. The sitemap lists the public pages.
+User-agent: *
+Allow: /
+
+Sitemap: https://glassbowl.app/sitemap.xml

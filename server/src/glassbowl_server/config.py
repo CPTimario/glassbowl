@@ -48,14 +48,32 @@ class AppSettings(BaseModel):
     ``pages.dev`` are cross-site, so the session cookie wouldn't reach the API from them."""
 
 
+LOCAL_SIGN_IN_CODE_KEY = b"glassbowl local development sign-in code key"
+"""Keys sign-in codes without ``GB_AUTH_SIGN_IN_CODE_KEY``: local development only, since it's
+public."""
+
+
 class AuthSettings(BaseModel):
-    """``GB_AUTH_*``: sign-in links and sessions."""
+    """``GB_AUTH_*``: sign-in links and codes, and sessions."""
 
     sign_in_link_lifetime: timedelta = timedelta(minutes=15)
+    """How long a sign-in email's link and code work (they're sent together)."""
     session_lifetime: timedelta = timedelta(days=30)
 
     secure_cookies: bool = True
     """Send the session cookie over HTTPS only. Turn off only for local HTTP."""
+
+    sign_in_code_key: SecretStr | None = None
+    """A random secret the stored sign-in codes are keyed with (HMAC-SHA256). A code has only a
+    million values, so without a key anyone who read the database could try them all at once.
+    Required wherever the app is deployed; locally a fixed development key stands in."""
+
+    def code_key(self) -> bytes:
+        """``sign_in_code_key``'s bytes, or the development key without one (refused when
+        deployed: ``app.create_app`` checks)."""
+        if self.sign_in_code_key is None:
+            return LOCAL_SIGN_IN_CODE_KEY
+        return self.sign_in_code_key.get_secret_value().encode()
 
 
 class DrawSettings(BaseModel):
@@ -174,6 +192,10 @@ class LimitSettings(BaseModel):
     sign_in_overall: RateEnv = Rate(90, timedelta(days=1))
     """Sign-in links sent in all, kept under the email provider's daily quota (Resend's free
     plan sends 100 a day) so other email still goes out. Raise it with the plan."""
+
+    sign_in_codes_per_ip: RateEnv = Rate(30, timedelta(hours=1))
+    """Sign-in codes tried from one IP address (an IPv6 /64), right or wrong, against guessing
+    codes across many addresses. Each code also allows only 5 tries of its own."""
 
     imports_per_account: RateEnv = Rate(60, timedelta(hours=1))
     """List uploads (inspect, import and paste) by one account. Counted once the upload has

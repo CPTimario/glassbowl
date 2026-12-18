@@ -128,3 +128,37 @@
   display: grid;
   gap: var(--space-24);
 }
+
+/* The code screen's one-digit boxes (CodeField). */
+.code-field__label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.code-field__boxes {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.field.code-field input {
+  width: 56px;
+  height: 64px;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (max-width: 860px) {
+  .field.code-field input {
+    width: 48px;
+    height: 56px;
+  }
+
+  .auth__actions--links {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

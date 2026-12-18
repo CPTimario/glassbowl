@@ -112,15 +112,19 @@ class EntryRepository:
         )
         return [ReplayRow(*row) for row in await self.session.execute(query)]
 
-    async def labels(self, public_ids: Collection[str]) -> dict[str, str]:
-        """Display labels of these entries (their ID where there's no label)."""
+    async def labels(
+        self, public_ids: Collection[str], *, id_fallback: bool = True
+    ) -> dict[str, str]:
+        """Display labels of these entries (their ID where there's no label, unless
+        ``id_fallback`` is off, which leaves them blank)."""
         if not public_ids:
             return {}
         query = select(Entry.public_id, Entry.label).where(
             Entry.event_id == self.event_id, Entry.public_id.in_(list(public_ids))
         )
         return {
-            public_id: label or public_id for public_id, label in await self.session.execute(query)
+            public_id: label or (public_id if id_fallback else "")
+            for public_id, label in await self.session.execute(query)
         }
 
     async def freeze(self, at: datetime, pool_root: bytes, live_until: datetime) -> None:

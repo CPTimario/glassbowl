@@ -1,6 +1,8 @@
 """Rounds, batch draws and the resolver, end to end against Postgres with a fake drand."""
 
 import asyncio
+import csv
+import io
 import time
 import uuid
 from collections.abc import Callable
@@ -26,10 +28,12 @@ from fakes import FakeBeacons, FakeClock, SignIn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from paid import paid_event
+from sqlalchemy import text
 
 from glassbowl_draw.drand import round_at
 from glassbowl_draw.raffle import Entry, Reveal, replay_json
 from glassbowl_server.api.csrf import CLIENT_HEADER
+from glassbowl_server.db import create_engine
 from glassbowl_server.draws.log import event_json
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.models import PendingBatch
@@ -727,3 +731,94 @@ def test_an_event_is_finished_once_every_round_has_its_winners(
     beacons.publish(revealed_batch["beacon_round"], bytes(32))
     assert resolve(ada) == 1
     assert finished() == (True, True)
+
+
+# --- winners export -------------------------------------------------------------------------
+
+
+async def _clear_labels(url: str) -> None:
+    engine = create_engine(url)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text("UPDATE entries SET private = NULL, label = NULL"))
+    finally:
+        await engine.dispose()
+
+
+def _rows(response: Any) -> list[list[str]]:
+    return list(csv.reader(io.StringIO(response.text)))
+
+
+def test_a_revealed_batch_downloads_as_csv_with_redraws_in_place_for_owner_and_operator(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada, paid_event(ada, database_url))
+    add_round(ada, event_id, winners=4, batch_size=2)
+    ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
+    first = revealed(ada, clock, beacons, event_id)
+    url = f"/events/{event_id}/rounds/1/batches/1/winners.csv"
+
+    for who in (ada, cy):
+        response = who.get(url)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/csv")
+        disposition = response.headers["content-disposition"]
+        assert 'filename="round-1-batch-1-winners.csv"' in disposition
+        assert response.headers["cache-control"] == "no-store"  # Cloudflare caches .csv
+        before = _rows(response)
+    assert before[0] == ["round", "batch", "position", "id", "label"]
+    assert [r[:3] for r in before[1:]] == [["1", "1", "1"], ["1", "1", "2"]]
+    assert [r[3] for r in before[1:]] == _ids(first["winners"])
+    assert [r[4] for r in before[1:]] == [w["label"] for w in first["winners"]]
+
+    redrawn = cy.post(
+        f"/events/{event_id}/rounds/1/batches/1/redraws",
+        json={"entry_id": first["winners"][0]["id"], "reason": "no-show"},
+    ).json()["batches"][0]
+    after = _rows(ada.get(url))
+    assert [r[3] for r in after[1:]] == _ids(redrawn["winners"])
+    assert after[1][3] != first["winners"][0]["id"]  # the replacement took position 1
+    assert after[2][3] == first["winners"][1]["id"]
+
+    assert bob.get(url).status_code == 404  # not on the event
+    assert ada.get(f"/events/{event_id}/rounds/1/batches/9/winners.csv").status_code == 404
+    types = [t for t, _ in asyncio.run(audit_records(database_url, event_id))]
+    assert [t for t in types if t.startswith("draw.")] == [
+        "draw.commit",
+        "draw.reveal",
+        "draw.redraw",
+    ]
+
+
+def test_deleted_private_columns_give_blank_labels_in_the_winners_csv(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2)
+    first = revealed(ada, clock, beacons, event_id)
+    asyncio.run(_clear_labels(database_url))
+    rows = _rows(ada.get(f"/events/{event_id}/rounds/1/batches/1/winners.csv"))
+    assert [r[3] for r in rows[1:]] == _ids(first["winners"])
+    assert [r[4] for r in rows[1:]] == ["", ""]
+
+
+def test_winners_csv_is_409_for_a_batch_not_revealed_or_voided(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2)
+    url = f"/events/{event_id}/rounds/1/batches/1/winners.csv"
+    committed = draw(ada, event_id)
+    pending = ada.get(url)
+    assert (pending.status_code, pending.json()["error"]["code"]) == (409, "batch_not_revealed")
+
+    clock.now = at(committed["beacon_round"])
+    beacons.publish(committed["beacon_round"], bytes([committed["beacon_round"] % 256]) * 32)
+    assert resolve(ada) == 1
+    ada.post(f"/events/{event_id}/rounds/1/batches/1/void", json={"reason": "test"})
+    voided = ada.get(url)
+    assert (voided.status_code, voided.json()["error"]["code"]) == (409, "batch_voided")

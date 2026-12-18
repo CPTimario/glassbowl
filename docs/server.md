@@ -32,7 +32,7 @@ flowchart TD
 | `db.py`, `clock.py` | Engine and sessions (a session that uses the database may start the retention sweep); the current time behind a type tests can move. |
 | `cpu.py` | The worker process for CPU-heavy work (parsing, hashing, replays from scratch). |
 | `rate_limits.py` | In-memory sliding-window limiters and how a client is keyed (IP, IPv6 /64, inbox). |
-| `api/` | Routes by area, `deps.py` (dependencies), and the HTTP guards: `csrf.py` (the client header on unsafe requests), `cors.py` (the app's exact origin), `body_limit.py` (a size cap checked before anything reads the body), and `health.py` (`GET /health`). |
+| `api/` | Routes by area, `deps.py` (dependencies), and the HTTP guards: `csrf.py` (the client header on unsafe requests), `cors.py` (the app's exact origin), `body_limit.py` (a size cap checked before anything reads the body), `cache_control.py` (`no-store` on every response that sets no `Cache-Control` of its own), and `health.py` (`GET /health`). |
 | `services/` | One service per area: auth, events, entries, draws, live, bundle, plans, payments, logos, retention; and `permissions.py`. |
 | `repositories/` | Queries, by table or area; `event_rows.py` for the event-row lock. |
 | `rules/` | Pure business rules, no I/O: `plans.py` (what each plan allows), `retention.py` (when private columns fall due), `logos.py` (the PNG checks and the SVG allowlist). |
@@ -50,8 +50,9 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 
 | Route | Who | Does |
 |---|---|---|
-| `POST /auth/sign-in` | anyone | Email a sign-in link (always 202) |
+| `POST /auth/sign-in` | anyone | Email a sign-in link and code (always 202) |
 | `POST /auth/sign-in/complete` | anyone | Redeem a link, set the session cookie |
+| `POST /auth/sign-in/code` | anyone | Sign in with `{email, code}` instead, as the link does |
 | `POST /auth/sign-out` | signed in | End the session |
 | `GET /me` | signed in | The signed-in account |
 | `DELETE /me` | signed in | Delete the account, confirmed with `{"confirm": email}` (422 otherwise); events it owns lose their private columns and operators and stay as public records. 204, and the cookie is cleared |
@@ -85,6 +86,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /events/{id}/rounds/{n}`, `PUT /events/{id}/rounds/{n}` | member; owner, operator | Read a round with its batches; change its settings before the first batch |
 | `GET /events/{id}/draw-check` | member | The pre-draw check's server side: can the server reach drand right now |
 | `POST /events/{id}/rounds/{n}/batches` | owner, operator | Commit the next batch; with `{"batch": k}`, 409 `batch_already_drawn` unless k is the next batch |
+| `GET /events/{id}/rounds/{n}/batches/{b}/winners.csv` | owner, operator | A revealed batch's winners as CSV; 409 if voided or not revealed |
 | `POST /events/{id}/rounds/{n}/batches/{b}/redraws` | owner, operator | Redraw one winner |
 | `POST /events/{id}/rounds/{n}/batches/{b}/void` | owner, operator | Void the latest batch |
 | `POST /events/{id}/rounds/{n}/void` | owner, operator | Void the latest round |

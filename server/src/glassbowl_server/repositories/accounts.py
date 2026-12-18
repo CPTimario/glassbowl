@@ -1,9 +1,10 @@
-"""Accounts, sign-in links and sessions: identity, which sits above any one tenant."""
+"""Accounts, sign-in links and codes, and sessions: identity, which sits above any one tenant."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,13 +57,81 @@ class AccountRepository:
         )
 
 
+SIGN_IN_LOCKS = 1
+"""The advisory lock class for sign-in requests, one lock per address (``lock_email``)."""
+
+
+@dataclass(frozen=True)
+class CodeTry:
+    """A live sign-in row a code is being tried against, its attempts counting this try."""
+
+    token_hash: bytes
+    code_hash: bytes
+    attempts: int
+
+
 class SignInTokenRepository:
+    """Sign-in rows: each holds one emailed link and code, spent together by ``used_at``."""
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def add(self, token_hash: bytes, email: str, expires_at: datetime) -> None:
-        self.session.add(SignInToken(token_hash=token_hash, email=email, expires_at=expires_at))
+    async def add(
+        self, token_hash: bytes, code_hash: bytes, email: str, expires_at: datetime
+    ) -> None:
+        self.session.add(
+            SignInToken(
+                token_hash=token_hash, code_hash=code_hash, email=email, expires_at=expires_at
+            )
+        )
         await self.session.flush()
+
+    def _live(self, now: datetime) -> tuple[ColumnElement[bool], ...]:
+        return (SignInToken.used_at.is_(None), SignInToken.expires_at > now)
+
+    async def lock_email(self, email: str) -> None:
+        """Hold a transaction-level advisory lock on ``email`` (already normalised) until the
+        transaction ends, so two requests for one address can't both leave a live row."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(SIGN_IN_LOCKS, func.hashtext(email)))
+        )
+
+    async def cancel_for(self, email: str, now: datetime) -> None:
+        """Spend every live link and code of ``email``: a newer request replaces them."""
+        await self.session.execute(
+            update(SignInToken)
+            .where(SignInToken.email == email, *self._live(now))
+            .values(used_at=now)
+        )
+
+    async def try_code(self, email: str, now: datetime, max_attempts: int) -> list[CodeTry]:
+        """Count one code attempt on each live row of ``email`` with tries left, and return them
+        to compare against. Counting before comparing, in one UPDATE, means concurrent guesses
+        can't get more than ``max_attempts`` between them: each waits for the row's lock and
+        then sees the count the one before left."""
+        result = await self.session.execute(
+            update(SignInToken)
+            .where(
+                SignInToken.email == email,
+                *self._live(now),
+                SignInToken.code_attempts < max_attempts,
+            )
+            .values(code_attempts=SignInToken.code_attempts + 1)
+            .returning(SignInToken.token_hash, SignInToken.code_hash, SignInToken.code_attempts)
+        )
+        return [CodeTry(*row) for row in result.all()]
+
+    async def out_of_attempts(self, email: str, now: datetime, max_attempts: int) -> bool:
+        """Whether ``email`` has a live row (unused, unexpired) whose code was tried
+        ``max_attempts`` times. A used or replaced row's code is gone, not spent."""
+        query = select(
+            exists().where(
+                SignInToken.email == email,
+                *self._live(now),
+                SignInToken.code_attempts >= max_attempts,
+            )
+        )
+        return bool(await self.session.scalar(query))
 
     async def email_for(self, token_hash: bytes, now: datetime) -> str | None:
         """The email of an unused, unexpired token, without using it or locking it."""

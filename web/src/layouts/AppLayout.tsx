@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Outlet } from 'react-router'
+import { Link, Outlet } from 'react-router'
 
 import { useAuth } from '../auth/context'
 import { Lockup } from '../components/Logo'
 import { Button } from '../components/ui/Button'
+import { buttonClass } from '../components/ui/buttonClass'
 import { eventsPath } from '../paths'
 import { CONTACT } from '../setup/plan'
 import { ThemeToggle } from '../theme/ThemeToggle'
@@ -45,7 +46,7 @@ export function AppLayout() {
     <>
       <header className="topbar">
         <div className="topbar__place">
-          <Lockup small to={eventsPath} />
+          <Lockup small />
           {crumb && (
             <>
               <span className="topbar__slash" aria-hidden="true">
@@ -76,6 +77,14 @@ export function AppLayout() {
               <div id="account-menu" className="account-menu">
                 <p className="small muted">Signed in as</p>
                 <p className="account-menu__email">{email}</p>
+                {/* The lockup goes home (#87), so the events list is reached from here. */}
+                <Link
+                  to={eventsPath}
+                  className={buttonClass('ghost', 'small')}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Your events
+                </Link>
                 <Button
                   variant="secondary"
                   size="small"

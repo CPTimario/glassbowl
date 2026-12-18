@@ -82,7 +82,7 @@ export function Dpa() {
           <li>
             <strong>Security:</strong> encrypted connections, data stored in the EU (Frankfurt), each organiser’s events
             visible only to their own owner and operators, a database role with no more rights than it needs, sign-in
-            by one-time links stored only as hashes, and an append-only public record.
+            by one-time codes and links stored only as hashes, and an append-only public record.
           </li>
           <li>
             <strong>Rights requests:</strong> we pass on any request from an entrant that reaches us, and help you answer

@@ -26,6 +26,9 @@ services:
         value: https://glassbowl.app
       - key: GB_EMAIL_RESEND_API_KEY
         sync: false
+      # Keys the stored sign-in codes (HMAC), so a database read can't recover them.
+      - key: GB_AUTH_SIGN_IN_CODE_KEY
+        generateValue: true
       - key: GB_POLAR_ACCESS_TOKEN
         sync: false
       - key: GB_POLAR_EVENT_PASS_PRODUCT

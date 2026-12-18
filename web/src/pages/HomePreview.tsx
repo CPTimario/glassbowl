@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { ProjectorPool } from '../components/presenter/ProjectorPool'
 
@@ -29,13 +29,29 @@ const LAST_TICK = CYCLE * BATCHES.length + COUNTDOWN
 /** Where it rests, and starts: the first batch's winners on screen. */
 const RESTING_TICK = COUNTDOWN
 
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+const prefersReducedMotion = () => window.matchMedia?.(REDUCED_MOTION).matches ?? false
+
+function subscribeToMotion(onChange: () => void): () => void {
+  const media = window.matchMedia?.(REDUCED_MOTION)
+  media?.addEventListener('change', onChange)
+  return () => media?.removeEventListener('change', onChange)
+}
+
+/** Whether the person prefers reduced motion. On the server (the build's pre-render) and while
+ * hydrating, no: the page is rendered in motion, as most see it, and the browser renders again
+ * with the real setting straight after, so hydration matches either way. */
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeToMotion, prefersReducedMotion, () => false)
+}
 
 /** The ticking clock behind the preview: one tick a second while playing, paused while the tab
  * is hidden, and never running when the person prefers reduced motion. */
 function usePreviewClock() {
+  const still = useReducedMotion()
   const [tick, setTick] = useState(RESTING_TICK)
-  const [paused, setPaused] = useState(reducedMotion)
+  const [paused, setPaused] = useState(false)
   const [hidden, setHidden] = useState(false)
   const current = useRef(tick)
   useEffect(() => {
@@ -49,7 +65,7 @@ function usePreviewClock() {
   }, [])
 
   useEffect(() => {
-    if (paused || hidden || reducedMotion()) return
+    if (paused || hidden || still) return
     const timer = setInterval(() => {
       const next = current.current + 1
       if (next < LAST_TICK) {
@@ -60,13 +76,13 @@ function usePreviewClock() {
       }
     }, 1000)
     return () => clearInterval(timer)
-  }, [paused, hidden])
+  }, [paused, hidden, still])
 
   const toggle = () => {
     if (paused) setTick(0)
     setPaused(!paused)
   }
-  return { tick, paused, toggle, still: reducedMotion() }
+  return { tick, paused, toggle, still }
 }
 
 /** Screen 8.1's projector, playing a draw: a batch locks in and counts down, the pool shakes,
@@ -97,8 +113,8 @@ export function HomePreview() {
         ) : (
           // Keyed by batch, so each new batch replays its entrance.
           <ul key={batch} className="home-preview__winners">
-            {BATCHES[batch].map(([name, id], i) => (
-              <li key={id} style={{ '--i': i } as CSSProperties}>
+            {BATCHES[batch].map(([name, id]) => (
+              <li key={id}>
                 <span className="home-preview__ball" aria-hidden="true" />
                 <span className="home-preview__name">{name}</span>
                 <span className="home-preview__id">{id}</span>

@@ -511,3 +511,29 @@ def test_two_events_started_at_once_at_the_cap_take_turns(database_url: str) -> 
         return sorted(outcomes)
 
     assert asyncio.run(create_both()) == ["created", "refused"]
+
+
+@pytest.mark.db
+def test_code_attempts_are_limited_per_ip(
+    make_limited_app: Callable[..., FastAPI],
+    open_client: Callable[[FastAPI], TestClient],
+    outbox: Outbox,
+    clock: FakeClock,
+) -> None:
+    app = make_limited_app(LimitSettings(sign_in_codes_per_ip=Rate(3, HOUR)))
+    client = open_client(app)
+
+    def try_code(email: str) -> int:
+        body = {"email": email, "code": "000000"}
+        return client.post("/auth/sign-in/code", json=body).status_code
+
+    # Across addresses, so each code's own 5 tries never come into it.
+    assert [try_code(f"user{n}@example.com") for n in (1, 2, 3)] == [401] * 3
+    refused = client.post("/auth/sign-in/code", json={"email": "ada@example.com", "code": "1"})
+    assert refused.status_code == 422  # malformed: refused before it counts
+    refused = client.post("/auth/sign-in/code", json={"email": "ada@example.com", "code": "123456"})
+    assert refused.status_code == 429
+    assert refused.json()["error"]["details"]["limit"] == "sign-in codes"
+
+    clock.advance(HOUR)
+    assert try_code("ada@example.com") == 401

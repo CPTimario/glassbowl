@@ -39,8 +39,9 @@ Only `GB_DATABASE_URL` is required. The production column says what a deployment
 | Variable | Default | Production |
 |---|---|---|
 | `GB_AUTH_SECURE_COOKIES` | `true` | Keep `true`. Set `false` only for local HTTP. |
-| `GB_AUTH_SIGN_IN_LINK_LIFETIME` | `PT15M` | |
+| `GB_AUTH_SIGN_IN_LINK_LIFETIME` | `PT15M` | How long a sign-in email's link and code work |
 | `GB_AUTH_SESSION_LIFETIME` | `P30D` | |
+| `GB_AUTH_SIGN_IN_CODE_KEY` | none (a fixed development key locally) | Required: a random secret (`openssl rand -base64 32`) that stored sign-in codes are keyed with (HMAC-SHA256), so a database read alone can't recover them. The app refuses to start without it when it looks deployed (HTTPS cookies or an HTTPS app URL). Changing it makes codes already emailed stop working; links keep working. |
 
 ### `GB_EMAIL_*`: outgoing email
 
@@ -88,6 +89,7 @@ Polar is the merchant of record. Without the token and the product, checkout ans
 | `GB_LIMITS_SIGN_IN_PER_EMAIL` | `5/15m` |
 | `GB_LIMITS_SIGN_IN_PER_IP` | `30/h` |
 | `GB_LIMITS_SIGN_IN_OVERALL` | `90/d` |
+| `GB_LIMITS_SIGN_IN_CODES_PER_IP` | `30/h` |
 | `GB_LIMITS_IMPORTS_PER_ACCOUNT` | `60/h` |
 
 What each one limits: [Accounts and security](accounts-and-security.md#free-tier-abuse-limits).

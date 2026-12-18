@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from glassbowl_server import cpu
 from glassbowl_server.api import auth, entries, events, health, live, logos, payments, rounds
 from glassbowl_server.api.body_limit import BodySizeLimit
+from glassbowl_server.api.cache_control import NoStoreByDefault
 from glassbowl_server.api.cors import install_cors
 from glassbowl_server.api.csrf import require_client_header
 from glassbowl_server.clock import Clock, system_clock
@@ -44,6 +45,7 @@ def create_app(
     payment_gateway: PaymentGateway | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
+    _require_sign_in_code_key(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -98,14 +100,12 @@ def create_app(
         sign_in_per_email=RateLimiter("sign-in links", settings.limits.sign_in_per_email, clock),
         sign_in_per_ip=RateLimiter("sign-in requests", settings.limits.sign_in_per_ip, clock),
         sign_in_overall=RateLimiter("sign-in links", settings.limits.sign_in_overall, clock),
+        sign_in_codes_per_ip=RateLimiter(
+            "sign-in codes", settings.limits.sign_in_codes_per_ip, clock
+        ),
         imports_per_account=RateLimiter("uploads", settings.limits.imports_per_account, clock),
     )
-    install_error_handlers(app)
-    app.middleware("http")(report_unexpected_errors)  # innermost: inside CORS, around the routes
-    app.middleware("http")(require_client_header)
-    # Added after the CSRF check, so it runs before it, routing and any form parsing.
-    app.add_middleware(BodySizeLimit, max_bytes=MAX_REQUEST_BYTES)
-    install_cors(app, settings)  # outermost of all
+    _install_middleware(app, settings)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(events.router)
@@ -115,6 +115,26 @@ def create_app(
     app.include_router(payments.router)
     app.include_router(logos.router)
     return app
+
+
+def _install_middleware(app: FastAPI, settings: Settings) -> None:
+    """The error handlers and the middleware, innermost first."""
+    install_error_handlers(app)
+    app.middleware("http")(report_unexpected_errors)  # innermost: inside CORS, around the routes
+    app.middleware("http")(require_client_header)
+    # Added after the CSRF check, so it runs before it, routing and any form parsing.
+    app.add_middleware(BodySizeLimit, max_bytes=MAX_REQUEST_BYTES)
+    app.add_middleware(NoStoreByDefault)  # around the 413 too: nothing uncacheable is cached
+    install_cors(app, settings)  # outermost of all
+
+
+def _require_sign_in_code_key(settings: Settings) -> None:
+    # Without it, codes would be keyed with the public development key.
+    if settings.auth.sign_in_code_key is None and settings.looks_deployed:
+        raise RuntimeError(
+            "GB_AUTH_SIGN_IN_CODE_KEY isn't set: set it to a random secret, or set"
+            " GB_AUTH_SECURE_COOKIES=false and serve the app over plain HTTP for local development"
+        )
 
 
 def _default_email_sender(settings: Settings) -> EmailSender:

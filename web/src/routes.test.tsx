@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -54,22 +54,19 @@ afterEach(() => {
   cleanup()
 })
 
-test('a signed-out visitor is sent to sign in and can ask for a link', async () => {
+test('a signed-out visitor is sent to sign in and can ask for a code', async () => {
   const calls = fakeApi({ 'GET /health': HEALTHY, 'GET /me': SIGNED_OUT, 'POST /auth/sign-in': { status: 202 } })
   const router = open('/events')
   await signInHeading()
   expect(router.state.location.pathname).toBe('/sign-in')
 
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'org@example.com' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in code' }))
   await screen.findByRole('heading', { name: 'Check your email' })
+  expect(screen.getByRole('group', { name: 'Code' })).toBeDefined()
   const signIn = calls.find((c) => c.path === '/auth/sign-in')
   expect(signIn?.body).toEqual({ email: 'org@example.com' })
   expect(signIn?.headers['X-Glassbowl-Client']).toBe('web')
-
-  fireEvent.click(screen.getByRole('button', { name: 'Send it again' }))
-  await screen.findByText('Sent again. The newest link is the one to use.')
-  expect(calls.filter((c) => c.path === '/auth/sign-in')).toHaveLength(2)
 
   fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
   await signInHeading()
@@ -88,8 +85,8 @@ test('too many links asked for says how long to wait', async () => {
   open('/sign-in')
   await signInHeading()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'org@example.com' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('Too many sign-in links were asked for. Try again in 11 minutes.')
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in code' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Too many sign-in emails were asked for. Try again in 11 minutes.')
 })
 
 test('the link signs in once and lands on the start page, then signing out works', async () => {
@@ -266,4 +263,92 @@ test('an event the server fails to load shows its support reference', async () =
   await screen.findByRole('heading', { name: 'Something went wrong on our side' })
   expect(screen.getByText('Error 500')).toBeDefined()
   expect(screen.getByText('Reference: 7f3a-21c0')).toBeDefined()
+})
+
+const HINT = 'glassbowl-signed-in'
+
+test('the logo goes home from the signed-in pages', async () => {
+  fakeApi({ 'GET /health': HEALTHY, 'GET /me': { status: 200, body: ACCOUNT }, 'GET /events': EVENTS })
+  open('/events')
+  await screen.findByRole('heading', { name: 'Your events' })
+  const logos = screen.getAllByRole('link').filter((link) => link.querySelector('svg, img') && link.getAttribute('href') === '/')
+  expect(logos.length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/events' && link.closest('.topbar__place'))).toBe(false)
+})
+
+test('the account menu leads back to the events list', async () => {
+  fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': { status: 200, body: ACCOUNT },
+    'GET /events': EVENTS,
+    'GET /events/e1': { status: 404, body: { error: { code: 'not_found', message: 'no such event' } } },
+  })
+  const router = open('/events/e1')
+  fireEvent.click(await screen.findByRole('button', { name: `Account: ${ACCOUNT.email}` }))
+  fireEvent.click(screen.getByRole('link', { name: 'Your events' }))
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(router.state.location.pathname).toBe('/events')
+  expect(screen.queryByRole('link', { name: 'Your events' })).toBeNull() // the menu closed
+})
+
+test('the public nav shows Sign in, or Your events once the browser has signed in, with no request', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  localStorage.removeItem(HINT)
+  open('/pricing')
+  const nav = () => within(screen.getByRole('navigation', { name: 'Glassbowl' }))
+  await screen.findByRole('link', { name: 'Sign in' })
+  expect(nav().queryByRole('link', { name: 'Your events' })).toBeNull()
+  cleanup()
+
+  localStorage.setItem(HINT, '1')
+  open('/pricing')
+  // Desktop and phone menu both.
+  const links = await screen.findAllByRole('link', { name: 'Your events', hidden: true })
+  expect(links).toHaveLength(2)
+  for (const link of links) expect(link.getAttribute('href')).toBe('/events')
+  expect(screen.queryByRole('link', { name: 'Sign in', hidden: true })).toBeNull()
+  expect(fetch).not.toHaveBeenCalled()
+  localStorage.removeItem(HINT)
+})
+
+test('signing in sets the hint; signing out, deleting the account and a 401 clear it', async () => {
+  localStorage.removeItem(HINT)
+  const calls = fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': SIGNED_OUT,
+    'POST /auth/sign-in/complete': { status: 200, body: ACCOUNT },
+    'POST /auth/sign-out': { status: 204 },
+    'GET /events': EVENTS,
+  })
+  open('/sign-in?token=abc')
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(localStorage.getItem(HINT)).toBe('1')
+  fireEvent.click(screen.getByRole('button', { name: 'Account: jo.smith@example.com' }))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign out' })))
+  await signInHeading()
+  expect(localStorage.getItem(HINT)).toBeNull()
+  expect(calls.length).toBeGreaterThan(0)
+  cleanup()
+
+  localStorage.setItem(HINT, '1')
+  fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': { status: 200, body: ACCOUNT },
+    'GET /events': { status: 401, body: { error: { code: 'unauthenticated', message: 'expired' } } },
+  })
+  open('/events')
+  await signInHeading()
+  expect(localStorage.getItem(HINT)).toBeNull()
+  cleanup()
+
+  localStorage.setItem(HINT, '1')
+  fakeApi({ 'GET /health': HEALTHY, 'GET /me': { status: 200, body: ACCOUNT }, 'GET /events': EVENTS, 'DELETE /me': { status: 204 } })
+  open('/events')
+  await screen.findByRole('heading', { name: 'Your events' })
+  fireEvent.click(screen.getByRole('button', { name: 'Account: jo.smith@example.com' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+  fireEvent.change(screen.getByLabelText('Type jo.smith@example.com to confirm'), { target: { value: ACCOUNT.email } })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete my account' })))
+  await waitFor(() => expect(localStorage.getItem(HINT)).toBeNull())
 })

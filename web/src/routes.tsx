@@ -35,6 +35,9 @@ export const routes: RouteObject[] = [
   },
   // Public and static: need no account or server, so a visitor never wakes the API or database.
   { path: '/', element: <Home /> },
+  // Pages serves the pre-rendered home.html at /home too (``/`` is rewritten to it), so the home
+  // page renders there as well, and hydrates; its canonical URL stays ``/``.
+  { path: '/home', element: <Home /> },
   { path: '/pricing', element: <Pricing /> },
   { path: '/how-it-works', element: <HowItWorks /> },
   { path: '/faq', element: <Faq /> },

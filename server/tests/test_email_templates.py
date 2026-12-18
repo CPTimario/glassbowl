@@ -14,10 +14,11 @@ from glassbowl_server.integrations.email_templates import (
 
 APP = "https://glassbowl.app"
 LINK = f"{APP}/sign-in?token=pQ7x-Vb2c"
+CODE = "481203"
 
 
 def _sign_in(to: str = "you@example.org") -> EmailMessage:
-    return sign_in_link(SignInLink(to, LINK, 15), APP)
+    return sign_in_link(SignInLink(to, LINK, CODE, 15), APP)
 
 
 def _invite(inviter: str = "maria@example.org", event: str = "Spring Fair Raffle") -> EmailMessage:
@@ -29,15 +30,35 @@ def _html(message: EmailMessage) -> str:
     return message.html
 
 
-def test_both_versions_of_the_sign_in_email_carry_the_link_and_its_lifetime() -> None:
+def test_both_versions_of_the_sign_in_email_carry_the_code_the_link_and_their_lifetime() -> None:
     message = _sign_in()
-    assert message.subject == "Your Glassbowl sign-in link"
+    assert message.subject == "Your Glassbowl sign-in code"
     for version in (message.body, _html(message)):
         assert LINK in version
-        assert "The link works once, for 15 minutes." in version
+        assert "481 203" in version
+        assert "The code and the link work once, for 15 minutes." in version
         assert "you@example.org" in version
     assert f"\n\n{LINK}\n\n" in message.body  # on a line of its own, to click or copy whole
-    assert _html(message).count(f'href="{LINK}"') == 2  # the button and the written-out link
+    assert "\n\n481 203\n\n" in message.body
+    assert message.body.index("481 203") < message.body.index(LINK)  # the code first
+    html = _html(message)
+    assert html.count(f'href="{LINK}"') == 2  # the button and the written-out link
+    assert html.index("481 203") < html.index(LINK)
+    assert 'class="gb-code gb-text"' in html
+
+
+def test_the_code_stays_out_of_the_subject_and_the_preview_line() -> None:
+    message = _sign_in()
+    assert CODE not in message.subject and "481 203" not in message.subject
+    preheader = re.search(r'<div style="display:none;[^"]*">(.*?)(?:&#847;|</div>)', _html(message))
+    assert preheader is not None
+    assert "481" not in preheader.group(1)
+    assert preheader.group(1).startswith("Sign in as you@example.org.")
+    # A lock-screen preview built from the plain text shows about its first 150 characters.
+    for to in ("a@b.co", "you@example.org"):
+        opening = _sign_in(to).body[:150]
+        assert CODE not in opening.replace(" ", "")
+        assert "481" not in opening
 
 
 def test_both_versions_of_the_invite_say_who_added_you_to_what_and_link_to_sign_in() -> None:
@@ -48,6 +69,8 @@ def test_both_versions_of_the_invite_say_who_added_you_to_what_and_link_to_sign_
         assert "Spring Fair Raffle" in version
         assert f"{APP}/sign-in" in version
         assert "the event's owner can remove you" in version
+        assert "We'll email you a code and a link; either one signs you in." in version
+        assert "Sign in at glassbowl.app with this email." in version
     assert "token" not in message.body  # the ordinary sign-in page, not a one-time link
 
 

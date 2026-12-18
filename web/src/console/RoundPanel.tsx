@@ -164,7 +164,7 @@ function Drawing(props: PanelProps) {
           {failure}
         </p>
       )}
-      {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
+      {revealed && <ResultCard eventId={props.eventId} batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
       {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
       <div className="console__actions">
         {blocked ? (
@@ -220,7 +220,7 @@ function Drawing(props: PanelProps) {
         </p>
       )}
       {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} again={props.relocked} />}
-      {round.batches.length > 0 && <BatchTable batches={round.batches} now={now} />}
+      {round.batches.length > 0 && <BatchTable eventId={props.eventId} batches={round.batches} now={now} />}
     </>
   )
 }

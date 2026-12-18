@@ -60,6 +60,12 @@ If the venue loses its connection mid-batch, nothing is voided: the server fetch
 - Only the latest batch can be redrawn: committing the next batch closes it (409 `round_closed`).
 - When the alternates run out (409 `alternates_exhausted`), voiding is the only way forward.
 
+## Downloading winners
+
+`GET /events/{id}/rounds/{n}/batches/{b}/winners.csv` (owner or operator, as for viewing the event) gives a revealed batch's winners as a CSV file named like `round-1-batch-2-winners.csv`, with the columns `round`, `batch`, `position`, `id` and `label`. Rows follow the committed order, and a redraw's replacement takes the place of the winner it replaced. The label is blank once the event's private columns are deleted. Cells are protected against spreadsheet formula injection, as in the list export. A download changes nothing, so it leaves no audit record.
+
+A batch that isn't revealed yet (409 `batch_not_revealed`) or was voided (409 `batch_voided`) has no file. The console links each revealed batch with "Download winners (CSV)".
+
 ## Voids
 
 Owner or operator, with a mandatory `reason`, which goes into the public audit log (so it shouldn't name people). A void from the console names who voided in its `draw.void` record (`by`, an account ID), as a redraw does in `draw.redraw`; the server's own voids (`BeaconUnavailable`, `BeaconSignatureInvalid`) carry no `by`.
