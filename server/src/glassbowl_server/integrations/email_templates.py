@@ -67,8 +67,8 @@ class OperatorInvite:
 
 
 def sign_in_link(email: SignInLink, app_url: str) -> EmailMessage:
-    """The code first, large, then the link. The code stays out of the subject and preheader, so
-    it doesn't show in notifications or on a lock screen."""
+    """The code first, large, then the link. The code stays out of the subject, the preheader and
+    the plain text's opening, so it doesn't show in notifications or on a lock screen."""
     minutes = f"{email.minutes} minutes"
     to = _bold(email.to)
     once = f"The code and the link work once, for {minutes}. Either one signs you in."
@@ -88,16 +88,18 @@ def sign_in_link(email: SignInLink, app_url: str) -> EmailMessage:
             ),
         ]
     )
+    # Some phones build the lock-screen preview from the plain text's first ~150 characters:
+    # the code comes well after them.
     text = _text(
         app_url,
         "Sign in to Glassbowl",
-        f"Enter this code to sign in as {email.to}:",
+        f"Someone asked to sign in to Glassbowl as {email.to}. Didn't ask? You can ignore this"
+        " email: nobody can get in without the code or the link below.",
+        once,
+        "Enter this code to sign in:",
         grouped(email.code),
         "Or use this link:",
         email.link,
-        once,
-        "Didn't ask to sign in? You can ignore this email.\nNobody can get in without the code"
-        " or the link.",
     )
     preheader = f"Sign in as {email.to}. Your code and link work once, for {minutes}."
     return EmailMessage(

@@ -49,7 +49,7 @@ class WrongSignInCodeError(UnauthenticatedError):
 
 
 class SignInCodeSpentError(UnauthenticatedError):
-    """Too many wrong codes: the code and its link are spent, and a new one is needed."""
+    """Too many wrong codes: the code is spent (its link still works), and a new one is needed."""
 
     code = "sign_in_code_spent"
 

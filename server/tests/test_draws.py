@@ -766,6 +766,7 @@ def test_a_revealed_batch_downloads_as_csv_with_redraws_in_place_for_owner_and_o
         assert response.headers["content-type"].startswith("text/csv")
         disposition = response.headers["content-disposition"]
         assert 'filename="round-1-batch-1-winners.csv"' in disposition
+        assert response.headers["cache-control"] == "no-store"  # Cloudflare caches .csv
         before = _rows(response)
     assert before[0] == ["round", "batch", "position", "id", "label"]
     assert [r[:3] for r in before[1:]] == [["1", "1", "1"], ["1", "1", "2"]]

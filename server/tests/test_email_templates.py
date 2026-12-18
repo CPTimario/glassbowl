@@ -54,6 +54,11 @@ def test_the_code_stays_out_of_the_subject_and_the_preview_line() -> None:
     assert preheader is not None
     assert "481" not in preheader.group(1)
     assert preheader.group(1).startswith("Sign in as you@example.org.")
+    # A lock-screen preview built from the plain text shows about its first 150 characters.
+    for to in ("a@b.co", "you@example.org"):
+        opening = _sign_in(to).body[:150]
+        assert CODE not in opening.replace(" ", "")
+        assert "481" not in opening
 
 
 def test_both_versions_of_the_invite_say_who_added_you_to_what_and_link_to_sign_in() -> None:

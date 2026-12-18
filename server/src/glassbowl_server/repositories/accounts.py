@@ -1,11 +1,10 @@
 """Accounts, sign-in links and codes, and sessions: identity, which sits above any one tenant."""
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, delete, exists, or_, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,6 +57,10 @@ class AccountRepository:
         )
 
 
+SIGN_IN_LOCKS = 1
+"""The advisory lock class for sign-in requests, one lock per address (``lock_email``)."""
+
+
 @dataclass(frozen=True)
 class CodeTry:
     """A live sign-in row a code is being tried against, its attempts counting this try."""
@@ -86,6 +89,13 @@ class SignInTokenRepository:
     def _live(self, now: datetime) -> tuple[ColumnElement[bool], ...]:
         return (SignInToken.used_at.is_(None), SignInToken.expires_at > now)
 
+    async def lock_email(self, email: str) -> None:
+        """Hold a transaction-level advisory lock on ``email`` (already normalised) until the
+        transaction ends, so two requests for one address can't both leave a live row."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(SIGN_IN_LOCKS, func.hashtext(email)))
+        )
+
     async def cancel_for(self, email: str, now: datetime) -> None:
         """Spend every live link and code of ``email``: a newer request replaces them."""
         await self.session.execute(
@@ -111,20 +121,13 @@ class SignInTokenRepository:
         )
         return [CodeTry(*row) for row in result.all()]
 
-    async def spend(self, token_hashes: Sequence[bytes], now: datetime) -> None:
-        """Spend these rows' links and codes (too many wrong codes)."""
-        await self.session.execute(
-            update(SignInToken)
-            .where(SignInToken.token_hash.in_(token_hashes), SignInToken.used_at.is_(None))
-            .values(used_at=now)
-        )
-
     async def out_of_attempts(self, email: str, now: datetime, max_attempts: int) -> bool:
-        """Whether ``email`` has an unexpired row whose code was tried ``max_attempts`` times."""
+        """Whether ``email`` has a live row (unused, unexpired) whose code was tried
+        ``max_attempts`` times. A used or replaced row's code is gone, not spent."""
         query = select(
             exists().where(
                 SignInToken.email == email,
-                SignInToken.expires_at > now,
+                *self._live(now),
                 SignInToken.code_attempts >= max_attempts,
             )
         )

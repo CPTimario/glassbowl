@@ -89,6 +89,7 @@
 .pool-band {
   position: relative;
   overflow: hidden;
+  height: 200px; /* BAND_HEIGHT in PoolMotif.tsx: here, since the CSP blocks inline styles */
 }
 
 .pool-band > svg {

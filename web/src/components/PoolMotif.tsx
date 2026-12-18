@@ -49,14 +49,17 @@ export function PoolMotif({ className }: { className?: string }) {
 /** Tiles of the field side by side, at the board's own scale. */
 const TILES = 4
 const BAND_TOP = 545
+/** The band's height, also set on ``.pool-band`` in components.css: the CSP allows no inline
+ * style, and a pre-rendered ``style`` attribute would be dropped. */
+const BAND_HEIGHT = 200
 
 /** The pool as a band across a page's full width (home, pricing): the field repeated at actual
  * size, centred and cropped by its box, with the one gold ball in the middle tile. */
-export function PoolBand({ className, height = 200 }: { className?: string; height?: number }) {
+export function PoolBand({ className }: { className?: string }) {
   const width = 720 * TILES
   return (
-    <div className={className ? `pool-band ${className}` : 'pool-band'} style={{ height }} aria-hidden="true">
-      <svg className="pool" width={width} height={height} viewBox={`0 ${BAND_TOP} ${width} ${height}`}>
+    <div className={className ? `pool-band ${className}` : 'pool-band'} aria-hidden="true">
+      <svg className="pool" width={width} height={BAND_HEIGHT} viewBox={`0 ${BAND_TOP} ${width} ${BAND_HEIGHT}`}>
         {Array.from({ length: TILES }, (_, i) => (
           <g key={i} transform={`translate(${720 * i} 0)`}>
             <Rings />

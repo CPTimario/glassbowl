@@ -8,7 +8,7 @@ type Router = ReturnType<typeof createBrowserRouter>
  * page's own title, otherwise the app's name. Crawlers read the pre-rendered title instead. */
 export function syncTitle(router: Router): void {
   const update = (path: string) => {
-    document.title = publicPage(path)?.title ?? SITE_NAME
+    document.title = publicPage(path === '/home' ? '/' : path)?.title ?? SITE_NAME
   }
   update(router.state.location.pathname)
   router.subscribe((state) => update(state.location.pathname))

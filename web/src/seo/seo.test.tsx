@@ -11,7 +11,7 @@ import { FAQ_GROUPS } from '../pages/faqQuestions'
 import { prerender, renderPage } from '../prerender'
 import { routes } from '../routes'
 import { EVENT_PASS_ENTRIES, FREE_ENTRIES } from '../setup/plan'
-import { faqPage, PUBLIC_PAGES, publicPage, SITE_URL, softwareApplication } from './site'
+import { faqPage, PUBLIC_PAGES, type PublicPage, publicPage, SITE_URL, softwareApplication } from './site'
 
 afterEach(() => {
   cleanup()
@@ -98,28 +98,63 @@ test('the FAQ data holds every question and answer the FAQ page shows', () => {
   expect(data).toHaveLength(FAQ_GROUPS.flatMap((group) => group.questions).length)
 })
 
-test.each(PUBLIC_PAGES)('$path hydrates without a mismatch', async (page) => {
+/** Hydrates ``page``'s pre-rendered markup at ``at`` in a browser whose media queries in
+ * ``matching`` match, and returns the recoverable errors (mismatches) React reported. */
+async function hydrate(page: PublicPage, matching: string[], at = page.path) {
+  // Rendered first, as at build time: no media query matches there.
+  const markup = renderPage(page)
   vi.stubGlobal('fetch', vi.fn())
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(prefers-color-scheme: dark)',
+    matches: matching.includes(query),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
   }))
   const container = document.createElement('div')
-  container.innerHTML = renderPage(page)
+  container.innerHTML = markup
   document.body.append(container)
   const onRecoverableError = vi.fn()
   const root = await act(async () =>
-    hydrateRoot(container, <RouterProvider router={createMemoryRouter(routes, { initialEntries: [page.path] })} />, {
+    hydrateRoot(container, <RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />, {
       onRecoverableError,
     }),
   )
+  return { container, onRecoverableError, unmount: () => { act(() => root.unmount()); container.remove() } }
+}
+
+const DARK = '(prefers-color-scheme: dark)'
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+test.each(PUBLIC_PAGES)('$path hydrates without a mismatch', async (page) => {
+  const { container, onRecoverableError, unmount } = await hydrate(page, [DARK])
   expect(onRecoverableError).not.toHaveBeenCalled()
   // Then the device's theme, known only in the browser, takes over.
   expect(container.querySelector('[aria-label="Switch to light theme"]')).not.toBeNull()
-  act(() => root.unmount())
-  container.remove()
+  unmount()
+})
+
+test.each(PUBLIC_PAGES)('$path hydrates without a mismatch for someone who prefers reduced motion', async (page) => {
+  const { container, onRecoverableError, unmount } = await hydrate(page, [DARK, REDUCED_MOTION])
+  expect(onRecoverableError).not.toHaveBeenCalled()
+  // Then the home preview stands still, with nothing to play or pause.
+  expect(container.querySelector('.home-preview__replay')).toBeNull()
+  unmount()
+})
+
+test('the home page also hydrates at /home, where Pages serves home.html as well', async () => {
+  expect(matchRoutes(routes, '/home')?.at(-1)?.route.path).toBe('/home')
+  const home = publicPage('/') as PublicPage
+  const { container, onRecoverableError, unmount } = await hydrate(home, [], '/home')
+  expect(onRecoverableError).not.toHaveBeenCalled()
+  expect(container.querySelector('h1')?.textContent).toBe(parse(files['home.html']).querySelector('#root h1')?.textContent)
+  // Its canonical URL stays /.
+  expect(parse(files['home.html']).querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${SITE_URL}/`)
+  unmount()
+})
+
+test('no pre-rendered page has a style attribute, which the CSP would drop', () => {
+  expect(headers).toMatch(/style-src 'self'[;\s]/)
+  for (const page of PUBLIC_PAGES) expect(files[page.file]).not.toContain(' style="')
 })
 
 test('robots.txt, sitemap.xml and llms.txt list the public pages and nothing else', () => {

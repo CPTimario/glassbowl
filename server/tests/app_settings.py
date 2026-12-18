@@ -2,6 +2,8 @@
 
 from typing import TypedDict, Unpack
 
+from pydantic import SecretStr
+
 from glassbowl_server.config import (
     AppSettings,
     AuthSettings,
@@ -15,6 +17,8 @@ from glassbowl_server.config import (
     RetentionSettings,
     Settings,
 )
+
+TEST_SIGN_IN_CODE_KEY = SecretStr("test sign-in code key")
 
 UNREACHABLE_DATABASE = "postgresql+asyncpg://nobody@127.0.0.1:1/none"
 """Port 1 on localhost refuses connections at once: for apps that never touch Postgres."""
@@ -34,7 +38,7 @@ class Groups(TypedDict, total=False):
 
 LOCAL: Groups = {
     "app": AppSettings(),
-    "auth": AuthSettings(secure_cookies=False),
+    "auth": AuthSettings(secure_cookies=False, sign_in_code_key=TEST_SIGN_IN_CODE_KEY),
     "draws": DrawSettings(resolver_enabled=False),
     "live": LiveSettings(),
     "retention": RetentionSettings(),

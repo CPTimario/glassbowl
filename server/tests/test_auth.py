@@ -1,20 +1,24 @@
 import asyncio
+import hashlib
+import hmac
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app_settings import local_settings
+from app_settings import TEST_SIGN_IN_CODE_KEY, local_settings
 from fakes import FakeClock, Outbox, SignIn
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from glassbowl_server.api.csrf import CLIENT_HEADER
 from glassbowl_server.app import create_app
-from glassbowl_server.config import AuthSettings
+from glassbowl_server.config import LOCAL_SIGN_IN_CODE_KEY, AppSettings, AuthSettings
 from glassbowl_server.db import create_engine, create_sessionmaker
-from glassbowl_server.models import Account
+from glassbowl_server.models import Account, SignInToken
 from glassbowl_server.repositories.accounts import SignInTokenRepository
-from glassbowl_server.services.auth import CODE_ATTEMPTS
+from glassbowl_server.services.auth import CODE_ATTEMPTS, AuthService
 
 pytestmark = pytest.mark.db
 
@@ -57,12 +61,61 @@ def test_session_cookie_is_secure_by_default(
     database_url: str, outbox: Outbox, clock: FakeClock
 ) -> None:
     assert AuthSettings().secure_cookies  # the default, whatever .env says locally
-    settings = local_settings(database_url, auth=AuthSettings(secure_cookies=True))
+    auth = AuthSettings(secure_cookies=True, sign_in_code_key=TEST_SIGN_IN_CODE_KEY)
+    settings = local_settings(database_url, auth=auth)
     app = create_app(settings, email_sender=outbox, clock=clock)
     with TestClient(app, headers={CLIENT_HEADER: "tests"}) as client:
         token = _request_link(client, outbox, "ada@example.com")
         response = client.post("/auth/sign-in/complete", json={"token": token})
     assert "; secure" in response.headers["set-cookie"].lower()
+
+
+@pytest.mark.parametrize(
+    ("auth", "app"),
+    [
+        (AuthSettings(secure_cookies=True), AppSettings()),
+        (AuthSettings(secure_cookies=False), AppSettings(url="https://glassbowl.app")),
+    ],
+    ids=["secure cookies", "https app"],
+)
+def test_the_app_refuses_to_start_deployed_without_a_sign_in_code_key(
+    auth: AuthSettings, app: AppSettings
+) -> None:
+    with pytest.raises(RuntimeError, match="GB_AUTH_SIGN_IN_CODE_KEY"):
+        create_app(local_settings(auth=auth, app=app), email_sender=Outbox())
+    local = AuthSettings(secure_cookies=False)  # locally, the development key stands in
+    assert local.code_key() == LOCAL_SIGN_IN_CODE_KEY
+    create_app(local_settings(auth=local), email_sender=Outbox())
+
+
+def test_codes_are_stored_keyed_with_the_secret_not_as_a_plain_hash(
+    client: TestClient, outbox: Outbox, database_url: str
+) -> None:
+    """A code has a million values: a hash anyone could compute from a database read alone would
+    give it away at once."""
+    _request_link(client, outbox, "ada@example.com")
+    code = outbox.sign_in_code("ada@example.com").replace(" ", "")
+    token_hash, code_hash = asyncio.run(_stored_hashes(database_url, "ada@example.com"))
+    message = b"glassbowl sign-in code\x00" + token_hash + code.encode()
+    key = TEST_SIGN_IN_CODE_KEY.get_secret_value().encode()
+    assert code_hash == hmac.new(key, message, hashlib.sha256).digest()
+    assert code_hash != hashlib.sha256(message).digest()
+    other_key = hmac.new(LOCAL_SIGN_IN_CODE_KEY, message, hashlib.sha256).digest()
+    assert code_hash != other_key
+
+
+async def _stored_hashes(url: str, email: str) -> tuple[bytes, bytes]:
+    engine = create_engine(url)
+    async with create_sessionmaker(engine)() as session:
+        row = (
+            await session.execute(
+                select(SignInToken.token_hash, SignInToken.code_hash).where(
+                    SignInToken.email == email
+                )
+            )
+        ).one()
+    await engine.dispose()
+    return row.token_hash, row.code_hash
 
 
 def test_the_app_refuses_to_start_without_an_email_provider() -> None:
@@ -197,7 +250,8 @@ def test_signing_in_with_a_code_verifies_the_account(
     client: TestClient, outbox: Outbox, database_url: str
 ) -> None:
     _request_link(client, outbox, "ada@example.com")
-    assert _try_code(client, "ada@example.com", outbox.sign_in_code("ada@example.com"))
+    response = _try_code(client, "ada@example.com", outbox.sign_in_code("ada@example.com"))
+    assert response.status_code == 200
     assert asyncio.run(_verified_at(database_url, "ada@example.com")) is not None
 
 
@@ -209,7 +263,9 @@ async def _verified_at(url: str, email: str) -> datetime | None:
     return found
 
 
-def test_five_wrong_codes_spend_the_code_and_its_link(client: TestClient, outbox: Outbox) -> None:
+def test_five_wrong_codes_spend_the_code_but_not_its_link(
+    client: TestClient, outbox: Outbox
+) -> None:
     token = _request_link(client, outbox, "ada@example.com")
     code = outbox.sign_in_code("ada@example.com")
     for left in range(CODE_ATTEMPTS - 1, 0, -1):
@@ -222,11 +278,41 @@ def test_five_wrong_codes_spend_the_code_and_its_link(client: TestClient, outbox
     )
 
     assert _error(_try_code(client, "ada@example.com", code)) == (401, "sign_in_code_spent")
-    link = client.post("/auth/sign-in/complete", json={"token": token})
-    assert _error(link) == (401, "invalid_sign_in_link")
+    link = client.post("/auth/sign-in/complete", json={"token": token})  # the link still works
+    assert link.status_code == 200
+    # The row is used now: its code is gone, not spent, like any used or replaced one.
+    assert _error(_try_code(client, "ada@example.com", code)) == (401, "sign_in_code_expired")
 
-    _request_link(client, outbox, "ada@example.com")  # a new code starts afresh
-    assert _try_code(client, "ada@example.com", outbox.sign_in_code("ada@example.com"))
+
+def test_a_new_code_after_too_many_wrong_ones_starts_afresh(
+    client: TestClient, outbox: Outbox
+) -> None:
+    _request_link(client, outbox, "ada@example.com")
+    code = outbox.sign_in_code("ada@example.com")
+    for _ in range(CODE_ATTEMPTS):
+        _try_code(client, "ada@example.com", _wrong(code))
+    assert _error(_try_code(client, "ada@example.com", code)) == (401, "sign_in_code_spent")
+
+    _request_link(client, outbox, "ada@example.com")
+    fresh = outbox.sign_in_code("ada@example.com")
+    wrong = _try_code(client, "ada@example.com", _wrong(fresh))
+    assert _error(wrong) == (401, "wrong_sign_in_code")
+    assert wrong.json()["error"]["details"] == {"attempts_left": CODE_ATTEMPTS - 1}
+    assert _try_code(client, "ada@example.com", fresh).status_code == 200
+
+
+def test_a_replaced_code_with_its_tries_used_up_reads_as_expired(
+    client: TestClient, outbox: Outbox
+) -> None:
+    """Only a live row's used-up code answers "spent": once it's replaced, it's just gone."""
+    _request_link(client, outbox, "ada@example.com")
+    code = outbox.sign_in_code("ada@example.com")
+    for _ in range(CODE_ATTEMPTS):
+        _try_code(client, "ada@example.com", _wrong(code))
+    _request_link(client, outbox, "ada@example.com")  # replaces it
+    newer = outbox.sign_in_token("ada@example.com")
+    assert client.post("/auth/sign-in/complete", json={"token": newer}).status_code == 200
+    assert _error(_try_code(client, "ada@example.com", code)) == (401, "sign_in_code_expired")
 
 
 def test_the_right_code_on_the_last_try_still_signs_in(client: TestClient, outbox: Outbox) -> None:
@@ -314,3 +400,44 @@ async def _guess_at_once(url: str) -> None:
     results = await asyncio.gather(*(guess() for _ in range(12)))
     await engine.dispose()
     assert sum(results) == CODE_ATTEMPTS
+
+
+def test_concurrent_requests_for_one_address_leave_one_live_code(
+    make_app: Callable[[], FastAPI],
+    database_url: str,
+    outbox: Outbox,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each request cancels the address's live rows and adds its own: without a lock on the
+    address, two at once both find nothing to cancel and both add one."""
+    cancel_for = SignInTokenRepository.cancel_for
+
+    async def slow_cancel_for(self: SignInTokenRepository, email: str, now: datetime) -> None:
+        await cancel_for(self, email, now)
+        await asyncio.sleep(0.05)  # widen the gap between cancelling and adding
+
+    monkeypatch.setattr(SignInTokenRepository, "cancel_for", slow_cancel_for)
+    app = make_app()
+    asyncio.run(_request_twice_at_once(app, database_url, outbox, clock))
+    assert len(outbox.messages) == 2
+
+
+async def _request_twice_at_once(app: FastAPI, url: str, outbox: Outbox, clock: FakeClock) -> None:
+    engine = create_engine(url)
+    make_session = create_sessionmaker(engine)
+
+    async def request(ip: str) -> None:
+        async with make_session() as session:
+            auth = AuthService(session, app.state.settings, outbox, clock, app.state.rate_limits)
+            await auth.request_sign_in("ada@example.com", ip)
+
+    await asyncio.gather(request("203.0.113.1"), request("203.0.113.2"))
+    async with make_session() as session:
+        live = await session.scalar(
+            select(func.count()).where(
+                SignInToken.email == "ada@example.com", SignInToken.used_at.is_(None)
+            )
+        )
+    await engine.dispose()
+    assert live == 1

@@ -36,17 +36,19 @@ def normalise_email(email: str) -> str:
 
 CODE_DIGITS = 6
 CODE_ATTEMPTS = 5
-"""Tries each code gets, right or wrong, before it and its link are spent."""
+"""Tries each code gets, right or wrong, before it's spent. The link sent with it still works."""
 
 
 def _hash(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def _code_hash(token_hash: bytes, code: str) -> bytes:
-    """The stored form of a code: salted with its row's token hash, so the same code in two rows
-    hashes differently and no table of the million codes' hashes fits every row."""
-    return hashlib.sha256(b"glassbowl sign-in code\x00" + token_hash + code.encode()).digest()
+def _code_hash(key: bytes, token_hash: bytes, code: str) -> bytes:
+    """The stored form of a code: an HMAC keyed with ``GB_AUTH_SIGN_IN_CODE_KEY``, which isn't in
+    the database, so reading the table doesn't let anyone try the million codes offline. The row's
+    token hash goes in too, so the same code in two rows hashes differently."""
+    message = b"glassbowl sign-in code\x00" + token_hash + code.encode()
+    return hmac.new(key, message, hashlib.sha256).digest()
 
 
 def new_code() -> str:
@@ -74,6 +76,7 @@ class AuthService:
         self.email = email
         self.clock = clock
         self.limits = limits
+        self.code_key = settings.auth.code_key()
         self.accounts = AccountRepository(session)
         self.tokens = SignInTokenRepository(session)
         self.sessions = SessionRepository(session)
@@ -95,9 +98,11 @@ class AuthService:
         token, code = secrets.token_urlsafe(32), new_code()
         token_hash = _hash(token)
         now = self.clock()
+        await self.tokens.lock_email(email)  # concurrent requests take turns: one live row
         await self.tokens.cancel_for(email, now)
         expires_at = now + self.settings.auth.sign_in_link_lifetime
-        await self.tokens.add(token_hash, _code_hash(token_hash, code), email, expires_at)
+        code_hash = _code_hash(self.code_key, token_hash, code)
+        await self.tokens.add(token_hash, code_hash, email, expires_at)
         await self.session.commit()
         link = f"{self.settings.app.url}/sign-in?{urlencode({'token': token})}"
         minutes = int(self.settings.auth.sign_in_link_lifetime.total_seconds() // 60)
@@ -119,9 +124,11 @@ class AuthService:
         """Redeem a sign-in code, looked up by address and code together, never by code alone.
 
         Every try counts against the code's ``CODE_ATTEMPTS`` in its row; the last wrong one
-        spends the code and its link. The answer depends only on whether the address has a live
-        code, which asking for one gives any address, so it doesn't say whether an account
-        exists. Raises ``RateLimitedError`` once ``ip`` has tried too many codes."""
+        spends the code, though not the link emailed with it, which works until it's used or
+        expires (guessing the code says nothing about the link). The answer depends only on
+        whether the address has a live code, which asking for one gives any address, so it
+        doesn't say whether an account exists. Raises ``RateLimitedError`` once ``ip`` has tried
+        too many codes."""
         self.limits.sign_in_codes_per_ip.hit(ip)
         email = normalise_email(email)
         now = self.clock()
@@ -135,9 +142,7 @@ class AuthService:
         matched = [t.token_hash for t in tries if self._matches(t.code_hash, t.token_hash, code)]
         if not matched:
             attempts_left = CODE_ATTEMPTS - max(t.attempts for t in tries)
-            if spent := [t.token_hash for t in tries if t.attempts >= CODE_ATTEMPTS]:
-                await self.tokens.spend(spent, now)
-            await self.session.commit()
+            await self.session.commit()  # the try counts; at the limit, try_code skips the row
             if attempts_left == 0:
                 raise self._spent()
             raise WrongSignInCodeError(
@@ -149,9 +154,8 @@ class AuthService:
         await self.session.commit()
         return await self._sign_in(email, matched[0], now, expired)
 
-    @staticmethod
-    def _matches(code_hash: bytes, token_hash: bytes, code: str) -> bool:
-        return hmac.compare_digest(code_hash, _code_hash(token_hash, code))
+    def _matches(self, code_hash: bytes, token_hash: bytes, code: str) -> bool:
+        return hmac.compare_digest(code_hash, _code_hash(self.code_key, token_hash, code))
 
     @staticmethod
     def _spent() -> SignInCodeSpentError:

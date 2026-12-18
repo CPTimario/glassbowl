@@ -236,15 +236,29 @@
     animation-delay: 250ms;
   }
 
+  /* Each winner 140 ms after the one before, by position: the pre-rendered home page can't
+     carry a style attribute for it, as the CSP blocks inline styles. */
+  .home-preview__winners > li {
+    --i: 0;
+  }
+
+  .home-preview__winners > li:nth-child(2) {
+    --i: 1;
+  }
+
+  .home-preview__winners > li:nth-child(3) {
+    --i: 2;
+  }
+
   .home-preview__ball {
     animation: home-lift 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    animation-delay: calc(var(--i, 0) * 140ms);
+    animation-delay: calc(var(--i) * 140ms);
   }
 
   .home-preview__name,
   .home-preview__id {
     animation: home-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    animation-delay: calc(700ms + var(--i, 0) * 140ms);
+    animation-delay: calc(700ms + var(--i) * 140ms);
   }
 
   .home-preview__pool--shake {
