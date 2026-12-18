@@ -405,6 +405,12 @@
     animation: present-jiggle 220ms linear infinite;
   }
 
+  /* Each screen sets where the pool starts; moving between them, it slides there instead of
+     jumping, sinking as the balls lift out of it. */
+  .present-pool {
+    transition: top var(--duration-lift) cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
   .present-confirm {
     animation: present-pop 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }

@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 
-import { PoolMotif } from '../components/PoolMotif'
+import { ProjectorPool } from '../components/presenter/ProjectorPool'
 
 /** Three batches the preview cycles through: each winner's name, then its public ID. */
 const BATCHES = [
@@ -106,7 +106,16 @@ export function HomePreview() {
             ))}
           </ul>
         )}
-        <PoolMotif className={phase === COUNTDOWN - 1 ? 'home-preview__pool home-preview__pool--shake' : 'home-preview__pool'} />
+        {/* The presenter's own pool, where its countdown and winners screens put it. */}
+        <ProjectorPool
+          className={[
+            'home-preview__pool',
+            counting ? 'home-preview__pool--countdown' : 'home-preview__pool--winners',
+            phase === COUNTDOWN - 1 && 'home-preview__pool--shake',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        />
       </figure>
       {/* With reduced motion the preview stays still, so there's nothing to play or pause. */}
       {!still && (
