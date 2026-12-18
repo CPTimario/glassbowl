@@ -89,3 +89,13 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check
         run: just check-web
+
+  # The image Render builds, so a Dockerfile that can't build fails here and never reaches it.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the API image
+        run: docker build -f server/Dockerfile -t glassbowl-api:ci .
+      - name: Load the app inside it
+        run: docker run --rm glassbowl-api:ci python -c "import glassbowl_server.app"

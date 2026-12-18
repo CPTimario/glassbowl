@@ -6,7 +6,9 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
+# Every workspace member, so uv can read the workspace; --package installs only the server's.
 COPY packages/glassbowl-draw packages/glassbowl-draw
+COPY packages/glassbowl-verify packages/glassbowl-verify
 COPY server server
 RUN uv sync --locked --no-dev --package glassbowl-server
 
