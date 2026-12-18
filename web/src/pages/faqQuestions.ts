@@ -14,7 +14,7 @@ export const FAQ_GROUPS: { title: string; questions: Question[] }[] = [
       },
       {
         question: 'Could the organiser keep drawing until they like the result?',
-        answer: 'Not without everyone seeing. Only the event’s owner can void (cancel) a batch, and they must give a reason; replacing a winner needs a reason too. Every voided batch, its winners and every replacement stay on the public record, and a new draw must use a later random number. A batch waiting for its number can be voided only before that number comes out.',
+        answer: 'Not without everyone seeing. Only the event’s owner and its operators can void (cancel) a batch, and they must give a reason; replacing a winner needs a reason too. Every voided batch, its winners and every replacement stay on the public record, and a new draw must use a later random number. A batch waiting for its number can be voided only before that number comes out.',
       },
       {
         question: 'Someone isn’t there. Who gets the prize?',

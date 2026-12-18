@@ -279,6 +279,21 @@ test('the logo goes home from the signed-in pages', async () => {
   expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/events' && link.closest('.topbar__place'))).toBe(false)
 })
 
+test('the account menu leads back to the events list', async () => {
+  fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': { status: 200, body: ACCOUNT },
+    'GET /events': EVENTS,
+    'GET /events/e1': { status: 404, body: { error: { code: 'not_found', message: 'no such event' } } },
+  })
+  const router = open('/events/e1')
+  fireEvent.click(await screen.findByRole('button', { name: `Account: ${ACCOUNT.email}` }))
+  fireEvent.click(screen.getByRole('link', { name: 'Your events' }))
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(router.state.location.pathname).toBe('/events')
+  expect(screen.queryByRole('link', { name: 'Your events' })).toBeNull() // the menu closed
+})
+
 test('the public nav shows Sign in, or Your events once the browser has signed in, with no request', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)
