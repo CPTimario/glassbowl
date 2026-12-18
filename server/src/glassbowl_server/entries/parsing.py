@@ -262,9 +262,9 @@ def read_txt(data: bytes) -> list[tuple[int, str]]:
 
 
 def assign_ids(count: int) -> list[str]:
-    """``E-0001``… in order, zero-padded to the list size (at least four digits)."""
+    """``GB-0001``… in order, zero-padded to the list size (at least four digits)."""
     width = max(4, len(str(count)))
-    return [f"E-{n:0{width}d}" for n in range(1, count + 1)]
+    return [f"GB-{n:0{width}d}" for n in range(1, count + 1)]
 
 
 def _check_count(count: int) -> None:

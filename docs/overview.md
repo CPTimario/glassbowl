@@ -30,7 +30,7 @@ The answer is *commit, then reveal*: before each batch, Glassbowl publishes a co
 |---|---|
 | **Event** | One raffle, owned by one account. It has an entry list, rounds, a plan and a permanent public audit page. |
 | **Entry** | One row of the uploaded list: a person or a ticket. An entry can win at most once per round. "One win per person" means uploading one row per person. |
-| **Entry ID** | The public identifier shown on the projector (`E-0001`… when the list has none). Everything else in the row is private. |
+| **Entry ID** | The public identifier shown on the projector (`GB-0001`… when the list has none). Everything else in the row is private. |
 | **Freeze** (lock in) | Fixes the list's IDs and order for good and publishes its Merkle root, the **pool root**. Draws need a frozen list. |
 | **Round** | A prize with a number of winners, drawn in batches. Rounds are drawn in order. By default, winners of earlier rounds are excluded (`prior_winners: EXCLUDE`, settable per round). |
 | **Batch** | A group of winners drawn together against one drand beacon. Its size is the round's batch size, or the winners still to draw if fewer. |

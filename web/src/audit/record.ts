@@ -111,7 +111,8 @@ export function voidWords(reason: string | null): { text: string; by: 'glassbowl
 /** A batch locked in but not shown yet: still waiting for its random number, or (live view off)
  * drawn and held until the round ends. */
 export function waitingWords(row: Row, round: PublicRound, now: number): string {
-  if (now < roundTime(row.beaconRound)) return 'Drawing…'
+  const due = roundTime(row.beaconRound)
+  if (now < due) return `Drawing in ${Math.ceil((due - now) / 1000)} s`
   return round.liveView ? 'Drawing…' : 'Drawn · shown when the round ends'
 }
 

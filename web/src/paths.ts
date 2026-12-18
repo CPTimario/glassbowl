@@ -1,4 +1,7 @@
-/** The app's own paths for an event, as ``routes.tsx`` declares them. */
+/** The app's own paths, as ``routes.tsx`` declares them. */
+
+/** The signed-in start page: your events. ``/`` is the public home page. */
+export const eventsPath = '/events'
 
 export const eventPath = (eventId: string) => `/events/${encodeURIComponent(eventId)}`
 

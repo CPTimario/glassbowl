@@ -1,0 +1,313 @@
+/* Screens 10 (How it works) and 11 (FAQ): a 720 hero and a 768 column on 1440 boards; left-aligned
+   on phones (390). */
+.explainer {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.explainer__main {
+  display: grid;
+  justify-items: center;
+  padding: 0 var(--space-24);
+}
+
+.explainer__main > * {
+  width: 100%;
+  max-width: 768px;
+}
+
+.explainer__main a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.explainer__main a:hover {
+  text-decoration: underline;
+}
+
+.explainer__hero {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-16);
+  max-width: 720px;
+  padding: var(--space-96) 0 var(--space-64);
+  text-align: center;
+}
+
+.explainer__hero > * {
+  margin: 0;
+}
+
+.explainer__eyebrow {
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.explainer__headline {
+  font-size: 3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.explainer__lead {
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+/* The five steps: a numbered teal-tint circle, then the step's title and body. */
+.explainer__steps {
+  display: grid;
+  gap: var(--space-32);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.explainer-step {
+  display: flex;
+  align-items: start;
+  gap: var(--space-24);
+}
+
+.explainer-step__number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--target-min);
+  height: var(--target-min);
+  border-radius: var(--radius-full);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.explainer-step__text {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.explainer-step__text > * {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.explainer-step__title {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.explainer-step__body {
+  color: var(--muted);
+}
+
+/* A card that opens in place: "The full detail" and each FAQ question. */
+.explainer-card {
+  border: var(--border-default) solid var(--border);
+  background: var(--card);
+}
+
+.explainer-card > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  cursor: pointer;
+  list-style: none;
+}
+
+.explainer-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.explainer-card > summary:focus-visible {
+  outline: var(--border-focus) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.explainer-card > summary svg {
+  flex: none;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform var(--duration-fast);
+}
+
+.explainer-card[open] > summary svg {
+  transform: none;
+}
+
+.explainer-card__title {
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.explainer-detail {
+  margin-top: var(--space-48);
+  padding: var(--space-32);
+  border-radius: 16px;
+}
+
+.explainer-detail > summary {
+  flex-wrap: wrap;
+}
+
+.explainer-detail .explainer-card__title {
+  font-size: 1.25rem;
+}
+
+.explainer-detail__hint {
+  color: var(--muted);
+}
+
+.explainer-detail__items {
+  display: grid;
+  gap: var(--space-24);
+  margin: var(--space-24) 0;
+}
+
+.explainer-detail__item {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.explainer-detail__item dt {
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.explainer-detail__item dd {
+  margin: 0;
+}
+
+.explainer-detail__formula {
+  font: var(--type-mono);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.explainer-detail__text {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.explainer-detail__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* "More questions? Read the FAQ →" under the content. */
+.explainer__next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 40px 0 var(--space-24);
+}
+
+.explainer__next span {
+  color: var(--muted);
+}
+
+/* The FAQ's two groups of questions. */
+.faq-group {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.faq-group + .faq-group {
+  margin-top: var(--space-48);
+}
+
+.faq-group__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.faq-item {
+  padding: 20px var(--space-24);
+  border-radius: var(--radius-md);
+}
+
+.faq-item .explainer-card__title {
+  font-size: 1.125rem;
+}
+
+.faq-item__answer {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+  padding-left: var(--space-32);
+}
+
+.faq-item__answer p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.explainer__pool {
+  margin-top: var(--space-24);
+}
+
+@media (width < 640px) {
+  .explainer__hero {
+    justify-items: start;
+    gap: var(--space-12);
+    padding: 40px 0 var(--space-32);
+    text-align: left;
+  }
+
+  .explainer__headline {
+    font-size: 2rem;
+    line-height: 1.2;
+  }
+
+  .explainer__lead {
+    font-size: 1rem;
+  }
+
+  .explainer__steps {
+    gap: 28px;
+  }
+
+  .explainer-step {
+    gap: var(--space-16);
+  }
+
+  .explainer-detail {
+    margin-top: 36px;
+    padding: 20px;
+  }
+
+  .explainer__next {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-32) 0 var(--space-48);
+  }
+
+  .faq-item {
+    padding: var(--space-16);
+  }
+
+  .faq-item__answer {
+    padding-left: 0;
+  }
+}

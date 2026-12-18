@@ -3,6 +3,8 @@
 .audit-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
   min-height: 56px;
   padding: var(--space-12) var(--space-32);
   background: var(--surface);
@@ -454,6 +456,12 @@
     padding: var(--space-12) var(--space-24);
   }
 
+  /* Board 6.2: on a phone the bar holds just the mark and the theme toggle. */
+  .audit-top__slash,
+  .audit-top__event {
+    display: none;
+  }
+
   .audit__content {
     gap: var(--space-24);
     padding: var(--space-24) 20px var(--space-48);
@@ -536,4 +544,16 @@
 
 .audit-verify__hash {
   font-family: var(--font-mono);
+}
+
+/* Board 6.5: the record's shape while it loads. */
+.audit-loading {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.audit-loading__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-16);
 }

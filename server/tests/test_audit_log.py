@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from glassbowl_server.audit.chain import AuditRecord, ChainBrokenError, Head, verify_chain
 from glassbowl_server.db import create_engine, create_sessionmaker
+from glassbowl_server.errors import PlanLimitExceededError
 from glassbowl_server.repositories.accounts import AccountRepository
 from glassbowl_server.repositories.audit import AuditRepository
 from glassbowl_server.repositories.events import EventRepository
@@ -195,7 +196,8 @@ async def _invite_and_rename_concurrently(url: str) -> uuid.UUID:
             service = EventService(session, owner, Outbox(), "http://app", FakeClock())
             await service.update(event_id, name=f"Fair {n}")
 
-    await asyncio.gather(*(invite(n) for n in range(6)), *(rename(n) for n in range(4)))
+    # Three: the Event Pass allows that many operators (more at once is refused, under the lock).
+    await asyncio.gather(*(invite(n) for n in range(3)), *(rename(n) for n in range(4)))
     await engine.dispose()
     return event_id
 
@@ -205,5 +207,30 @@ def test_concurrent_invites_and_renames_neither_deadlock_nor_break_the_chain(
 ) -> None:
     event_id = asyncio.run(_invite_and_rename_concurrently(database_url))
     records = asyncio.run(_records(database_url, event_id))
-    assert len(records) == 1 + 6 + 4  # the plan change, then the invites and renames
+    assert len(records) == 1 + 3 + 4  # the plan change, then the invites and renames
     verify_chain(event_id, records)
+
+
+async def _invite_five_at_once(url: str) -> list[BaseException | None]:
+    engine = create_engine(url)
+    make_session = create_sessionmaker(engine)
+    async with make_session() as session:
+        owner = await AccountRepository(session).get_or_create("ada@example.com")
+        event_id = (await EventRepository(session, owner.id).create("Fair")).event.id
+        await session.commit()
+        await change_plan(session, event_id)
+
+    async def invite(n: int) -> None:
+        async with make_session() as session:
+            service = EventService(session, owner, Outbox(), "http://app", FakeClock())
+            await service.invite_operator(event_id, f"op{n}@example.com")
+
+    outcomes = await asyncio.gather(*(invite(n) for n in range(5)), return_exceptions=True)
+    await engine.dispose()
+    return list(outcomes)
+
+
+def test_invites_at_once_never_pass_the_operator_limit(database_url: str) -> None:
+    outcomes = asyncio.run(_invite_five_at_once(database_url))
+    refused = [o for o in outcomes if isinstance(o, PlanLimitExceededError)]
+    assert (outcomes.count(None), len(refused)) == (3, 2)

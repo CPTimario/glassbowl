@@ -1,30 +1,17 @@
 /* Screen 7.1, the pricing page: a 1440 board, content 1152 wide. */
 .pricing {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-}
-
-.pricing__nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-24);
-  padding: var(--space-16) var(--space-64);
-}
-
-.pricing__cta {
-  display: flex;
-  gap: var(--space-12);
 }
 
 .pricing__hero {
   display: grid;
   justify-items: center;
   gap: var(--space-16);
-  max-width: 832px;
+  max-width: 900px;
   margin: 0 auto;
   padding: var(--space-96) var(--space-24) var(--space-64);
   text-align: center;
@@ -56,6 +43,7 @@
 .pricing__plans {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: start;
   gap: var(--space-24);
   max-width: 1152px;
   margin: 0 auto;
@@ -102,6 +90,7 @@
 
 .plan__amount--soon {
   color: var(--muted);
+  font-size: 2rem;
 }
 
 .plan__per {
@@ -129,7 +118,7 @@
 }
 
 .pricing__footnote {
-  max-width: 804px;
+  max-width: 1312px;
   margin: var(--space-48) auto 0;
   padding: 0 var(--space-24);
   color: var(--muted);
@@ -139,14 +128,6 @@
 }
 
 .pricing__pool {
-  display: block;
-  width: 100%;
-  height: 200px;
   margin-top: var(--space-48);
 }
 
-@media (max-width: 640px) {
-  .pricing__nav {
-    padding: var(--space-16) var(--space-24);
-  }
-}

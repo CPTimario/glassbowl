@@ -8,6 +8,7 @@ import { AppLayout } from './layouts/AppLayout'
 import { RequireAccount } from './layouts/RequireAccount'
 import { Root } from './layouts/Root'
 import { Events } from './pages/Events'
+import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { PresenterPage } from './presenter/PresenterPage'
 import { SignIn } from './pages/SignIn'
@@ -19,6 +20,8 @@ import { LockStep } from './setup/LockStep'
 import { RoundsStep } from './setup/RoundsStep'
 import { SetupLayout } from './setup/SetupLayout'
 import { Pricing } from './pages/Pricing'
+import { Faq } from './pages/Faq'
+import { HowItWorks } from './pages/HowItWorks'
 
 export const routes: RouteObject[] = [
   // Internal: needs no account or server, so it sits outside the wake gate; rarely opened, so
@@ -27,23 +30,26 @@ export const routes: RouteObject[] = [
     path: '/design',
     lazy: async () => ({ Component: (await import('./pages/DesignPreview')).DesignPreview }),
   },
-  // Public and static: needs no account or server.
+  // Public and static: need no account or server, so a visitor never wakes the API or database.
+  { path: '/', element: <Home /> },
   { path: '/pricing', element: <Pricing /> },
+  { path: '/how-it-works', element: <HowItWorks /> },
+  { path: '/faq', element: <Faq /> },
   {
     element: <Root />,
     children: [
       { path: '/sign-in', element: <SignIn /> },
-      // The projector: public views, plus the operator's labels when signed in (see #21).
-      { path: '/events/:eventId/present', element: <PresenterPage /> },
       // The public record, for anyone: the presenter's QR code and proof strip link here (#22).
       { path: '/v/:eventId', element: <AuditPage /> },
       {
         element: <RequireAccount />,
         children: [
+          // The projector, for an owner or operator: full screen, outside the app's frame (#21).
+          { path: '/events/:eventId/present', element: <PresenterPage /> },
           {
             element: <AppLayout />,
             children: [
-              { path: '/', element: <Events /> },
+              { path: '/events', element: <Events /> },
               { path: '/events/new', element: <NewEvent /> },
               { path: '/events/:eventId', element: <EventPage /> },
               { path: '/events/:eventId/console', element: <ConsolePage /> },
@@ -64,7 +70,8 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      { path: '*', element: <NotFound /> },
     ],
   },
+  // Static too: an address that matches no page never wakes the API.
+  { path: '*', element: <NotFound /> },
 ]

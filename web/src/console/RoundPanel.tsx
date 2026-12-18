@@ -4,11 +4,22 @@ import { Button } from '../components/ui/Button'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import type { PresenterStatus } from '../presenter/channel'
 import { REVEAL_OPTIONS } from '../setup/reveal'
+import type { Theme } from '../theme/theme'
 
 import { BatchTable, CountdownCard, ResultCard } from './BatchViews'
 import { canDraw, usePreDrawCheck } from './checks'
 import { PreDrawCheck } from './PreDrawCheck'
 import { batchesIn, counting, isComplete, latestBatch } from './progress'
+
+const PROJECTOR_THEMES: { value: Theme; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+]
+
+const PROJECTOR_THEME_HELP: Record<Theme, string> = {
+  dark: 'Dark suits a dim room. Pick Light if the room is bright.',
+  light: 'Light suits a bright room. Each winner shows on its own bright tile.',
+}
 
 const REVEAL_HELP: Record<RevealMode, string> = {
   batch: 'Up to 10 winners per screen; press Next for more.',
@@ -22,6 +33,9 @@ export type PanelProps = {
   owner: boolean
   mode: RevealMode
   onMode: (mode: RevealMode) => void
+  /** The projector's colours, apart from the operator's own theme. */
+  projectorTheme: Theme
+  onProjectorTheme: (theme: Theme) => void
   lockedAt: number | undefined
   now: number
   presenter: PresenterStatus | null
@@ -35,6 +49,10 @@ export type PanelProps = {
   nextRound: number | undefined
   /** Whether the round's latest batch is the event's newest, so it can still be redrawn or voided. */
   amendable: boolean
+  /** Whether the console's live connection is down (screen 4.7). */
+  offline: boolean
+  /** Whether the latest batch was locked in again after its random number came late (screen 4.6). */
+  relocked: boolean
 }
 
 /** The round on screen: its heading, then the pre-draw check before its first batch, or its
@@ -47,6 +65,7 @@ export function RoundPanel(props: PanelProps) {
     `${batches} ${batches === 1 ? 'batch' : 'batches'}`,
     round.prior_winners === 'EXCLUDE' ? 'earlier winners left out' : 'earlier winners can win again',
   ]
+  if (!isComplete(round)) about.push(`${round.eligible.toLocaleString('en-US')} ${round.eligible === 1 ? 'entry' : 'entries'} can win`)
   const started = round.batches.length > 0
   const isCurrent = round.number === current?.number
 
@@ -76,8 +95,8 @@ export function RoundPanel(props: PanelProps) {
 
 function RevealModePicker({ mode, onMode }: { mode: RevealMode; onMode: (mode: RevealMode) => void }) {
   return (
-    <div className="reveal-mode">
-      <span className="reveal-mode__label" aria-hidden="true">
+    <div className="console-option">
+      <span className="console-option__label" aria-hidden="true">
         Reveal on the projector
       </span>
       <SegmentedControl<RevealMode> label="Reveal on the projector" options={REVEAL_OPTIONS} value={mode} onChange={onMode} />
@@ -86,12 +105,26 @@ function RevealModePicker({ mode, onMode }: { mode: RevealMode; onMode: (mode: R
   )
 }
 
+function ProjectorThemePicker({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
+  return (
+    <div className="console-option">
+      <span className="console-option__label" aria-hidden="true">
+        Projector colours
+      </span>
+      <SegmentedControl<Theme> label="Projector colours" options={PROJECTOR_THEMES} value={theme} onChange={onTheme} />
+      <span className="small muted">{PROJECTOR_THEME_HELP[theme]}</span>
+    </div>
+  )
+}
+
 /** Screen 4.1: the pre-draw check before a round's first batch. */
-function FirstBatch({ eventId, mode, onMode, drawing, failure, onDraw }: PanelProps) {
+function FirstBatch(props: PanelProps) {
+  const { eventId, mode, onMode, projectorTheme, onProjectorTheme, drawing, failure, onDraw } = props
   const { results, running, run } = usePreDrawCheck(eventId)
   return (
     <>
       <PreDrawCheck eventId={eventId} results={results} />
+      <ProjectorThemePicker theme={projectorTheme} onTheme={onProjectorTheme} />
       <RevealModePicker mode={mode} onMode={onMode} />
       {failure && (
         <p role="alert" className="alert">
@@ -112,7 +145,9 @@ function FirstBatch({ eventId, mode, onMode, drawing, failure, onDraw }: PanelPr
   )
 }
 
-/** Screens 4.2 and 4.3: drawing the round's batches, then its results. */
+/** Screens 4.2–4.7: drawing the round's batches. A drawn batch's winners come first, then what
+ * can be done next; a batch waiting for its random number shows its countdown under the actions,
+ * as do the notes about a late random number or a lost connection. Every batch so far comes last. */
 function Drawing(props: PanelProps) {
   const { round, current, owner, lockedAt, now, presenter, drawing, failure } = props
   const latest = latestBatch(round)
@@ -130,6 +165,8 @@ function Drawing(props: PanelProps) {
           {failure}
         </p>
       )}
+      {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
+      {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
       <div className="console__actions">
         {blocked ? (
           <p className="muted">Finish round {current.number} first: rounds are drawn in order.</p>
@@ -163,15 +200,27 @@ function Drawing(props: PanelProps) {
           </Button>
         )}
         {owner && latest && latest.status !== 'VOIDED' && props.amendable && !(waiting && now >= Date.parse(latest.reveal_at)) && (
-          <Button variant={waiting ? 'danger' : 'danger-ghost'} onClick={props.onVoid}>
+          <Button variant="danger-ghost" onClick={props.onVoid}>
             <VoidIcon size={20} />
             Void batch {latest.batch}
           </Button>
         )}
       </div>
-      {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} />}
-      {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
-      {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
+      {props.relocked && waiting && latest && (
+        <p className="callout">
+          The random number didn’t arrive in time. That lock-in was set aside with nothing revealed, and Batch {latest.batch} is
+          locked in again. The audit record shows both.
+        </p>
+      )}
+      {props.offline && (
+        <p className="console__offline">
+          Connection lost. Reconnecting…{' '}
+          {waiting && latest
+            ? `Nothing is lost: Batch ${latest.batch} is still drawn when its random number arrives, and the projector keeps its own connection.`
+            : 'The result of any batch the server finishes meanwhile shows when it’s back.'}
+        </p>
+      )}
+      {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} again={props.relocked} />}
       {round.batches.length > 0 && <BatchTable batches={round.batches} now={now} />}
     </>
   )

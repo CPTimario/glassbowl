@@ -40,14 +40,14 @@ def test_the_id_column_is_public_and_every_other_column_is_private() -> None:
 
 def test_without_an_id_column_ids_are_assigned_in_row_order() -> None:
     entries = entries_from_table(read_csv(CSV), id_column=None, label_column=None)
-    assert [e.public_id for e in entries] == ["E-0001", "E-0002"]
+    assert [e.public_id for e in entries] == ["GB-0001", "GB-0002"]
     assert entries[0].label is None
     assert entries[0].private == {"Ticket": "T-1", "Name": "Ada", "Email": "ada@example.com"}
 
 
 @pytest.mark.parametrize(
     ("count", "first", "last"),
-    [(1, "E-0001", "E-0001"), (9999, "E-0001", "E-9999"), (10000, "E-00001", "E-10000")],
+    [(1, "GB-0001", "GB-0001"), (9999, "GB-0001", "GB-9999"), (10000, "GB-00001", "GB-10000")],
 )
 def test_assigned_ids_are_zero_padded_to_the_list_size(count: int, first: str, last: str) -> None:
     ids = assign_ids(count)
@@ -151,9 +151,9 @@ def test_a_file_that_is_not_a_workbook_is_rejected() -> None:
 def test_txt_lines_become_labels_with_assigned_ids() -> None:
     entries = entries_from_lines(read_txt(b"Ada\n\n  Bob  \r\nCy\n"))
     assert [(e.public_id, e.label, e.source_row) for e in entries] == [
-        ("E-0001", "Ada", 1),
-        ("E-0002", "Bob", 3),
-        ("E-0003", "Cy", 4),
+        ("GB-0001", "Ada", 1),
+        ("GB-0002", "Bob", 3),
+        ("GB-0003", "Cy", 4),
     ]
     assert entries[0].private == {"label": "Ada"}
 

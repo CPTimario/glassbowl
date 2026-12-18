@@ -21,6 +21,7 @@ from glassbowl_server.models import Account, Role
 from glassbowl_server.rate_limits import Rate
 from glassbowl_server.repositories.accounts import AccountRepository
 from glassbowl_server.repositories.audit import AuditRepository
+from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.events import (
     EventDetails,
     EventRepository,
@@ -132,7 +133,9 @@ class EventService:
 
     async def invite_operator(self, event_id: uuid.UUID, email: str) -> Member:
         view = await self.authorize(event_id, Action.INVITE_OPERATORS)
-        plans.check_operators(view.event)
+        # Locked, so two invites at once can't both pass the operator limit.
+        await lock_event(self.session, event_id)
+        plans.check_operators(view.event, await self.events.operator_count(event_id))
         email = normalise_email(email)
         invitee = await self.accounts.get_or_create(email)
         if not await self.events.add_member(event_id, invitee.id, Role.OPERATOR):
@@ -145,14 +148,40 @@ class EventService:
         }
         await self.audit(event_id).append("member.added", payload, self.clock())
         await self.session.commit()
+        await self._send_invite(view, invitee.id, email)
+        return await self._member(event_id, invitee.id)
+
+    async def resend_invite(self, event_id: uuid.UUID, account_id: uuid.UUID) -> Member:
+        """Send an operator's invite email again, only after it failed: one resend per failure,
+        so the button can't be used to flood an inbox or spend the shared email quota."""
+        view = await self.authorize(event_id, Action.INVITE_OPERATORS)
+        member = await self.events.member(event_id, account_id)
+        if member is None or member.role is not Role.OPERATOR:
+            raise NotFoundError("that account isn't an operator of this event")
+        if not member.invite_email_failed:
+            raise ConflictError("that invite was sent; it can be sent again only if it fails")
+        await self._send_invite(view, account_id, member.email)
+        return await self._member(event_id, account_id)
+
+    async def _send_invite(self, view: EventView, account_id: uuid.UUID, email: str) -> None:
+        """Email the invite and remember whether it went. The invite stands without it (they can
+        sign in anyway); failing the request would only make a retry say "already on this
+        event", so People shows the failure and offers Send again instead."""
         invite = email_templates.OperatorInvite(email, self.account.email, view.event.name)
         try:
             await self.email.send(email_templates.operator_invite(invite, self.app_url))
+            failed = False
         except EmailUnavailableError:
-            # The invite stands without it (they can sign in anyway); failing now would only
-            # make a retry answer "already on this event".
-            logger.warning("the operator invite email for event %s wasn't sent", event_id)
-        return Member(invitee.id, email, Role.OPERATOR)
+            logger.warning("the operator invite email for event %s wasn't sent", view.event.id)
+            failed = True
+        await self.events.set_invite_email_failed(view.event.id, account_id, failed)
+        await self.session.commit()
+
+    async def _member(self, event_id: uuid.UUID, account_id: uuid.UUID) -> Member:
+        member = await self.events.member(event_id, account_id)
+        if member is None:  # removed meanwhile, from another tab
+            raise NotFoundError("that account isn't on this event any more")
+        return member
 
     async def remove_operator(self, event_id: uuid.UUID, account_id: uuid.UUID) -> None:
         """Their access ends with this commit: the next request for the event is 404, and an open

@@ -4,12 +4,16 @@ import { Outlet } from 'react-router'
 import { useAuth } from '../auth/context'
 import { Lockup } from '../components/Logo'
 import { Button } from '../components/ui/Button'
+import { eventsPath } from '../paths'
+import { CONTACT } from '../setup/plan'
+import { ThemeToggle } from '../theme/ThemeToggle'
 import { initials } from './initials'
 
 import { CrumbContext, TopbarActionsContext } from './crumb'
 import './AppLayout.css'
 
-/** Signed-in pages: the top bar (lockup, the open event's name, account menu) over the page. */
+/** Signed-in pages: the top bar (lockup, the open event's name, the theme toggle, the page's
+ * own actions, help and the account menu) over the page. */
 export function AppLayout() {
   const { account, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -39,7 +43,7 @@ export function AppLayout() {
     <>
       <header className="topbar">
         <div className="topbar__place">
-          <Lockup small />
+          <Lockup small to={eventsPath} />
           {crumb && (
             <>
               <span className="topbar__slash" aria-hidden="true">
@@ -50,7 +54,11 @@ export function AppLayout() {
           )}
         </div>
         <div className="topbar__end">
+          <ThemeToggle />
           <div className="topbar__actions" ref={setActions} />
+          <a className="topbar__help" href={`mailto:${CONTACT}`}>
+            Help
+          </a>
           <div className="topbar__account" ref={accountRef}>
             <button
               type="button"

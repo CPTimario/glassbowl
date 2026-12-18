@@ -663,3 +663,57 @@ def test_the_pre_draw_check_says_whether_drand_can_be_reached(
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     operator = sign_in("cy@example.com")
     assert operator.get(f"/events/{event_id}/draw-check").status_code == 200  # operators draw
+
+
+def test_a_draw_naming_a_batch_already_drawn_is_refused(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
+) -> None:
+    """The console and the presenter both press Draw: the second names a batch that's gone, so
+    it gets 409 and nothing is drawn twice."""
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=4, batch_size=2)
+    revealed(ada, clock, beacons, event_id)
+    stale = ada.post(f"/events/{event_id}/rounds/1/batches", json={"batch": 1})
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "batch_already_drawn"
+    assert len(ada.get(f"/events/{event_id}/rounds/1").json()["batches"]) == 1
+    fresh = ada.post(f"/events/{event_id}/rounds/1/batches", json={"batch": 2})
+    assert fresh.status_code == 201
+    assert fresh.json()["batch"] == 2
+
+
+def test_a_round_says_how_many_entries_can_win_its_next_batch(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    total = ada.get(f"/events/{event_id}").json()["entry_count"]
+    add_round(ada, event_id, winners=2, batch_size=2)
+    add_round(ada, event_id, winners=2, batch_size=2, prior_winners="EXCLUDE")
+    add_round(ada, event_id, winners=2, batch_size=2, prior_winners="INCLUDE")
+    assert ada.get(f"/events/{event_id}/rounds/1").json()["eligible"] == total
+    revealed(ada, clock, beacons, event_id)
+    rounds = [ada.get(f"/events/{event_id}/rounds/{n}").json() for n in (1, 2, 3)]
+    assert [r["eligible"] for r in rounds] == [total - 2, total - 2, total]
+
+
+def test_an_event_is_finished_once_every_round_has_its_winners(
+    sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2)
+
+    def finished() -> tuple[bool, bool]:
+        listed = next(e for e in ada.get("/events").json() if e["id"] == event_id)
+        return listed["finished"], ada.get(f"/events/{event_id}").json()["finished"]
+
+    assert finished() == (False, False)
+    draw(ada, event_id)
+    assert finished() == (False, False)  # waiting for its beacon
+    revealed_batch = ada.get(f"/events/{event_id}/rounds/1").json()["batches"][-1]
+    clock.now = at(revealed_batch["beacon_round"])
+    beacons.publish(revealed_batch["beacon_round"], bytes(32))
+    assert resolve(ada) == 1
+    assert finished() == (True, True)

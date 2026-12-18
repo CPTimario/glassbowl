@@ -16,16 +16,19 @@ const EVENT = {
   frozen_at: '2027-04-01T10:00:00Z',
   pool_root: 'ab'.repeat(32),
   plan: 'PASS',
-  limits: { entries: 3000, rounds: null, operators: true, logo: true },
+  limits: { entries: 3000, rounds: null, operators: true, max_operators: 3, logo: true },
   retention_days: 30,
   private_deleted_at: null,
+  entry_count: 0,
+  round_count: 0,
   private_deletion_due: null,
   logo: null,
 }
-const JO = { account_id: 'a1', email: 'jo@example.com', role: 'owner' }
-const CY = { account_id: 'a2', email: 'cy@example.org', role: 'operator' }
+const JO = { account_id: 'a1', email: 'jo@example.com', role: 'owner', signed_in: true, invite_email_failed: false }
+const CY = { account_id: 'a2', email: 'cy@example.org', role: 'operator', signed_in: true, invite_email_failed: false }
+const INVITED = { ...CY, account_id: 'a3', email: 'mo@example.org', signed_in: false }
 
-function openEvent(event: object, replies: Replies) {
+function openEvent(event: object, replies: Replies, path = '/events/e1?tab=people') {
   const calls = fakeApi({
     ...SIGNED_IN,
     'GET /events/e1': ok(event),
@@ -33,7 +36,7 @@ function openEvent(event: object, replies: Replies) {
     'GET /events/e1/entries': ok({ total: 0, frozen: true, entries: [] }),
     ...replies,
   })
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/events/e1'] })} />)
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
   return calls
 }
 
@@ -80,10 +83,11 @@ test('the owner adds an operator by email', async () => {
     'POST /events/e1/operators': ok(CY),
   })
   const list = await people()
-  fireEvent.change(screen.getByLabelText('Add an operator'), { target: { value: ' cy@example.org ' } })
-  await press('Add operator')
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: ' cy@example.org ' } })
+  await press('Send invite')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ email: 'cy@example.org' })
   expect(within(list).getByText('cy@example.org')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toContain('Invite sent to cy@example.org')
 })
 
 test('an operator removed already, from another tab, leaves the list', async () => {
@@ -103,5 +107,112 @@ test('an operator sees who is on the event but can change nothing', async () => 
   const list = await people()
   expect(within(list).getByText('jo@example.com')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull()
-  expect(screen.queryByLabelText('Add an operator')).toBeNull()
+  expect(screen.queryByLabelText('Email address')).toBeNull()
+  expect(screen.getByText('Only the owner can invite or remove people.')).toBeTruthy()
+  expect(screen.getByText('Ask jo@example.com if someone else should help run the draw.')).toBeTruthy()
+})
+
+test('the list counts people, marks the owner as you and an invite not yet used', async () => {
+  openEvent(EVENT, { 'GET /events/e1/members': ok([JO, CY, INVITED]) })
+  const list = await people()
+  expect(screen.getByText('3 people · 1 owner, 2 operators')).toBeTruthy()
+  expect(within(list).getByText('Owner (you)')).toBeTruthy()
+  expect(within(list).getByText('Invited')).toBeTruthy()
+  expect(within(list).getByText('Operator · hasn’t signed in yet')).toBeTruthy()
+  expect(within(list).getByText('JO')).toBeTruthy()
+})
+
+test('with only the owner, it says there are no operators yet', async () => {
+  openEvent(EVENT, { 'GET /events/e1/members': ok([JO]) })
+  await people()
+  expect(screen.getByText('1 person')).toBeTruthy()
+  expect(screen.getByText('No operators yet')).toBeTruthy()
+})
+
+test('an address that is not one is refused before anything is sent', async () => {
+  const calls = openEvent(EVENT, { 'GET /events/e1/members': ok([JO]) })
+  await people()
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'mo@example' } })
+  await press('Send invite')
+  expect(screen.getByText('Enter a full address, like name@example.org.')).toBeTruthy()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
+test('an invite whose email failed says so and can be sent again', async () => {
+  const failed = { ...INVITED, invite_email_failed: true }
+  const calls = openEvent(EVENT, {
+    'GET /events/e1/members': ok([JO, failed]),
+    'POST /events/e1/operators/a3/invite': ok(INVITED),
+  })
+  const list = await people()
+  expect(within(list).getByText('Email didn’t send')).toBeTruthy()
+  expect(within(list).getByText('Operator · added, but we couldn’t email the sign-in link')).toBeTruthy()
+  await press('Send again', list)
+  expect(calls.some((c) => c.method === 'POST' && c.path === '/events/e1/operators/a3/invite')).toBe(true)
+  expect(within(list).queryByText('Email didn’t send')).toBeNull()
+  expect(screen.getByRole('status').textContent).toContain('Invite sent to mo@example.org')
+})
+
+test('send again for an operator removed meanwhile drops the row instead of blaming the email', async () => {
+  const failed = { ...INVITED, invite_email_failed: true }
+  openEvent(EVENT, {
+    'GET /events/e1/members': ok([JO, failed]),
+    'POST /events/e1/operators/a3/invite': { status: 404, body: { error: { code: 'not_found', message: 'gone' } } },
+  })
+  const list = await people()
+  await press('Send again', list)
+  expect(within(list).queryByText('mo@example.org')).toBeNull()
+})
+
+test('send again that never reaches the server says so and changes nothing', async () => {
+  const failed = { ...INVITED, invite_email_failed: true }
+  openEvent(EVENT, {
+    'GET /events/e1/members': ok([JO, failed]),
+    'POST /events/e1/operators/a3/invite': { status: 500, body: { error: { code: 'internal_error', message: 'oops' } } },
+  })
+  const list = await people()
+  await press('Send again', list)
+  expect(screen.getByRole('status').textContent).toContain('That didn’t go through')
+  expect(within(list).getByText('Email didn’t send')).toBeTruthy()
+})
+
+test('at the plan’s limit the invite card says so instead of the field', async () => {
+  const more = [2, 3, 4].map((n) => ({ ...CY, account_id: `a${n}`, email: `op${n}@example.org` }))
+  openEvent(EVENT, { 'GET /events/e1/members': ok([JO, ...more]) })
+  await people()
+  expect(screen.getByRole('heading', { name: '3 of 3 operators' })).toBeTruthy()
+  expect(screen.queryByLabelText('Email address')).toBeNull()
+})
+
+test('a list that did not load says so, and Try again loads it', async () => {
+  let fail = true
+  openEvent(EVENT, {
+    'GET /events/e1/members': () =>
+      fail ? { status: 500, body: { error: { code: 'internal_error', message: 'down' } } } : ok([JO]),
+  })
+  expect(await screen.findByText('The people on this event didn’t load.')).toBeTruthy()
+  expect(screen.queryByLabelText('Email address')).toBeNull() // never invites blind
+  fail = false
+  await press('Try again')
+  expect(await people()).toBeTruthy()
+})
+
+test('the event page has tabs, and People only on a plan with operators', async () => {
+  openEvent(EVENT, { 'GET /events/e1/members': ok([JO]) }, '/events/e1')
+  const tabs = await screen.findByRole('navigation', { name: 'Event' })
+  expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['Overview', 'Entries', 'Rounds', 'People'])
+  expect(within(tabs).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBe('page')
+  await act(async () => fireEvent.click(within(tabs).getByRole('link', { name: 'Entries' })))
+  expect(screen.getByRole('heading', { name: 'Entries' })).toBeTruthy()
+  cleanup()
+
+  openEvent({ ...EVENT, plan: 'FREE', limits: { ...EVENT.limits, operators: false, max_operators: 0 } }, {}, '/events/e1')
+  const freeTabs = await screen.findByRole('navigation', { name: 'Event' })
+  expect(within(freeTabs).queryByRole('link', { name: 'People' })).toBeNull()
+})
+
+test('the owner can open People while still setting the event up', async () => {
+  openEvent({ ...EVENT, frozen_at: null, pool_root: null }, { 'GET /events/e1/members': ok([JO]) })
+  expect(await people()).toBeTruthy()
+  expect(screen.getByLabelText('Email address')).toBeTruthy()
 })

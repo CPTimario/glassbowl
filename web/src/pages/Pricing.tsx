@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
 
 import { TickIcon, TicketIcon } from '../components/icons'
-import { Lockup } from '../components/Logo'
-import { PoolMotif } from '../components/PoolMotif'
+import { PoolBand } from '../components/PoolMotif'
 import { buttonClass } from '../components/ui/buttonClass'
 import { EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../setup/plan'
+import { PublicFooter, PublicNav } from './PublicNav'
 import './Pricing.css'
+import './PublicNav.css'
 
 const count = (n: number) => n.toLocaleString('en-US')
 
@@ -69,17 +70,7 @@ const PLANS: Plan[] = [
 export function Pricing() {
   return (
     <div className="pricing">
-      <nav className="pricing__nav" aria-label="Glassbowl">
-        <Lockup />
-        <div className="pricing__cta">
-          <Link to="/sign-in" className={buttonClass('ghost')}>
-            Sign in
-          </Link>
-          <Link to="/sign-in" className={buttonClass()}>
-            Start free
-          </Link>
-        </div>
-      </nav>
+      <PublicNav />
       <main>
         <header className="pricing__hero">
           <p className="pricing__eyebrow">Pricing</p>
@@ -124,7 +115,8 @@ export function Pricing() {
           you are, and handles payments and refunds. A pass belongs to one event once its list is locked in.
         </p>
       </main>
-      <PoolMotif className="pricing__pool" />
+      <PoolBand className="pricing__pool" />
+      <PublicFooter />
     </div>
   )
 }

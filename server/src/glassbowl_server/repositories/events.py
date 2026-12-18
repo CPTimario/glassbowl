@@ -10,11 +10,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, delete, func, select, update
+from sqlalchemy import ScalarSelect, Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server.models import Account, Event, EventMember, Plan, Role
+from glassbowl_server.models import Account, Entry, Event, EventMember, Plan, Role, Round
 from glassbowl_server.repositories.logos import logo_digest
 from glassbowl_server.repositories.retention import last_record_at
 from glassbowl_server.rules import retention
@@ -39,6 +39,23 @@ class EventView:
     """When its last audit record was logged, for when its private columns fall due."""
     logo_digest: bytes | None = None
     """Its logo's digest, if it has one."""
+    entry_count: int = 0
+    """How many entries its list has (the events list shows it)."""
+    round_count: int = 0
+    """How many rounds it has."""
+
+
+def _entry_count() -> ScalarSelect[int]:
+    """The event's entries, per event row: a count over the entries' primary key."""
+    return (
+        select(func.count()).select_from(Entry).where(Entry.event_id == Event.id).scalar_subquery()
+    )
+
+
+def _round_count() -> ScalarSelect[int]:
+    return (
+        select(func.count()).select_from(Round).where(Round.event_id == Event.id).scalar_subquery()
+    )
 
 
 @dataclass(frozen=True)
@@ -46,6 +63,10 @@ class Member:
     account_id: uuid.UUID
     email: str
     role: Role
+    signed_in: bool = True
+    """Whether the account has used a sign-in link yet; an invited operator may not have."""
+    invite_email_failed: bool = False
+    """Whether the latest invite email to this operator failed to send."""
 
 
 class EventRepository:
@@ -53,9 +74,16 @@ class EventRepository:
         self.session = session
         self.account_id = account_id
 
-    def _mine(self) -> Select[Event, Role, datetime | None, bytes | None]:
+    def _mine(self) -> Select[Event, Role, datetime | None, bytes | None, int, int]:
         return (
-            select(Event, EventMember.role, last_record_at(), logo_digest())
+            select(
+                Event,
+                EventMember.role,
+                last_record_at(),
+                logo_digest(),
+                _entry_count(),
+                _round_count(),
+            )
             .join(EventMember, EventMember.event_id == Event.id)
             .where(EventMember.account_id == self.account_id)
         )
@@ -162,15 +190,40 @@ class EventRepository:
         )
         return int(await self.session.scalar(query) or 0)
 
-    async def members(self, event_id: uuid.UUID) -> list[Member]:
-        query = (
-            select(EventMember.account_id, Account.email, EventMember.role)
+    def _members(self, event_id: uuid.UUID) -> Select[uuid.UUID, str, Role, bool, bool]:
+        return (
+            select(
+                EventMember.account_id,
+                Account.email,
+                EventMember.role,
+                Account.verified_at.is_not(None),
+                EventMember.invite_email_failed,
+            )
             .join(Account, Account.id == EventMember.account_id)
             .where(EventMember.event_id == event_id, EventMember.event_id.in_(self._my_event_ids()))
-            .order_by(EventMember.created_at, Account.email)
         )
-        rows = await self.session.execute(query)
-        return [Member(account_id, email, role) for account_id, email, role in rows]
+
+    async def members(self, event_id: uuid.UUID) -> list[Member]:
+        query = self._members(event_id).order_by(EventMember.created_at, Account.email)
+        return [Member(*row) for row in await self.session.execute(query)]
+
+    async def member(self, event_id: uuid.UUID, account_id: uuid.UUID) -> Member | None:
+        query = self._members(event_id).where(EventMember.account_id == account_id)
+        row = (await self.session.execute(query)).first()
+        return Member(*row) if row else None
+
+    async def set_invite_email_failed(
+        self, event_id: uuid.UUID, account_id: uuid.UUID, failed: bool
+    ) -> None:
+        await self.session.execute(
+            update(EventMember)
+            .where(
+                EventMember.event_id == event_id,
+                EventMember.account_id == account_id,
+                EventMember.event_id.in_(self._my_event_ids()),
+            )
+            .values(invite_email_failed=failed)
+        )
 
     async def remove_member(self, event_id: uuid.UUID, account_id: uuid.UUID, role: Role) -> bool:
         """Take ``account_id`` off one of this account's events if it has ``role`` there. False

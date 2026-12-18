@@ -9,10 +9,12 @@ from fastapi import Cookie, Depends, Request
 from glassbowl_server.clock import Clock
 from glassbowl_server.config import Settings
 from glassbowl_server.db import SessionDep
+from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.integrations.email import EmailSender
 from glassbowl_server.models import Account
 from glassbowl_server.rate_limits import RateLimits, ip_key
 from glassbowl_server.services.auth import AuthService
+from glassbowl_server.services.draws import Drand, DrawService
 from glassbowl_server.services.events import EventService
 
 SESSION_COOKIE = "glassbowl_session"
@@ -112,3 +114,18 @@ def limit_uploads(account: CurrentAccount, limits: RateLimitsDep) -> None:
 
 
 UploadLimit = Depends(limit_uploads)
+
+
+def get_draw_service(
+    request: Request,
+    session: SessionDep,
+    events: EventServiceDep,
+    clock: ClockDep,
+    settings: SettingsDep,
+) -> DrawService:
+    resolver: Resolver = request.app.state.resolver
+    drand = Drand(resolver.beacons, resolver.notify)
+    return DrawService(session, events, clock, settings, drand, request.app.state.replays)
+
+
+DrawServiceDep = Annotated[DrawService, Depends(get_draw_service)]

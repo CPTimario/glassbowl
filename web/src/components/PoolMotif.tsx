@@ -21,6 +21,16 @@ const RINGS = [
   [475, 617], [16, 714], [202, 823], [608, 914], [181, 620], [296, 655], [107, 803],
 ] as const
 
+function Rings() {
+  return (
+    <g className="pool__rings">
+      {RINGS.map(([x, y]) => (
+        <circle key={`${x},${y}`} cx={x} cy={y} r="14" />
+      ))}
+    </g>
+  )
+}
+
 export function PoolMotif({ className }: { className?: string }) {
   return (
     <svg
@@ -29,13 +39,32 @@ export function PoolMotif({ className }: { className?: string }) {
       preserveAspectRatio="xMidYMax slice"
       aria-hidden="true"
     >
-      <g className="pool__rings">
-        {RINGS.map(([x, y]) => (
-          <circle key={`${x},${y}`} cx={x} cy={y} r="14" />
-        ))}
-      </g>
+      <Rings />
       <circle className="pool__dot" cx="430.4" cy="623.7" r="4.9" />
       <circle className="pool__ball" cx="430.4" cy="567.7" r="16.8" />
     </svg>
+  )
+}
+
+/** Tiles of the field side by side, at the board's own scale. */
+const TILES = 4
+const BAND_TOP = 545
+
+/** The pool as a band across a page's full width (home, pricing): the field repeated at actual
+ * size, centred and cropped by its box, with the one gold ball in the middle tile. */
+export function PoolBand({ className, height = 200 }: { className?: string; height?: number }) {
+  const width = 720 * TILES
+  return (
+    <div className={className ? `pool-band ${className}` : 'pool-band'} style={{ height }} aria-hidden="true">
+      <svg className="pool" width={width} height={height} viewBox={`0 ${BAND_TOP} ${width} ${height}`}>
+        {Array.from({ length: TILES }, (_, i) => (
+          <g key={i} transform={`translate(${720 * i} 0)`}>
+            <Rings />
+          </g>
+        ))}
+        <circle className="pool__dot" cx={720 + 430.4} cy="623.7" r="4.9" />
+        <circle className="pool__ball" cx={720 + 430.4} cy="567.7" r="16.8" />
+      </svg>
+    </div>
   )
 }

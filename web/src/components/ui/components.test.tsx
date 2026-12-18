@@ -105,7 +105,7 @@ test('cards show the countdown and the batch in committed order', () => {
       <CountdownCard secondsLeft={67.2} detail="Locked in at 14:02:11." />
       <BatchResultCard
         title="Round 2 · Batch 3"
-        winners={[{ id: 'E-0042', label: 'Santos family' }, { id: 'E-0007' }]}
+        winners={[{ id: 'GB-0042', label: 'Santos family' }, { id: 'GB-0007' }]}
         fingerprint={HASH}
         randomNumber="12,483,201"
       />
@@ -113,13 +113,13 @@ test('cards show the countdown and the batch in committed order', () => {
   )
   expect(screen.getByText('Drawing in 01:08').closest('[aria-live]')).toBeNull() // no announcement per tick
   expect(screen.getAllByRole('term').map((term) => term.textContent).slice(0, 2)).toEqual([
-    'E-0042',
-    'E-0007',
+    'GB-0042',
+    'GB-0007',
   ])
 })
 
 test('a presenter screen holds at most 10 winners', () => {
-  const winners = Array.from({ length: 11 }, (_, i) => ({ id: `E-${i}` }))
+  const winners = Array.from({ length: 11 }, (_, i) => ({ id: `GB-${i}` }))
   expect(() => render(<ProjectorWinnerGrid winners={winners.slice(0, 10)} />)).not.toThrow()
   cleanup()
   expect(() => render(<ProjectorWinnerGrid winners={winners} />)).toThrow('at most 10')

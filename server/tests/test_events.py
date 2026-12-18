@@ -43,13 +43,33 @@ def test_the_creator_owns_the_event(sign_in: SignIn) -> None:
         "frozen_at": None,
         "pool_root": None,
         "plan": "FREE",
-        "limits": {"entries": 1_000, "rounds": 3, "operators": False, "logo": False},
+        "limits": {
+            "entries": 1_000,
+            "rounds": 3,
+            "operators": False,
+            "max_operators": 0,
+            "logo": False,
+        },
         "retention_days": 30,
         "private_deleted_at": None,
         "logo": None,
         "private_deletion_due": None,
+        "entry_count": 0,
+        "round_count": 0,
+        "finished": False,
     }
     assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
+
+
+def test_the_events_list_counts_each_events_entries_and_rounds(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    pasted = ada.post(f"/events/{event_id}/entries/paste", json={"text": "Ana\nBen\nCy"})
+    assert pasted.status_code == 200
+    prize = {"prize": "Hamper", "winners": 1, "batch_size": 1, "alternates": None}
+    assert ada.post(f"/events/{event_id}/rounds", json=prize).status_code == 201
+    [event] = ada.get("/events").json()
+    assert (event["entry_count"], event["round_count"]) == (3, 1)
 
 
 def test_each_account_lists_only_its_own_events(sign_in: SignIn) -> None:
@@ -161,6 +181,37 @@ def test_an_invited_operator_sees_the_event_with_the_operator_role(
     assert {m["email"] for m in cy.get(f"/events/{event_id}/members").json()} == {
         "ada@example.com",
         "cy@example.com",
+    }
+
+
+def test_an_invited_operator_shows_as_not_signed_in_until_they_do(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    invited = ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).json()
+    assert (invited["signed_in"], invited["invite_email_failed"]) == (False, False)
+    sign_in("cy@example.com")
+    members = {m["email"]: m["signed_in"] for m in ada.get(f"/events/{event_id}/members").json()}
+    assert members == {"ada@example.com": True, "cy@example.com": True}
+
+
+def test_an_event_pass_allows_three_operators_invited_ones_included(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    for name in ("cy", "dee", "eve"):
+        invite = ada.post(f"/events/{event_id}/operators", json={"email": f"{name}@example.com"})
+        assert invite.status_code == 201
+    fourth = ada.post(f"/events/{event_id}/operators", json={"email": "fay@example.com"})
+    assert fourth.status_code == 402
+    assert fourth.json()["error"]["details"] == {
+        "limit": "operators",
+        "plan": "PASS",
+        "lift": None,
+        "allowed": 3,
+        "requested": 4,
     }
 
 

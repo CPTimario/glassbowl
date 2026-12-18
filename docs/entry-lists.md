@@ -8,7 +8,7 @@ Related: [Overview](overview.md) · [Plans and payments](plans-and-payments.md) 
 
 The owner imports the list as CSV, Excel (.xlsx, choosing the sheet), TXT, or a paste of up to 10 lines. `POST /events/{id}/entries/inspect` shows an upload's sheets, columns and first rows before choosing.
 
-- **CSV and Excel:** the owner picks the public ID column (none: `E-0001`… in row order, zero-padded to the list size) and an optional label column (none: the ID is shown). Every column except the ID is private, the label included, so the pool root binds it too. Duplicate or blank IDs are refused, with their rows listed in `details`.
+- **CSV and Excel:** the owner picks the public ID column (none: `GB-0001`… in row order, zero-padded to the list size) and an optional label column (none: the ID is shown). Every column except the ID is private, the label included, so the pool root binds it too. Duplicate or blank IDs are refused, with their rows listed in `details`.
 - **TXT and paste:** one entry per line, blank lines dropped. The line is the label and IDs are assigned.
 - **Values:** Excel numbers are written as Excel shows them (15 significant digits) and midnight dates as dates; a formula without a saved result is refused. CSV and TXT may be UTF-8, UTF-16 (with a BOM) or Windows-1252. Row numbers are the rows a spreadsheet shows.
 

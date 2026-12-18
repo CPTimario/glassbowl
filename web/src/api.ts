@@ -130,6 +130,8 @@ export type Limits = {
   /** ``null``: unlimited. */
   rounds: number | null
   operators: boolean
+  /** Operators allowed, invited ones included; 0 when the plan allows none. */
+  max_operators: number
   logo: boolean
 }
 
@@ -157,6 +159,11 @@ export type EventSummary = {
   private_deletion_due: string | null
   /** The presenter's logo, a path on the API (see ``apiUrl``); shown only while ``limits.logo``. */
   logo: string | null
+  /** How many entries its list has, and how many rounds it has. */
+  entry_count: number
+  round_count: number
+  /** Every round has all its winners revealed (worked out by ``GET /events`` and ``/events/{id}``). */
+  finished: boolean
 }
 
 export type EventFields = {
@@ -170,11 +177,21 @@ export type EventFields = {
 const event = (id: string) => `/events/${encodeURIComponent(id)}`
 
 /** Someone on an event: its owner, or an operator the owner added. */
-export type Member = { account_id: string; email: string; role: Role }
+export type Member = {
+  account_id: string
+  email: string
+  role: Role
+  /** Whether they have used a sign-in link yet; an invited operator may not have. */
+  signed_in: boolean
+  /** Whether the latest invite email to them failed to send (the invite stands). */
+  invite_email_failed: boolean
+}
 
 export const listMembers = (eventId: string) => request<Member[]>('GET', `${event(eventId)}/members`)
 export const inviteOperator = (eventId: string, email: string) =>
   request<Member>('POST', `${event(eventId)}/operators`, { json: { email } })
+export const resendInvite = (eventId: string, accountId: string) =>
+  request<Member>('POST', `${event(eventId)}/operators/${encodeURIComponent(accountId)}/invite`)
 export const removeOperator = (eventId: string, accountId: string) =>
   request<void>('DELETE', `${event(eventId)}/operators/${encodeURIComponent(accountId)}`)
 
@@ -302,7 +319,8 @@ export type Batch = {
   void_reason: string | null
 }
 
-export type RoundState = Round & { drawn: number; batches: Batch[] }
+/** ``eligible``: how many entries the round's next batch would draw from. */
+export type RoundState = Round & { drawn: number; eligible: number; batches: Batch[] }
 
 export type DrawCheck = { beacon_reachable: boolean; latest_round: number | null; latest_at: string | null }
 
@@ -311,7 +329,10 @@ const round = (id: string, number: number) => `${event(id)}/rounds/${number}`
 export const getRoundState = (id: string, number: number) => request<RoundState>('GET', round(id, number))
 
 /** Locks in the round's next batch; its winners come with the beacon, over the stream. */
-export const drawBatch = (id: string, number: number) => request<Batch>('POST', `${round(id, number)}/batches`)
+/** ``expected``: the batch number this screen means to draw; the server refuses (409) if another
+ * screen drew it meanwhile, so nothing is drawn twice. */
+export const drawBatch = (id: string, number: number, expected?: number) =>
+  request<Batch>('POST', `${round(id, number)}/batches`, expected ? { json: { batch: expected } } : undefined)
 
 export const redrawWinner = (id: string, number: number, batch: number, entryId: string, reason: string) =>
   request<RoundState>('POST', `${round(id, number)}/batches/${batch}/redraws`, {

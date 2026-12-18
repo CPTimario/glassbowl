@@ -2,15 +2,29 @@ import { Link } from 'react-router'
 
 import { type EventSummary, listEvents } from '../api'
 import { PlusIcon } from '../components/icons'
+import { Skeleton } from '../components/PageStatus'
 import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
-import { formatDay } from '../lib/dates'
+import { formatShortDay } from '../lib/dates'
 import { useLoaded } from '../lib/useLoaded'
-import { consolePath, eventPath } from '../paths'
+import { auditPath, consolePath, eventPath } from '../paths'
 import { PlanBadge } from '../setup/PlanBadge'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
+
+const counted = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+
+/** "Sat 17 Apr 2027 · 412 entries · 3 rounds", leaving out what isn't set up yet. */
+function about(event: EventSummary): string {
+  return [
+    event.date && formatShortDay(event.date),
+    event.entry_count > 0 && counted(event.entry_count, 'entry', 'entries'),
+    event.round_count > 0 && counted(event.round_count, 'round', 'rounds'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 /** Screen 2.3, the signed-in start page: the events this account owns or helps run. */
 export function Events() {
@@ -35,13 +49,17 @@ export function Events() {
           Your events didn’t load. Reload the page to try again.
         </p>
       ) : events === null ? (
-        <p className="muted" aria-busy="true">
-          Loading your events…
-        </p>
+        <EventsLoading />
       ) : events.length === 0 ? (
         <div className="events__empty">
           <h2 className="heading-3">No events yet</h2>
-          <p className="muted">Create one to load your entry list and plan the rounds.</p>
+          <p className="muted">
+            Create an event, upload your list of entries, and run a draw anyone can check. Free up to 1,000 entries.
+          </p>
+          <Link to="/events/new" className={buttonClass()}>
+            <PlusIcon />
+            New event
+          </Link>
         </div>
       ) : (
         <ul className="events__list">
@@ -54,9 +72,34 @@ export function Events() {
   )
 }
 
+/** Screen 2.5: placeholder rows where the events will be, so nothing jumps when they arrive. */
+function EventsLoading() {
+  return (
+    <ul className="events__list" aria-busy="true" aria-label="Loading your events">
+      {[0, 1, 2].map((row) => (
+        <li key={row} className="event-card">
+          <div className="event-card__title">
+            <Skeleton width={240} height={20} />
+            <Skeleton width={280} height={14} />
+          </div>
+          <Skeleton width={148} height={44} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Where an event's one next step goes, and what it says. */
+function nextStep(event: EventSummary): { to: string; label: string; primary: boolean } {
+  if (event.finished) return { to: auditPath(event.id), label: 'View record', primary: false }
+  if (event.frozen_at !== null) return { to: consolePath(event.id), label: 'Open console', primary: true }
+  const label = event.role === 'owner' ? 'Continue setup' : 'View'
+  return { to: eventPath(event.id), label, primary: false }
+}
+
 function EventCard({ event }: { event: EventSummary }) {
   const locked = event.frozen_at !== null
-  const settingUp = !locked && event.role === 'owner'
+  const step = nextStep(event)
   return (
     <li className="event-card">
       <div className="event-card__title">
@@ -64,22 +107,23 @@ function EventCard({ event }: { event: EventSummary }) {
           <h2 className="heading-3">{event.name}</h2>
           <PlanBadge event={event} />
         </div>
-        {event.date && <p className="small muted">{formatDay(event.date)}</p>}
+        {about(event) && <p className="small muted">{about(event)}</p>}
       </div>
       <div className="event-card__status">
         <span className="small muted">{ROLE_LABEL[event.role]}</span>
-        {locked ? (
+        {event.finished ? (
+          <Badge kind="verified" size="small">
+            Finished · all checked
+          </Badge>
+        ) : locked ? (
           <Badge kind="locked" size="small" />
         ) : (
           <Badge kind="neutral" size="small">
             Setting up
           </Badge>
         )}
-        <Link
-          to={locked ? consolePath(event.id) : eventPath(event.id)}
-          className={buttonClass(locked ? 'primary' : 'secondary', 'small')}
-        >
-          {locked ? 'Open console' : settingUp ? 'Continue setup' : 'View'}
+        <Link to={step.to} className={buttonClass(step.primary ? 'primary' : 'secondary', 'small')}>
+          {step.label}
         </Link>
       </div>
     </li>

@@ -61,7 +61,8 @@ const BODY = 4.5 // WCAG AA, normal text
 const LARGE = 3 // WCAG AA, large text (24 px, or 18.7 px bold) and non-text UI (1.4.11)
 
 /** Every text/background pair the components use, with the contrast it needs. Disabled
- * controls are exempt in WCAG and left out. A new colour pairing in the CSS goes here too. */
+ * controls are exempt in WCAG and left out, and so is a raised card's edge, which only decorates
+ * (inputs keep their own --bg fill, so their border is held against --bg). A new colour pairing in the CSS goes here too. */
 const PAIRS: [fg: string, bg: string, min: number, where: string][] = [
   ['text', 'bg', BODY, 'body text'],
   ['text', 'surface', BODY, 'text on the top bar and proof strip'],
@@ -87,17 +88,31 @@ const PAIRS: [fg: string, bg: string, min: number, where: string][] = [
   ['on-void', 'danger-hover', BODY, 'danger button, hovered'],
   ['border-strong', 'bg', LARGE, 'input and segmented borders'],
   ['focus-ring', 'bg', LARGE, 'focus ring'],
+  ['text', 'surface-raised', BODY, 'dialogs, and cards on a surface band'],
+  ['muted', 'surface-raised', BODY, 'secondary text in dialogs and raised cards'],
+  ['primary', 'surface-raised', BODY, 'links and buttons in dialogs'],
+  ['pending', 'bg', BODY, 'a pre-draw check that needs attention'],
+  ['pending', 'card', BODY, 'a pre-draw check that needs attention, in its card'],
+  ['primary', 'surface', BODY, 'the selected round in the sidebar, the theme toggle'],
+  ['muted', 'primary-tint', BODY, 'the selected round in the sidebar'],
+  ['text', 'primary-tint', BODY, 'the proof band on the home page'],
+  ['text', 'track', BODY, 'segmented control options'],
+  ['text', 'well', BODY, 'the presenter note in the batch result'],
 ]
 
-/** The presenter is always dark: these only need to hold there. Its type scales with the
- * screen and can be small on a small one, so it's held to the body-text bar. */
-const PROJECTOR_PAIRS: [fg: string, bg: string, min: number, where: string][] = [
-  ['accent', 'bg', BODY, 'winner IDs'],
-  ['text', 'bg', BODY, 'winner labels'],
-  ['muted', 'bg', BODY, 'eyebrow'],
-  ['verified', 'surface', BODY, 'proof strip claim'],
-  ['primary', 'surface', BODY, 'proof strip link'],
-  ['primary', 'primary-tint', BODY, 'live badge'],
+/** The presenter is dark by default, with a light option for a bright room (gold text on white
+ * is unreadable, so there each winner sits on a gold tile). Its type scales with the screen and
+ * can be small on a small one, so it's held to the body-text bar. */
+const PROJECTOR_PAIRS: [mode: Mode, fg: string, bg: string, min: number, where: string][] = [
+  ['dark', 'accent', 'bg', BODY, 'winner IDs'],
+  ['light', 'on-accent', 'winner-tile', BODY, 'winner IDs and labels on their tiles'],
+  ...(['light', 'dark'] as const).flatMap((mode): [Mode, string, string, number, string][] => [
+    [mode, 'text', 'bg', BODY, 'winner labels, headings'],
+    [mode, 'muted', 'bg', BODY, 'eyebrow'],
+    [mode, 'verified', 'surface', BODY, 'proof strip claim'],
+    [mode, 'primary', 'surface', BODY, 'proof strip link'],
+    [mode, 'primary', 'primary-tint', BODY, 'live badge'],
+  ]),
 ]
 
 const cases = (['light', 'dark'] as const).flatMap((mode) =>
@@ -108,12 +123,17 @@ test.each(cases)('$mode: $fg on $bg passes ($where)', ({ mode, fg, bg, min }) =>
   expect(contrast(color(fg, mode), color(bg, mode))).toBeGreaterThanOrEqual(min)
 })
 
-test.each(PROJECTOR_PAIRS.map(([fg, bg, min, where]) => ({ fg, bg, min, where })))(
-  'projector: $fg on $bg passes ($where)',
-  ({ fg, bg, min }) => {
-    expect(contrast(color(fg, 'dark'), color(bg, 'dark'))).toBeGreaterThanOrEqual(min)
+test.each(PROJECTOR_PAIRS.map(([mode, fg, bg, min, where]) => ({ mode, fg, bg, min, where })))(
+  'projector, $mode: $fg on $bg passes ($where)',
+  ({ mode, fg, bg, min }) => {
+    expect(contrast(color(fg, mode), color(bg, mode))).toBeGreaterThanOrEqual(min)
   },
 )
+
+test('dark pending is orange, never winner gold', () => {
+  expect(color('pending', 'dark')).toBe('#ffa95c')
+  expect(color('pending', 'dark')).not.toBe(color('accent', 'dark'))
+})
 
 test('the contrast check agrees with known values', () => {
   expect(contrast('#ffffff', '#000000')).toBeCloseTo(21)

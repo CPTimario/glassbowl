@@ -5,7 +5,7 @@ import { ApiError, freezeEntries, listRounds, type Round } from '../api'
 import { DownloadIcon, LockIcon, VerifiedIcon } from '../components/icons'
 import { Checkbox } from '../components/ui/controls'
 import { useListSummary } from '../events/listSummary'
-import { formatDay } from '../lib/dates'
+import { formatShortDay } from '../lib/dates'
 import { messageOf } from '../lib/errorMessages'
 import { eventPath } from '../paths'
 
@@ -87,7 +87,7 @@ export function LockStep() {
       <dl className="summary">
         <div className="summary__row">
           <dt>Event</dt>
-          <dd>{event.date ? `${event.name} · ${formatDay(event.date)}` : event.name}</dd>
+          <dd>{event.date ? `${event.name} · ${formatShortDay(event.date)}` : event.name}</dd>
         </div>
         <div className="summary__row">
           <dt>Entries</dt>

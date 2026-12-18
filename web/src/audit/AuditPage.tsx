@@ -3,6 +3,8 @@ import { useParams } from 'react-router'
 
 import { InfoIcon, VoidIcon } from '../components/icons'
 import { Symbol } from '../components/Logo'
+import { Skeleton } from '../components/PageStatus'
+import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { shortHash } from '../components/ui/shortHash'
 import { formatDay } from '../lib/dates'
@@ -10,6 +12,7 @@ import { useNow } from '../lib/time'
 import { beaconUrl } from '../public/drand'
 import { PublicError, type PublicEvent, type PublicResult, publicEvent } from '../public/publicApi'
 import { usePublicState } from '../public/usePublicState'
+import { ThemeToggle } from '../theme/ThemeToggle'
 import { EntryList } from './EntryList'
 import {
   type EventRecord,
@@ -97,10 +100,13 @@ function AuditEvent({ eventId }: { eventId: string }) {
             </>
           )}
         </span>
+        <ThemeToggle />
       </header>
       <main className="audit__content">
         {live.missing || missing ? (
           <p className="lead">There’s no public record at this address. Check the link or scan the code again.</p>
+        ) : !live.online && record === null ? (
+          <RecordUnavailable />
         ) : (
           <Record
             eventId={eventId}
@@ -179,7 +185,7 @@ function Record({ eventId, about, record, online, asleep, now, check, onCheck }:
         onStart={onCheck}
         onFindId={findId}
       />
-      {record === null && <p className="muted">Loading the record…</p>}
+      {record === null && <RecordLoading />}
       {drawn.map((round) => (
         <RoundSection
           key={round.round.round}
@@ -197,6 +203,46 @@ function Record({ eventId, about, record, online, asleep, now, check, onCheck }:
       ))}
       {about && <EntryList eventId={eventId} entries={about.entries} timeZone={about.timeZone} record={record} />}
     </>
+  )
+}
+
+/** Board 6.6: the record never loaded. It is safe and unchanged, so say so; one way on. */
+function RecordUnavailable() {
+  return (
+    <>
+      <div className="audit-head">
+        <p className="audit-eyebrow">Public record</p>
+        <h1 className="audit-title">Event record</h1>
+      </div>
+      <section className="error-page__panel" role="alert" aria-label="We couldn’t load this record right now">
+        <h2 className="heading-3">We couldn’t load this record right now</h2>
+        <p className="muted">
+          The record is stored safely and never changes. Try again in a moment. If it keeps failing, ask the organiser for the
+          record file.
+        </p>
+        <div className="error-page__action">
+          <Button variant="secondary" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </div>
+      </section>
+    </>
+  )
+}
+
+/** Board 6.5: placeholders for the numbers and a round while the record loads. */
+function RecordLoading() {
+  return (
+    <div className="audit-loading" aria-busy="true" aria-label="Loading the record">
+      <div className="audit-loading__stats">
+        {[0, 1, 2, 3].map((stat) => (
+          <Skeleton key={stat} width="100%" height={88} />
+        ))}
+      </div>
+      <Skeleton width={280} height={28} />
+      <Skeleton width={360} height={16} />
+      <Skeleton width="100%" height={180} />
+    </div>
   )
 }
 
@@ -301,17 +347,21 @@ function RoundSection({ record, first, now, checks }: {
   )
 }
 
-/** The drand round, linked to drand's own copy of its randomness once the batch has used it. One
- * element, so it stays a single item of the phone card's grid. */
+/** The drand round, linked to drand's own copy of its randomness once the batch is revealed; plain
+ * and muted before that: while drand has nothing to show yet, and while a drawn batch is held until
+ * its round ends, where a link would give the result away. One element, so it stays a single item
+ * of the phone card's grid. */
 function Beacon({ row }: { row: Row }) {
   const label = `quicknet #${formatBeacon(row.beaconRound)}`
   if (row.revealed) {
     return (
       <a href={beaconUrl(row.beaconRound)} target="_blank" rel="noreferrer" title="drand’s own record of this random number">
         {label}
+        <span aria-hidden="true"> ↗</span>
       </a>
     )
   }
+  if (row.status === 'COMMITTED') return <span className="muted">{label}</span>
   return (
     <span>
       {label}
@@ -320,9 +370,9 @@ function Beacon({ row }: { row: Row }) {
   )
 }
 
-/** Each winner, after the entries redrawn before it in that place: "E-0001 → E-0005 → E-0007". */
+/** Each winner, after the entries redrawn before it in that place: "GB-0001 → GB-0005 → GB-0007". */
 function Winners({ row }: { row: Row }) {
-  if (row.winners.length === 0) return <span className="muted">–</span>
+  if (row.winners.length === 0) return <span className="muted">—</span>
   return (
     <span>
       {row.winners.map((id, i) => (

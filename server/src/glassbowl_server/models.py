@@ -18,6 +18,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -157,6 +158,8 @@ class EventMember(Base):
         Enum(Role, name="event_role", values_callable=lambda roles: [r.value for r in roles])
     )
     created_at: Mapped[datetime] = _timestamp()
+    invite_email_failed: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    """Whether the latest invite email to this operator failed to send; the invite stands."""
 
 
 class AuditEvent(Base):

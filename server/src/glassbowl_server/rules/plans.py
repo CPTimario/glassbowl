@@ -17,6 +17,8 @@ from glassbowl_server.rate_limits import Rate, retry_after
 FREE_ENTRIES = 1_000
 FREE_ROUNDS = 3
 PASS_ENTRIES = 3_000
+PASS_OPERATORS = 3
+"""Operators an Event Pass event may have, invited ones who haven't signed in yet included."""
 CUSTOM_MAX_ENTRIES = MAX_ENTRIES
 """A custom plan's entry limit is set per event, up to the import limit. The ``events`` check
 constraint (models and migration 0007) repeats it as 20000; a test keeps them equal."""
@@ -38,6 +40,7 @@ class Limits:
     """``None``: unlimited."""
     operators: bool
     logo: bool
+    max_operators: int = 0
 
 
 def limits_of(plan: Plan, entry_limit: int | None = None) -> Limits:
@@ -46,13 +49,17 @@ def limits_of(plan: Plan, entry_limit: int | None = None) -> Limits:
         case Plan.FREE:
             return Limits(FREE_ENTRIES, FREE_ROUNDS, operators=False, logo=False)
         case Plan.PASS:
-            return Limits(PASS_ENTRIES, None, operators=True, logo=True)
+            return Limits(
+                PASS_ENTRIES, None, operators=True, logo=True, max_operators=PASS_OPERATORS
+            )
         case Plan.CUSTOM:
             if entry_limit is None or not 1 <= entry_limit <= CUSTOM_MAX_ENTRIES:
                 raise ValueError(
                     f"a custom plan needs an entry limit of 1 to {CUSTOM_MAX_ENTRIES:,}"
                 )
-            return Limits(entry_limit, None, operators=True, logo=True)
+            return Limits(
+                entry_limit, None, operators=True, logo=True, max_operators=PASS_OPERATORS
+            )
 
 
 def event_limits(event: Event) -> Limits:
@@ -73,11 +80,12 @@ def _exceeded(
     )
     lift: Lift = "event_pass" if lifts_to_pass else None
     to_pass = f" to {passing.entries:,} entries" if limit == "entries" else ""
-    remedy = (
-        f"The Event Pass lifts it{to_pass}."
-        if lifts_to_pass
-        else f"The Event Pass, up to {passing.entries:,} entries, is the largest plan for now."
-    )
+    if lifts_to_pass:
+        remedy = f"The Event Pass lifts it{to_pass}."
+    elif limit == "operators":
+        remedy = "Remove an operator to invite someone else."
+    else:
+        remedy = f"The Event Pass, up to {passing.entries:,} entries, is the largest plan for now."
     details: dict[str, object] = {"limit": limit, "plan": plan.value, "lift": lift}
     if allowed is not None:
         details["allowed"] = allowed
@@ -109,11 +117,16 @@ def check_rounds(event: Event, count: int) -> None:
         raise _exceeded(event.plan, "rounds", what, allowed, count)
 
 
-def check_operators(event: Event) -> None:
-    if not event_limits(event).operators:
+def check_operators(event: Event, current: int = 0) -> None:
+    """Whether the event may have one more operator than its ``current`` count."""
+    limits = event_limits(event)
+    if not limits.operators:
         raise _exceeded(
             event.plan, "operators", "is for the owner alone: it can't have operators", None, None
         )
+    if current >= limits.max_operators:
+        what = f"allows up to {limits.max_operators} operators, invited ones included"
+        raise _exceeded(event.plan, "operators", what, limits.max_operators, current + 1)
 
 
 def check_logo(event: Event) -> None:
@@ -130,7 +143,7 @@ def check_freeze(
     check_entries(event, entries)
     check_rounds(event, rounds)
     if operators > 0:
-        check_operators(event)
+        check_operators(event, operators - 1)
     check_free_events(event, others_live)
 
 

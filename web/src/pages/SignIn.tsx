@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button'
 import { buttonClass } from '../components/ui/buttonClass'
 import { TextField } from '../components/ui/TextField'
 import { AuthLayout } from '../layouts/AuthLayout'
+import { eventsPath } from '../paths'
 
 /** ``/sign-in``: ask for a sign-in link; ``/sign-in?token=…`` (the link) completes sign-in. */
 export function SignIn() {
@@ -34,7 +35,7 @@ function RequestLink() {
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
   const [failure, setFailure] = useState(TRY_AGAIN)
 
-  if (account) return <Navigate to="/" replace />
+  if (account) return <Navigate to={eventsPath} replace />
 
   const send = async () => {
     setState('sending')
@@ -146,7 +147,7 @@ function CompleteSignIn({ token }: { token: string }) {
     completeSignIn(token)
       .then((account) => {
         setAccount(account)
-        navigate('/', { replace: true })
+        navigate(eventsPath, { replace: true })
       })
       .catch((caught: unknown) => {
         setError(

@@ -168,6 +168,7 @@ def test_a_custom_plan_freezes_up_to_its_own_limit(sign_in: SignIn, database_url
         "entries": 1_500,
         "rounds": None,
         "operators": True,
+        "max_operators": 3,
         "logo": True,
     }
 

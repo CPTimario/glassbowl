@@ -96,7 +96,9 @@ export function ColumnsStep() {
           helper={
             idColumn
               ? 'Each ID must be unique. People use it to find themselves in the results.'
-              : 'We number the rows in file order.'
+              : guess(headers, ID_HEADER) === NONE
+                ? 'Your file has no ID column, so we number the rows in file order.'
+                : 'We number the rows in file order.'
           }
           onChange={(change) => {
             setIdColumn(change.target.value)

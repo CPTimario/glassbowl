@@ -121,7 +121,7 @@ def test_no_private_column_value_appears_in_the_bundle(
     for value in (v for row in PRIVATE for v in row):
         assert value not in text
     bundle = client.get(f"/public/events/{event_id}/bundle").json()
-    assert [e["id"] for e in bundle["entries"]["list"]] == [f"E-{n:04}" for n in range(1, 6)]
+    assert [e["id"] for e in bundle["entries"]["list"]] == [f"GB-{n:04}" for n in range(1, 6)]
     assert set(bundle["entries"]["list"][0]) == {"id", "privateHash", "leafHash"}
 
     # The audit page's list and details carry no private value either, and the list is the

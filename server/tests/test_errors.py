@@ -10,6 +10,7 @@ from glassbowl_server.errors import (
     ForbiddenError,
     NotFoundError,
     install_error_handlers,
+    report_unexpected_errors,
 )
 
 
@@ -47,3 +48,23 @@ def test_domain_errors_map_to_status_codes(error: DomainError, status: int, code
 
 def test_every_domain_error_in_the_module_is_mapped() -> None:
     assert set(DomainError.__subclasses__()) == set(STATUS_CODES)
+
+
+def test_a_bug_answers_500_with_a_reference_that_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = FastAPI()
+    install_error_handlers(app)
+    app.middleware("http")(report_unexpected_errors)
+
+    @app.get("/bug")
+    async def bug() -> None:
+        raise RuntimeError("a bug")
+
+    response = TestClient(app).get("/bug")
+    assert response.status_code == 500
+    error = response.json()["error"]
+    assert error["code"] == "internal_error"
+    reference = error["details"]["reference"]
+    assert len(reference) == 9 and reference[4] == "-"
+    assert reference in caplog.text

@@ -9,7 +9,7 @@
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 22px;
+  font-size: 24px; /* the public nav's lockup (Penpot 7.1, 8.1) */
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
@@ -20,15 +20,86 @@
   font-size: 18px;
 }
 
+/* Symbol: the mark's colours follow the theme; the gold ball's hairline is dropped on dark. */
+.symbol {
+  flex: none;
+}
+
+.symbol__glass {
+  fill: var(--primary-tint);
+}
+
+.symbol__marbles {
+  fill: var(--bg);
+  stroke: var(--primary);
+}
+
+.symbol__shine {
+  stroke: light-dark(var(--slate-0), transparent);
+}
+
+.symbol__bowl {
+  stroke: var(--primary);
+}
+
+.symbol__ball {
+  fill: var(--accent);
+  stroke: light-dark(var(--gold-hairline), transparent);
+}
+
+/* Theme toggle: a round icon button at the end of every top bar, 44 px on phones. */
+.theme-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.theme-toggle:hover {
+  background: var(--primary-tint);
+}
+
+.theme-toggle:focus-visible {
+  outline: var(--border-focus) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (width < 640px) {
+  .theme-toggle {
+    width: var(--target-min);
+    height: var(--target-min);
+  }
+}
+
 /* Pool motif: entries as rings, the winner as the gold ball. */
 .pool__rings {
   fill: none;
-  stroke: var(--border);
+  stroke: var(--pool-ring);
   stroke-width: 2.8;
 }
 
+.pool-band {
+  position: relative;
+  overflow: hidden;
+}
+
+.pool-band > svg {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .pool__dot {
-  fill: var(--border);
+  fill: var(--pool-ring);
 }
 
 .pool__ball {
@@ -62,6 +133,11 @@
   min-height: 0;
   padding: 5px 13px;
   font-size: 14px;
+}
+
+.button--large {
+  padding: 13px 23px; /* 55 px with the border, as on the home page */
+  font-size: 18px;
 }
 
 .button--primary {
@@ -115,7 +191,7 @@
 .button:disabled,
 .button[aria-disabled='true'] {
   background: var(--disabled-bg);
-  border-color: transparent;
+  border-color: var(--border);
   color: var(--disabled-text);
   cursor: not-allowed;
 }
@@ -127,7 +203,7 @@
   padding: var(--space-4);
   border: var(--border-default) solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--track);
 }
 
 .segmented__option {
@@ -150,8 +226,9 @@
 }
 
 .segmented__option:has(input:checked) {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--primary-tint);
+  box-shadow: inset 0 0 0 var(--border-default) var(--primary);
+  color: var(--primary);
 }
 
 .segmented__option:has(input:focus-visible) {
@@ -339,9 +416,11 @@
   padding: 3px 9px;
 }
 
+/* Ink in light; in dark an outline, so it doesn't outshine the page (gold is for winners only). */
 .badge--pass {
-  background: var(--text);
-  color: var(--bg);
+  border: var(--border-default) solid var(--badge-pass-border);
+  background: var(--badge-pass-bg);
+  color: var(--badge-pass-fg);
   font-weight: 700;
 }
 
@@ -364,7 +443,7 @@
 }
 
 .chip__value {
-  color: var(--primary);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 500;
@@ -462,7 +541,7 @@
   grid-template-columns: auto 1fr;
   gap: 0 var(--space-12);
   margin: 0;
-  color: var(--primary);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
@@ -474,7 +553,8 @@
 
 /* Large display (the presenter window, #21): sized for a projector at 1920 × 1080 and scaled
    with the viewport, so the same layout fills any screen (4K included) and fits one that isn't
-   16:9. Always dark, as the room is. */
+   16:9. Dark by default, as most rooms are; light (.projector--light) for a bright one, whatever
+   the operator's own theme. */
 .projector {
   color-scheme: dark;
   --px: min(100vw / 1920, 100vh / 1080);
@@ -482,53 +562,13 @@
   background: var(--bg);
 }
 
-.projector-winner {
-  display: grid;
-  gap: calc(16 * var(--px));
-}
-
-.projector-winner__id {
-  color: var(--accent);
-  font-size: calc(200 * var(--px));
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: calc(-4 * var(--px));
-}
-
-.projector-winner__label {
-  font-size: calc(64 * var(--px));
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-/* Whole-batch reveal: up to 10 winners in a 5 × 2 grid. */
-.projector-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: calc(56 * var(--px)) calc(32 * var(--px));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.projector-grid .projector-winner {
-  gap: calc(8 * var(--px));
-}
-
-.projector-grid .projector-winner__id {
-  font-size: calc(72 * var(--px));
-  line-height: 1.1;
-  letter-spacing: calc(-1.44 * var(--px));
-}
-
-.projector-grid .projector-winner__label {
-  font-size: calc(32 * var(--px));
-  overflow-wrap: anywhere;
+.projector--light {
+  color-scheme: light;
 }
 
 .projector-pool__rings {
   fill: none;
-  stroke: var(--border);
+  stroke: var(--pool-ring);
   stroke-width: 3.2;
 }
 
@@ -909,9 +949,9 @@
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: var(--space-32);
-  border: 0;
+  border: var(--border-default) solid light-dark(transparent, var(--border-strong));
   border-radius: var(--radius-md);
-  background: var(--bg);
+  background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--elevation-2);
 }
@@ -980,4 +1020,60 @@
 .callout__strong {
   color: var(--text);
   font-weight: 600;
+}
+
+/* Skeletons: blocks in the shape of what loads (Penpot 2.5, 4.8, 6.5, 10.9). */
+.skeleton {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--skeleton);
+}
+
+.skeleton--round {
+  border-radius: var(--radius-full);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Error pages (Penpot 2.7–2.9, 6.6): the page heading, then one centred panel with one way on. */
+.error-page {
+  display: grid;
+  gap: var(--space-32);
+}
+
+.error-page__heading {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.error-page__panel {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-12);
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-48) var(--space-32);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  text-align: center;
+}
+
+.error-page__action {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
 }
