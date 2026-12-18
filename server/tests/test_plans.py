@@ -471,6 +471,8 @@ def test_an_operators_lock_takes_the_owners_account_lock(
                     " AND datname = current_database() AND pid <> pg_backend_pid()"
                 )
                 for _ in range(200):  # up to 10 s for it to reach the lock
+                    # The holder is inside a transaction, which caches pg_stat_activity.
+                    await holder.execute(text("SELECT pg_stat_clear_snapshot()"))
                     if (await holder.execute(waiting)).scalar_one():
                         break
                     await asyncio.sleep(0.05)
