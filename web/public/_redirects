@@ -1,0 +1,3 @@
+# The home page is pre-rendered as home.html (#88): index.html stays the app's shell, which Pages
+# serves for every route that matches no file. A rewrite, so the address stays /.
+/  /home  200
