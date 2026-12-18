@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from glassbowl_server.api.csv_cells import spreadsheet_safe
 from glassbowl_server.api.deps import ClockDep, EventServiceDep, UploadLimit
 from glassbowl_server.db import SessionDep
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES, SourceFormat
@@ -145,11 +146,6 @@ async def list_entries(
     )
 
 
-def _spreadsheet_safe(value: str) -> str:
-    """Stop a spreadsheet from running a cell as a formula (CSV injection)."""
-    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
-
-
 @router.get("/events/{event_id}/entries/export.csv")
 async def export_ids(event_id: uuid.UUID, entries: EntryServiceDep) -> Response:
     """ID-to-row export: which public ID each row of the organiser's file got."""
@@ -159,9 +155,9 @@ async def export_ids(event_id: uuid.UUID, entries: EntryServiceDep) -> Response:
     for entry in await entries.id_to_row(event_id):
         writer.writerow(
             [
-                _spreadsheet_safe(entry.public_id),
+                spreadsheet_safe(entry.public_id),
                 entry.source_row,
-                _spreadsheet_safe(entry.label or ""),
+                spreadsheet_safe(entry.label or ""),
             ]
         )
     headers = {"Content-Disposition": 'attachment; filename="entry-ids.csv"'}

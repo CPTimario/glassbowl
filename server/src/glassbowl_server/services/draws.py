@@ -40,6 +40,7 @@ from glassbowl_server.errors import (
     InvalidInputError,
     NotFoundError,
     RoundClosedError,
+    VoidedBatchError,
 )
 from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
@@ -290,6 +291,20 @@ class DrawService:
     async def round_state(self, event_id: uuid.UUID, number: int) -> RoundState:
         await self.events.authorize(event_id, Action.VIEW)
         return await self._state(event_id, await self._draws(event_id, number))
+
+    async def batch_winners(
+        self, event_id: uuid.UUID, number: int, batch_number: int
+    ) -> tuple[Batch, dict[str, str]]:
+        """A revealed batch with its winners' labels (blank once private columns are deleted),
+        for the winners export. 409 if it's voided or not revealed yet."""
+        await self.events.authorize(event_id, Action.VIEW)
+        batch = (await self._draws(event_id, number)).batch(number, batch_number)
+        if not batch.counts:
+            raise VoidedBatchError(f"round {number} batch {batch_number} is voided")
+        if batch.status is not BatchStatus.REVEALED:
+            raise BatchNotRevealedError(f"round {number} batch {batch_number} isn't revealed yet")
+        entries = EntryRepository(self.session, event_id)
+        return batch, await entries.labels(batch.winners, id_fallback=False)
 
     async def _state(self, event_id: uuid.UUID, draws: _Draws) -> RoundState:
         number = draws.round.number
