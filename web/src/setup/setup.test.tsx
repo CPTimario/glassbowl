@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { API_URL } from '../api'
 import { routes } from '../routes'
-import { fakeApi, ok } from '../test/fakeApi'
+import { fakeApi, ok, type Replies } from '../test/fakeApi'
 
 import { POLL_MS } from './useCheckoutReturn'
 
@@ -675,38 +675,186 @@ test('the rounds step offers the Event Pass at the Free plan’s third round, an
   vi.unstubAllGlobals()
 })
 
-test('a lock refused by Free’s one live event offers the Event Pass, and returns there from Polar', async () => {
-  const assign = vi.fn()
-  vi.stubGlobal('location', { ...window.location, assign })
+const LIVE = { cap: 2, others: [], would_be_live_until: '2027-04-12T16:00:00Z' }
+const AUTUMN = { name: 'Autumn Fair', live_until: '2027-04-03T16:00:00Z' }
+/** A London event: its end is a midnight there, 7 in the morning in Manila. */
+const HARVEST = { name: 'Harvest Supper', live_until: '2027-04-02T23:00:00Z' }
+/** Each read of the event in turn, the last one again after that: setup's, the lock step's, then any later. */
+const inTurn = (...states: unknown[]) => {
+  let reads = 0
+  return () => ok({ ...EVENT, live_events: states[Math.min(reads++, states.length - 1)] })
+}
+const WINTER = { name: 'Winter Fete', live_until: '2027-04-04T16:00:00Z' }
+
+function openLock(liveEvents: unknown, more: Replies = {}) {
   const calls = fakeApi({
     ...SIGNED_IN,
-    'GET /events/e1': ok(EVENT),
+    'GET /events/e1': ok({ ...EVENT, live_events: liveEvents }),
     'GET /events/e1/entries': ok(ENTRIES),
     'GET /events/e1/entries?offset=2&limit=1': ok({ ...ENTRIES, entries: [ENTRIES.entries[2]] }),
     'GET /events/e1/rounds': ok([ROUND]),
+    ...more,
+  })
+  open('/events/e1/setup/lock')
+  return calls
+}
+
+test('on Free with slots left, the lock step says what locking uses and until when, in the event’s time zone', async () => {
+  openLock(LIVE)
+  expect(await screen.findByText('This will use 1 of your 2 live events on Free.')).toBeDefined()
+  expect(
+    screen.getByText(
+      'It counts as live from when you lock it until the end of Mon 12 Apr. Then the slot is free again.',
+    ),
+  ).toBeDefined()
+  expect(screen.getByText('You’ll have 1 live event left.')).toBeDefined()
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toHaveProperty('disabled', false)
+})
+
+test('on Free with the last slot, the lock step warns and names the other live event', async () => {
+  openLock({ ...LIVE, others: [AUTUMN] })
+  expect(await screen.findByText('This will use your last live event on Free.')).toBeDefined()
+  expect(
+    screen.getByText(
+      'Autumn Fair is live until the end of Sat 3 Apr. This one would be live until the end of Mon 12 Apr.',
+    ),
+  ).toBeDefined()
+  expect(
+    screen.getByText('Until one of them ends, you can’t lock another free event. An Event Pass doesn’t use a slot.'),
+  ).toBeDefined()
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toHaveProperty('disabled', false)
+})
+
+test('on Free with no slot left, the lock is disabled up front and the Event Pass offered', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  const calls = openLock(
+    { ...LIVE, others: [AUTUMN, WINTER] },
+    { 'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_3' }) },
+  )
+  const callout = await screen.findByRole('region', { name: 'You’re using both live events on Free.' })
+  expect(
+    within(callout).getByText(
+      'The next slot frees up at the end of Sat 3 Apr, when Autumn Fair ends. Lock this list then, or get an Event Pass to lock it now: $9, paid once, and it doesn’t use a slot.',
+    ),
+  ).toBeDefined()
+  expect(within(callout).queryByRole('link')).toBeNull()
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toHaveProperty('disabled', true)
+  expect(screen.getByText('Lock opens when a slot frees up, or with an Event Pass.')).toBeDefined()
+  expect(screen.queryByText(/This will use/)).toBeNull()
+  await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
+  expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'lock' })
+  expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_3')
+  expect(calls.some((c) => c.path === '/events/e1/entries/freeze')).toBe(false)
+  vi.unstubAllGlobals()
+})
+
+test('a paid event’s lock step says nothing about live events', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...PASS, live_events: null }),
+    'GET /events/e1/entries': ok(ENTRIES),
+    'GET /events/e1/rounds': ok([ROUND]),
+  })
+  open('/events/e1/setup/lock')
+  await screen.findByText('Event Pass · up to 3,000 entries')
+  expect(screen.queryByText(/live event/)).toBeNull()
+})
+
+test('a lock refused by Free’s live events says when a slot frees up, offers the Event Pass, and returns there from Polar', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  // Locked meanwhile in another tab: the step thought a slot was left.
+  const calls = openLock(
+    { ...LIVE, others: [AUTUMN] },
+    {
+      'GET /events/e1': inTurn({ ...LIVE, others: [AUTUMN] }, { ...LIVE, others: [AUTUMN] }, { ...LIVE, others: [AUTUMN, WINTER] }),
+      'POST /events/e1/entries/freeze': {
+        status: 402,
+        body: {
+          error: {
+            code: 'plan_limit_exceeded',
+            message: 'Free allows 2 live events at a time',
+            details: {
+              limit: 'free_events',
+              plan: 'FREE',
+              lift: 'event_pass',
+              allowed: 2,
+              requested: 3,
+              live: [AUTUMN, WINTER],
+            },
+          },
+        },
+      },
+      'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_2' }),
+    },
+  )
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  await press('Lock in the list')
+  const callout = await screen.findByRole('region', { name: 'You’re using both live events on Free.' })
+  expect(within(callout).getByText(/The next slot frees up at the end of Sat 3 Apr, when Autumn Fair ends\./)).toBeDefined()
+  expect(screen.queryByText('This will use your last live event on Free.')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toHaveProperty('disabled', true)
+  await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
+  expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'lock' })
+  expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_2')
+  vi.unstubAllGlobals()
+})
+
+test('other events’ ends show as the moment they come in this event’s time zone', async () => {
+  openLock({ ...LIVE, others: [HARVEST] })
+  expect(
+    await screen.findByText(
+      'Harvest Supper is live until 7:00 AM on Sat 3 Apr. This one would be live until the end of Mon 12 Apr.',
+    ),
+  ).toBeDefined()
+  cleanup()
+  openLock({ ...LIVE, others: [HARVEST, AUTUMN] })
+  const callout = await screen.findByRole('region', { name: 'You’re using both live events on Free.' })
+  expect(within(callout).getByText(/The next slot frees up at 7:00 AM on Sat 3 Apr, when Harvest Supper ends\./)).toBeDefined()
+})
+
+test('the lock step reads Free’s live events again, so a slot freed since setup opened unlocks it', async () => {
+  const calls = openLock(null, { 'GET /events/e1': inTurn({ ...LIVE, others: [AUTUMN, WINTER] }, { ...LIVE, others: [WINTER] }) })
+  expect(await screen.findByText('This will use your last live event on Free.')).toBeDefined()
+  expect(screen.queryByRole('region', { name: 'You’re using both live events on Free.' })).toBeNull()
+  expect(calls.filter((c) => c.path === '/events/e1').length).toBe(2)
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
+  fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toHaveProperty('disabled', false)
+})
+
+test('a live events refusal gives way when a fresh read shows a slot free', async () => {
+  const last = { ...LIVE, others: [AUTUMN] }
+  openLock(null, {
+    'GET /events/e1': inTurn(last, last, last), // the other tab's event ended meanwhile
     'POST /events/e1/entries/freeze': {
       status: 402,
       body: {
         error: {
           code: 'plan_limit_exceeded',
-          message: 'Free allows one live event at a time',
-          details: { limit: 'free_events', plan: 'FREE', lift: 'event_pass' },
+          message: 'Free allows 2 live events at a time',
+          details: { limit: 'free_events', plan: 'FREE', lift: 'event_pass', allowed: 2, live: [AUTUMN, WINTER] },
         },
       },
     },
-    'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_2' }),
   })
-  open('/events/e1/setup/lock')
   await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
+  await screen.findByText('This will use your last live event on Free.')
   fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
   await press('Lock in the list')
-  const callout = await screen.findByRole('region', {
-    name: 'Free allows one live event at a time, and another of yours hasn’t finished yet.',
-  })
-  await act(async () => fireEvent.click(within(callout).getByRole('button', { name: 'Buy Event Pass · $9' })))
-  expect(calls.find((c) => c.path === '/events/e1/checkout')?.body).toEqual({ step: 'lock' })
-  expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/polar_c_test_2')
-  vi.unstubAllGlobals()
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: 'You’re using both live events on Free.' })).toBeNull(),
+  )
+  expect(screen.getByText('This will use your last live event on Free.')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toHaveProperty('disabled', false)
 })
 
 test('a paid event adds rounds past three', async () => {

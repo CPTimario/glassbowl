@@ -18,6 +18,7 @@ test('the pricing page shows each plan, needs no server, and says checking is fr
   expect(free.getByText('$0')).toBeDefined()
   expect(free.getByText('Up to 1,000 entries')).toBeDefined()
   expect(free.getByText('Up to 3 rounds')).toBeDefined()
+  expect(free.getByText('2 live events at a time')).toBeDefined()
   expect(free.getByText('“Powered by Glassbowl” on screen')).toBeDefined()
   expect(pass.getByText('$9')).toBeDefined()
   expect(pass.getByText('Up to 3,000 entries')).toBeDefined()

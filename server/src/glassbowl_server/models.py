@@ -126,7 +126,7 @@ class Event(Base):
     entry_limit: Mapped[int | None] = mapped_column(Integer)
     """A custom plan's entry limit; set only for ``CUSTOM``."""
     live_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """Until when it counts as a live event, for one live free event per account; fixed at the
+    """Until when it counts as a live event, for Free's live events per account; fixed at the
     freeze, set with ``frozen_at`` (see ``plans.live_until``)."""
     retention_days: Mapped[int] = mapped_column(Integer, server_default="30")
     """How many days after the event its entries' private columns are kept (see

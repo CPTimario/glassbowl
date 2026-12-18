@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { ApiError, freezeEntries, listRounds, type Round } from '../api'
+import { ApiError, type EventSummary, freezeEntries, getEvent, type LiveEvent, listRounds, type Round } from '../api'
 import { DownloadIcon, LockIcon, VerifiedIcon } from '../components/icons'
 import { Checkbox } from '../components/ui/controls'
 import { useListSummary } from '../events/listSummary'
@@ -11,7 +11,8 @@ import { eventPath } from '../paths'
 
 import { useSetup } from './context'
 import { idRange } from './ids'
-import { planSummary } from './plan'
+import { LiveEventsNote } from './LiveEventsNote'
+import { FREE_LIVE_EVENTS, planSummary } from './plan'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
 import { CheckoutNote, type Limit, UpgradeCallout } from './UpgradeCallout'
@@ -21,11 +22,15 @@ import { paying, useCheckoutReturn } from './useCheckoutReturn'
  * earlier can still be hit here, for instance after a refund put the event back on Free. */
 function limitOf(error: unknown, total: number): Limit | null {
   if (!(error instanceof ApiError) || error.code !== 'plan_limit_exceeded') return null
-  const { limit } = (error.details ?? {}) as { limit?: string }
+  const { limit, allowed, live } = (error.details ?? {}) as { limit?: string; allowed?: number; live?: LiveEvent[] }
   if (limit === 'entries') return { kind: 'entries', total }
-  if (limit === 'rounds' || limit === 'free_events') return { kind: limit }
+  if (limit === 'rounds') return { kind: limit }
+  if (limit === 'free_events') return { kind: limit, cap: allowed ?? FREE_LIVE_EVENTS, live: live ?? [] }
   return null
 }
+
+/** Free's live events as the server last worked them out, for a free event not locked yet. */
+const liveEventsOf = (event: EventSummary) => (event.plan === 'FREE' ? (event.live_events ?? null) : null)
 
 /** Screen 3.6: a last look, then lock the list in for good. */
 export function LockStep() {
@@ -33,11 +38,24 @@ export function LockStep() {
   const navigate = useNavigate()
   const checkout = useCheckoutReturn(event, setEvent)
   const [limit, setLimit] = useState<Limit | null>(null)
+  // The event a refusal was answered for: a fresher read of it decides Free's live events instead.
+  const [refusedFor, setRefusedFor] = useState<EventSummary | null>(null)
   const { summary, failed } = useListSummary(event.id)
   const [rounds, setRounds] = useState<Round[] | null>(null)
   const [checked, setChecked] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Free's live events change while setup is open (another event locked, or one ended): read them again here.
+  useEffect(() => {
+    let current = true
+    getEvent(event.id)
+      .then((fresh) => current && setEvent(fresh))
+      .catch(() => {}) // the event setup opened with stands; the lock itself checks again
+    return () => {
+      current = false
+    }
+  }, [event.id, setEvent])
 
   useEffect(() => {
     let current = true
@@ -60,13 +78,22 @@ export function LockStep() {
       const reached = limitOf(error, summary?.total ?? 0)
       if (reached) setLimit(reached)
       else setFailure(messageOf(error))
+      setRefusedFor(event)
       setBusy(false)
+      // Refused for Free's live events: read them again, so the step shows when a slot frees up for good.
+      if (reached?.kind === 'free_events') void getEvent(event.id).then(setEvent, () => {})
     }
   }
 
   const missing =
     summary?.total === 0 ? 'Add your entries first.' : rounds?.length === 0 ? 'Add at least one round first.' : null
   const ready = summary !== null && rounds !== null && !missing
+  // With no live event left on Free, the lock is offered only with the Event Pass, before trying.
+  const live = liveEventsOf(event)
+  const full = live !== null && live.others.length >= live.cap
+  const refused = limit?.kind === 'free_events' && event.plan === 'FREE' && refusedFor === event ? limit : null
+  const liveLimit: Limit | null =
+    refused ?? (full ? { kind: 'free_events', cap: live.cap, live: live.others } : null)
 
   return (
     <StepPage
@@ -78,12 +105,15 @@ export function LockStep() {
       busy={busy}
       continueLabel="Lock in the list"
       continueIcon={<LockIcon />}
-      continueDisabled={!ready || !checked}
+      continueDisabled={!ready || !checked || liveLimit !== null}
       back={setupPath(event.id, 'rounds')}
+      footnote={liveLimit && 'Lock opens when a slot frees up, or with an Event Pass.'}
       onContinue={() => void lock()}
     >
       <CheckoutNote status={checkout} />
-      {limit && !paying(checkout) && <UpgradeCallout event={event} limit={limit} step="lock" />}
+      {limit && limit.kind !== 'free_events' && !paying(checkout) && (
+        <UpgradeCallout event={event} limit={limit} step="lock" />
+      )}
       <dl className="summary">
         <div className="summary__row">
           <dt>Event</dt>
@@ -122,6 +152,9 @@ export function LockStep() {
           <dd>{planSummary(event)}</dd>
         </div>
       </dl>
+      {liveLimit
+        ? !paying(checkout) && <UpgradeCallout event={event} limit={liveLimit} step="lock" />
+        : live && <LiveEventsNote live={live} timeZone={event.time_zone} />}
       <div className="lock-points">
         <p className="label muted">When you lock in</p>
         <ul>

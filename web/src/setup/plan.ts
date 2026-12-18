@@ -5,6 +5,8 @@ import type { EventSummary } from '../api'
  * the price here in step with it. */
 export const FREE_ENTRIES = 1_000
 export const FREE_ROUNDS = 3
+/** Free events one account may have live at once (``FREE_LIVE_EVENTS`` on the server). */
+export const FREE_LIVE_EVENTS = 2
 export const EVENT_PASS_ENTRIES = 3_000
 export const EVENT_PASS_PRICE = '$9'
 /** For help with a payment; not an offer of a bigger plan (none yet: #50). */

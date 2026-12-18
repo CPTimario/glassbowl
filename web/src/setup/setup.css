@@ -332,3 +332,18 @@
   max-height: 72px;
   object-fit: contain;
 }
+
+/* Free's live events before the lock (screen 3.6): info while slots are left, a warning for the last one. */
+.live-note__body {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.live-note--warning {
+  background: var(--pending-tint);
+  color: var(--text);
+}
+
+.live-note--warning > svg {
+  color: var(--pending);
+}

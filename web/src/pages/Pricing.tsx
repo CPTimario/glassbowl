@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { TickIcon, TicketIcon } from '../components/icons'
 import { PoolBand } from '../components/PoolMotif'
 import { buttonClass } from '../components/ui/buttonClass'
-import { EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_ROUNDS } from '../setup/plan'
+import { EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES, FREE_LIVE_EVENTS, FREE_ROUNDS } from '../setup/plan'
 import { PublicFooter, PublicNav } from './PublicNav'
 import './Pricing.css'
 import './PublicNav.css'
@@ -29,7 +29,7 @@ const PLANS: Plan[] = [
     features: [
       `Up to ${count(FREE_ENTRIES)} entries`,
       `Up to ${FREE_ROUNDS} rounds`,
-      '1 event at a time',
+      `${FREE_LIVE_EVENTS} live events at a time`,
       'Anyone can check every draw',
       '“Powered by Glassbowl” on screen',
     ],

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import { type CheckoutStep, type EventSummary, startCheckout } from '../api'
+import { type CheckoutStep, type EventSummary, type LiveEvent, startCheckout } from '../api'
 import { TicketIcon, UploadIcon } from '../components/icons'
 import { buttonClass } from '../components/ui/buttonClass'
+import { formatUntil } from '../lib/dates'
 import { messageOf } from '../lib/errorMessages'
 
 import { CONTACT, EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, passCovers, planName } from './plan'
@@ -13,8 +14,12 @@ import type { CheckoutReturn } from './useCheckoutReturn'
 const count = (n: number) => n.toLocaleString('en-US')
 
 /** The limit the organiser has reached: the list's size, the rounds, the logo, or (at the lock)
- * Free's one live event at a time. */
-export type Limit = { kind: 'entries'; total: number } | { kind: 'rounds' } | { kind: 'logo' } | { kind: 'free_events' }
+ * Free's live events at a time: the ``cap``, and the owner's ``live`` free events, soonest to end first. */
+export type Limit =
+  | { kind: 'entries'; total: number }
+  | { kind: 'rounds' }
+  | { kind: 'logo' }
+  | { kind: 'free_events'; cap: number; live: LiveEvent[] }
 
 const EITHER_WAY = 'Checking the draw stays free for everyone either way.'
 
@@ -27,11 +32,11 @@ function title(event: EventSummary, limit: Limit): string {
     case 'logo':
       return `On ${planName(event)}, the projector shows “Powered by Glassbowl”.`
     case 'free_events':
-      return `${planName(event)} allows one live event at a time, and another of yours hasn’t finished yet.`
+      return `You’re using ${limit.cap === 2 ? 'both' : `all ${limit.cap}`} live events on ${planName(event)}.`
   }
 }
 
-function offer(limit: Limit): string {
+function offer(event: EventSummary, limit: Limit): string {
   switch (limit.kind) {
     case 'entries':
       return `An Event Pass covers this event up to ${count(EVENT_PASS_ENTRIES)} entries for ${EVENT_PASS_PRICE}, paid once.`
@@ -39,8 +44,13 @@ function offer(limit: Limit): string {
       return `An Event Pass gives this event unlimited rounds, helpers to run the draw and your logo on the projector, for ${EVENT_PASS_PRICE} paid once.`
     case 'logo':
       return `An Event Pass puts your logo there instead, with unlimited rounds and helpers to run the draw, for ${EVENT_PASS_PRICE} paid once.`
-    case 'free_events':
-      return `An Event Pass lets this event go live alongside it, with unlimited rounds and your logo on the projector, for ${EVENT_PASS_PRICE} paid once.`
+    case 'free_events': {
+      const [first] = limit.live
+      const when = first
+        ? `The next slot frees up at ${formatUntil(first.live_until, event.time_zone)}, when ${first.name} ends.`
+        : 'The next slot frees up when one of them ends.'
+      return `${when} Lock this list then, or get an Event Pass to lock it now: ${EVENT_PASS_PRICE}, paid once, and it doesn’t use a slot.`
+    }
   }
 }
 
@@ -78,9 +88,11 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
         <p id={`upgrade-${limit.kind}`} className="upgrade__title">
           {title(event, limit)}
         </p>
-        {buyable ? (
+        {buyable && limit.kind === 'free_events' ? (
+          <p>{offer(event, limit)}</p>
+        ) : buyable ? (
           <p>
-            {offer(limit)} {EITHER_WAY} <Link to="/pricing">Compare plans</Link>
+            {offer(event, limit)} {EITHER_WAY} <Link to="/pricing">Compare plans</Link>
           </p>
         ) : (
           <p>

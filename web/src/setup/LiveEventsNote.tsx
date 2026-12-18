@@ -1,0 +1,41 @@
+import type { LiveEvents } from '../api'
+import { InfoIcon } from '../components/icons'
+import { formatDayEnding, formatUntil } from '../lib/dates'
+
+/** Screen 3.6 on Free, before the checkbox: what locking this event uses of Free's live events, while one is
+ * left. With none left, the lock step offers the Event Pass instead (``UpgradeCallout``). Every time comes from the
+ * server and is shown in this event's time zone: this event's own end is a midnight there, so it's shown as a day;
+ * another event's is a midnight in that event's zone, so it may be a clock time here (``formatUntil``). */
+export function LiveEventsNote({ live, timeZone }: { live: LiveEvents; timeZone: string | null }) {
+  const until = formatDayEnding(live.would_be_live_until, timeZone)
+  const left = live.cap - live.others.length - 1
+  if (left > 0) {
+    return (
+      <div className="callout live-note">
+        <InfoIcon />
+        <div className="live-note__body">
+          <p className="callout__strong">This will use 1 of your {live.cap} live events on Free.</p>
+          <p>It counts as live from when you lock it until the end of {until}. Then the slot is free again.</p>
+          <p>
+            You’ll have {left} live {left === 1 ? 'event' : 'events'} left.
+          </p>
+        </div>
+      </div>
+    )
+  }
+  const [other] = live.others
+  return (
+    <div className="callout live-note live-note--warning">
+      <InfoIcon />
+      <div className="live-note__body">
+        <p className="callout__strong">This will use your last live event on Free.</p>
+        {other && (
+          <p>
+            {other.name} is live until {formatUntil(other.live_until, timeZone)}. This one would be live until the end of {until}.
+          </p>
+        )}
+        <p>Until one of them ends, you can’t lock another free event. An Event Pass doesn’t use a slot.</p>
+      </div>
+    </div>
+  )
+}

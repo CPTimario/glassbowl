@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from glassbowl_server.models import Account, Entry, Event, EventMember, Plan, Role, Round
 from glassbowl_server.repositories.logos import logo_digest
 from glassbowl_server.repositories.retention import last_record_at
-from glassbowl_server.rules import retention
+from glassbowl_server.rules import plans, retention
 
 
 @dataclass(frozen=True)
@@ -140,9 +140,9 @@ class EventRepository:
     async def free_events_started_since(self, since: datetime) -> list[datetime]:
         """When this account started each of its own free events after ``since``, oldest first.
 
-        Locks the account's row first, like ``live_free_events``, so two events started at
-        once are counted one at a time."""
-        await self._lock_account()
+        Locks the account's row first (``lock_account``), so two events started at once are
+        counted one at a time."""
+        await self.lock_account()
         query = (
             select(Event.created_at)
             .join(EventMember, EventMember.event_id == Event.id)
@@ -156,21 +156,19 @@ class EventRepository:
         )
         return list(await self.session.scalars(query))
 
-    async def _lock_account(self) -> None:
-        # FOR NO KEY UPDATE, so the account's sign-ins and invitations don't wait.
+    async def lock_account(self) -> None:
+        """Lock this account's row until the transaction ends. ``FOR NO KEY UPDATE``, so its
+        sign-ins and invitations don't wait."""
         await self.session.execute(
             select(Account.id).where(Account.id == self.account_id).with_for_update(key_share=True)
         )
 
-    async def live_free_events(self, other_than: uuid.UUID, now: datetime) -> int:
-        """How many of this account's own free events but ``other_than`` are live at ``now``.
-
-        Locks the account's row first (``FOR NO KEY UPDATE``, so its sign-ins and invitations
-        don't wait), so two of its freezes check this one at a time."""
-        await self._lock_account()
+    async def live_free_events(self, other_than: uuid.UUID, now: datetime) -> list[plans.LiveEvent]:
+        """This account's own free events but ``other_than`` that are live at ``now``, soonest to
+        end first. Call ``lock_account`` first when the answer decides a freeze, so two of its
+        freezes check this one at a time."""
         query = (
-            select(func.count())
-            .select_from(Event)
+            select(Event.name, Event.live_until)
             .join(EventMember, EventMember.event_id == Event.id)
             .where(
                 EventMember.account_id == self.account_id,
@@ -179,8 +177,10 @@ class EventRepository:
                 Event.live_until > now,
                 Event.id != other_than,
             )
+            .order_by(Event.live_until, Event.name)
         )
-        return int(await self.session.scalar(query) or 0)
+        rows = await self.session.execute(query)
+        return [plans.LiveEvent(name, until) for name, until in rows if until is not None]
 
     async def operator_count(self, event_id: uuid.UUID) -> int:
         query = select(func.count()).where(

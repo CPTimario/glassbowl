@@ -61,7 +61,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | Route | Who | Does |
 |---|---|---|
 | `POST /events`, `GET /events` | signed in | Create an event; list yours. Each event carries its `entry_count` and `round_count`, here and in `GET /events/{id}`, which also work out `finished` (every round has all its winners revealed) |
-| `GET /events/{id}`, `PATCH /events/{id}` | member; owner | Read; update details |
+| `GET /events/{id}`, `PATCH /events/{id}` | member; owner | Read; update details. For the owner of a free event not yet locked, these and `POST /events` carry `live_events` (Free's live events: the cap, the owner's other live ones, and until when this one would be live; see [Plans and payments](plans-and-payments.md)) |
 | `GET /events/{id}/members` | member | Owner and operators |
 | `POST /events/{id}/operators` | owner | Invite an operator (paid plans, up to 3) |
 | `POST /events/{id}/operators/{account_id}/invite` | owner | Send an operator's invite email again, only after it failed (409 otherwise) |
