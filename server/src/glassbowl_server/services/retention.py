@@ -1,10 +1,11 @@
 """The retention sweep: deleting private columns once they fall due (see ``retention.py``).
 
-It runs inside the server, but never on a timer of its own: Neon's free compute sleeps only after
-five minutes without queries, and an hourly query would keep it awake for good. Instead a request
-that opens a database session pokes it (``db.get_session``), and it runs at most once every
-``GB_RETENTION_SWEEP_EVERY``. While nobody uses the app, nothing runs; deletion then waits for the
-next request, which comes with the next sign-in, audit page or draw.
+It also deletes sign-in links and sessions that can no longer be used. It runs inside the server,
+but never on a timer of its own: Neon's free compute sleeps only after five minutes without
+queries, and an hourly query would keep it awake for good. Instead a request that opens a database
+session pokes it (``db.get_session``), and it runs at most once every ``GB_RETENTION_SWEEP_EVERY``.
+While nobody uses the app, nothing runs; deletion then waits for the next request, which comes
+with the next sign-in, audit page or draw.
 """
 
 import asyncio
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from glassbowl_server.clock import Clock
 from glassbowl_server.models import Event
+from glassbowl_server.repositories.accounts import SessionRepository, SignInTokenRepository
 from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.retention import RetentionRepository
 from glassbowl_server.rules.retention import deletion_due
@@ -62,9 +64,14 @@ class RetentionSweep:
         return self._last_started
 
     async def sweep(self) -> int:
-        """Delete the private columns of every event they're due for. Returns how many events.
-        One event failing (a time zone tzdata no longer knows, say) doesn't hold up the rest."""
+        """Delete the private columns of every event they're due for, and sign-in links and
+        sessions no longer usable. Returns how many events. One event failing (a time zone tzdata
+        no longer knows, say) doesn't hold up the rest."""
         now = self.clock()
+        try:
+            await self.purge_sign_ins(now)
+        except Exception:
+            logger.exception("purging old sign-in links and sessions failed")
         deleted = 0
         for event_id in await self.due(now):
             try:
@@ -72,6 +79,17 @@ class RetentionSweep:
             except Exception:
                 logger.exception("deleting the private columns of event %s failed", event_id)
         return deleted
+
+    async def purge_sign_ins(self, now: datetime) -> tuple[int, int]:
+        """Delete sign-in links used or expired, and expired sessions: none can sign anyone in.
+        Returns how many of each. (The per-inbox limit on links is kept in memory, not here.)"""
+        async with self.sessionmaker() as session:
+            links = await SignInTokenRepository(session).purge(now)
+            sessions = await SessionRepository(session).purge(now)
+            await session.commit()
+        if links or sessions:
+            logger.info("deleted %s old sign-in links and %s expired sessions", links, sessions)
+        return links, sessions
 
     async def due(self, now: datetime) -> list[uuid.UUID]:
         """The events whose private columns are due for deletion at ``now``."""

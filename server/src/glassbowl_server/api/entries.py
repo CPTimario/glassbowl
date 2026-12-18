@@ -1,4 +1,5 @@
-"""Entry list routes: inspect an upload, import a file or a paste, list, export and freeze."""
+"""Entry list routes: inspect an upload, import a file or a paste, list, export, freeze, and
+delete the private columns early."""
 
 import csv
 import io
@@ -171,3 +172,15 @@ async def export_ids(event_id: uuid.UUID, entries: EntryServiceDep) -> Response:
 async def freeze(event_id: uuid.UUID, entries: EntryServiceDep) -> FreezeOut:
     frozen = await entries.freeze(event_id)
     return FreezeOut(count=frozen.count, pool_root=frozen.pool_root.hex())
+
+
+class PrivateDeletedOut(BaseModel):
+    entries: int
+    """How many entries had private columns to delete."""
+
+
+@router.delete("/events/{event_id}/entries/private")
+async def delete_private(event_id: uuid.UUID, entries: EntryServiceDep) -> PrivateDeletedOut:
+    """Delete the list's private columns now, before the retention period ends. Owner only; 409
+    if they're already deleted or there's no list. IDs and the public record stay."""
+    return PrivateDeletedOut(entries=await entries.delete_private(event_id))

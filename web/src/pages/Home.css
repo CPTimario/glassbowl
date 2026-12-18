@@ -194,14 +194,23 @@
   font-weight: 500;
 }
 
+/* The presenter's pool scaled down to the preview: the preview is the 1920 × 1080 stage, so its
+   height and tops are the presenter's stage units (presenter.css) over 1080. The rest runs off
+   the bottom, as on the projector. */
 .home-preview__pool {
   position: absolute;
-  right: 0;
-  bottom: 0;
   left: 0;
   display: block;
   width: 100%;
-  height: 30%;
+  height: calc(352 / 1080 * 100%);
+}
+
+.home-preview__pool--countdown {
+  top: calc(740 / 1080 * 100%);
+}
+
+.home-preview__pool--winners {
+  top: calc(868 / 1080 * 100%);
 }
 
 .home-preview__replay {
@@ -240,6 +249,11 @@
 
   .home-preview__pool--shake {
     animation: home-jiggle 0.25s linear infinite;
+  }
+
+  /* As on the presenter: the pool slides between the countdown's place and the winners'. */
+  .home-preview__pool {
+    transition: top var(--duration-lift) cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .home-step,

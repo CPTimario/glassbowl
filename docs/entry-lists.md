@@ -45,6 +45,10 @@ Every column but the ID (the label included) is private. It's kept for the event
 
 The sweep runs at most every `GB_RETENTION_SWEEP_EVERY` (1 hour), and only when a request uses the database, never on a timer, so it never wakes the database on its own.
 
+**Deleting them early.** The owner can delete the private columns at once (`DELETE /events/{id}/entries/private`, the event page's Entries tab), to honour an entrant's request to be erased, say. It clears the same columns the sweep would and logs `entries.private_deleted` (`{count, by, reason: "owner"}`): who and why, never what. Deleting an account does the same for each event it owns, with `reason: "account deleted"`. The sweep itself logs nothing. Verifiers ignore the record; the draws verify from the kept IDs and private hashes as before. Importing the list again (before the freeze) brings the columns back, as after the sweep.
+
+**A public ID that looks personal.** The ID column is published. When the chosen column's header looks like a name, email, phone, address or birth date, or its preview values hold an email address or a phone number, the columns step warns and suggests numbering the rows instead (`GB-0001`…). It doesn't block.
+
 ## Large lists
 
 Lists go up to 20,000 entries on one small instance, so heavy work stays off the event loop and isn't repeated:

@@ -104,14 +104,17 @@ class LiveSettings(BaseModel):
 
 
 class RetentionSettings(BaseModel):
-    """``GB_RETENTION_*``: deleting private columns once they're due."""
+    """``GB_RETENTION_*``: deleting private columns once they're due, and used or expired
+    sign-in links and expired sessions."""
 
     sweep_every: timedelta = timedelta(hours=1)
-    """How often, at most, the sweep looks for private columns due for deletion. It runs only
-    when a request uses the database, never on a timer (``services/retention.py``)."""
+    """How often, at most, the sweep looks for private columns due for deletion and purges old
+    sign-in links and sessions. It runs only when a request uses the database, never on a timer
+    (``services/retention.py``)."""
 
     enabled: bool = True
-    """Run the sweep when requests come in. Tests turn it off and call it."""
+    """Run the sweep (private columns, sign-in links, sessions) when requests come in. Tests
+    turn it off and call it."""
 
 
 class EmailSettings(BaseModel):

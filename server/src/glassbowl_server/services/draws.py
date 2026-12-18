@@ -44,7 +44,6 @@ from glassbowl_server.errors import (
 from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
-from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.events import EventView
 from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
@@ -225,8 +224,7 @@ class DrawService:
         return await RoundRepository(self.session, event_id).all()
 
     async def add_round(self, event_id: uuid.UUID, settings: RoundSettings) -> Round:
-        await self.events.authorize(event_id, Action.CONFIGURE_ROUNDS)
-        event = await lock_event(self.session, event_id)
+        event = (await self.events.authorize_locked(event_id, Action.CONFIGURE_ROUNDS)).event
         rounds = RoundRepository(self.session, event_id)
         number = await rounds.next_number()
         plans.check_rounds(event, number)
@@ -240,8 +238,7 @@ class DrawService:
         self, event_id: uuid.UUID, number: int, settings: RoundSettings
     ) -> Round:
         """Change a round's settings; refused once its first batch is committed."""
-        await self.events.authorize(event_id, Action.CONFIGURE_ROUNDS)
-        await lock_event(self.session, event_id)
+        await self.events.authorize_locked(event_id, Action.CONFIGURE_ROUNDS)
         round_ = await self._round(event_id, number)
         events = await draw_events(self.events.audit(event_id))
         if any(e["type"] == "commit" and e["round"] == number for e in events):
@@ -324,8 +321,7 @@ class DrawService:
     ) -> RoundState:
         """Replace one winner with the batch's next unused alternate. Nobody picks it: it's the
         next position of the sequence committed before the beacon."""
-        await self.events.authorize(event_id, Action.REDRAW)
-        await lock_event(self.session, event_id)
+        await self.events.authorize_locked(event_id, Action.REDRAW)
         draws = await self._draws(event_id, number)
         batch = draws.batch(number, batch_number)
         if batch is not draws.batches[-1]:
@@ -344,8 +340,7 @@ class DrawService:
         self, event_id: uuid.UUID, number: int, batch_number: int, reason: str
     ) -> RoundState:
         """Void the latest batch. Its result stays in the log; the next draw commits afresh."""
-        await self.events.authorize(event_id, Action.VOID)
-        await lock_event(self.session, event_id)
+        await self.events.authorize_locked(event_id, Action.VOID)
         draws = await self._draws(event_id, number)
         batch = draws.batch(number, batch_number)
         if not batch.counts:
@@ -361,8 +356,7 @@ class DrawService:
 
     async def void_round(self, event_id: uuid.UUID, number: int, reason: str) -> RoundState:
         """Void every batch of the latest round, newest first."""
-        await self.events.authorize(event_id, Action.VOID)
-        await lock_event(self.session, event_id)
+        await self.events.authorize_locked(event_id, Action.VOID)
         draws = await self._draws(event_id, number)
         counting = draws.counting()
         mine = [b for b in counting if b.round == number]
@@ -417,7 +411,8 @@ class DrawService:
         await self.events.authorize(event_id, Action.DRAW)
         latest = await self._latest_beacon_round()  # before the lock: it's a network call
         latest_at = self.clock()
-        event = await lock_event(self.session, event_id)  # draws for one event happen one at a time
+        # Draws for one event happen one at a time.
+        event = (await self.events.lock_for(event_id, Action.DRAW)).event
         if event.frozen_at is None:
             raise ConflictError("freeze the entry list before drawing")
         round_ = await self._round(event_id, number)

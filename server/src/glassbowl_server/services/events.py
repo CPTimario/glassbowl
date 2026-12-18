@@ -66,6 +66,21 @@ class EventService:
         require(view.role, action)
         return view
 
+    async def authorize_locked(self, event_id: uuid.UUID, action: Action) -> EventView:
+        """``authorize``, then lock the event for a write (``lock_for``): where every change to an
+        event starts."""
+        await self.authorize(event_id, action)
+        return await self.lock_for(event_id, action)
+
+    async def lock_for(self, event_id: uuid.UUID, action: Action) -> EventView:
+        """Lock the event for a write, then check again, under the lock, that this account may do
+        ``action``. A request that waited for the lock may find its role gone meanwhile (the owner
+        deleted their account, or removed this operator), and then must not touch the event.
+        Call after ``authorize``, which turns away anyone who can't see the event before they can
+        hold its lock. The view's event is the locked row."""
+        await lock_event(self.session, event_id)
+        return await self.authorize(event_id, action)
+
     def audit(self, event_id: uuid.UUID) -> AuditRepository:
         """The event's audit chain. Call only after ``authorize``."""
         return AuditRepository(self.session, event_id)
@@ -106,7 +121,7 @@ class EventService:
         """Rename the event and/or change the details named in ``changed`` (``date``,
         ``time_zone``, ``organiser``). Each change is logged: the audit page shows them. A new
         ``retention_days`` isn't: it's about the organiser's data, not the draws."""
-        view = await self.authorize(event_id, Action.EDIT_EVENT)
+        view = await self.authorize_locked(event_id, Action.EDIT_EVENT)
         if retention_days is not None and view.event.private_deleted_at is not None:
             raise ConflictError("the private columns are already deleted")
         details = details or EventDetails()
@@ -132,9 +147,8 @@ class EventService:
         return await self.events.members(event_id)
 
     async def invite_operator(self, event_id: uuid.UUID, email: str) -> Member:
-        view = await self.authorize(event_id, Action.INVITE_OPERATORS)
         # Locked, so two invites at once can't both pass the operator limit.
-        await lock_event(self.session, event_id)
+        view = await self.authorize_locked(event_id, Action.INVITE_OPERATORS)
         plans.check_operators(view.event, await self.events.operator_count(event_id))
         email = normalise_email(email)
         invitee = await self.accounts.get_or_create(email)
@@ -187,16 +201,25 @@ class EventService:
         """Their access ends with this commit: the next request for the event is 404, and an open
         stream of its records ends at this record (``api/live.py``). The owner isn't an
         operator, so can't be removed this way. No email: the invite said this could happen."""
-        await self.authorize(event_id, Action.REMOVE_OPERATORS)
-        if not await self.events.remove_member(event_id, account_id, Role.OPERATOR):
+        # Locked, so a draw or redraw of theirs that's waiting for the lock finds them gone.
+        await self.authorize_locked(event_id, Action.REMOVE_OPERATORS)
+        if not await self.drop_operator(event_id, account_id):
             raise NotFoundError("that account isn't an operator of this event")
-        payload = {
+        await self.session.commit()
+
+    async def drop_operator(self, event_id: uuid.UUID, account_id: uuid.UUID) -> bool:
+        """Take an operator off an event and log ``member.removed``, by this account. No
+        permission check: the caller has made one, or this account is leaving on its own behalf
+        (deleting itself). The caller commits. False if they weren't an operator."""
+        if not await self.events.remove_member(event_id, account_id, Role.OPERATOR):
+            return False
+        payload: dict[str, CanonicalValue] = {
             "account": str(account_id),
             "role": Role.OPERATOR.value,
             "by": str(self.account.id),
         }
         await self.audit(event_id).append(MEMBER_REMOVED, payload, self.clock())
-        await self.session.commit()
+        return True
 
     def require_verified(self) -> None:
         """Only an account that has shown it owns its email address may put a list live."""

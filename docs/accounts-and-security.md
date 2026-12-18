@@ -8,6 +8,7 @@ Related: [Configuration](configuration.md) · [Entry lists](entry-lists.md) · [
 
 - `POST /auth/sign-in` emails a one-time link, valid for `GB_AUTH_SIGN_IN_LINK_LIFETIME` (15 minutes). `POST /auth/sign-in/complete` redeems it and sets the `glassbowl_session` cookie: HttpOnly, SameSite=Lax, Secure in production, for `GB_AUTH_SESSION_LIFETIME` (30 days).
 - The database keeps only SHA-256 hashes of link and session tokens.
+- **Purging:** the retention sweep (see [entry lists](entry-lists.md#retention)) also deletes sign-in links once used or expired (each holds its email address in plain text) and sessions once expired. Like the rest of the sweep, it runs only when a request uses the database.
 - **Verified email:** an account's `verified_at` is set the first time it uses a sign-in link. An invited operator's account has it unset until then. Freezing a list needs it (403 `email_unverified`).
 
 ### Email
@@ -35,13 +36,25 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 | Action | Owner | Operator |
 |---|---|---|
 | Edit the event, upload and freeze the list, set up rounds | ✓ | |
+| Delete the list's private columns now | ✓ | |
 | Invite and remove operators, buy a pass, upload a logo | ✓ | |
 | Draw a batch, redraw a winner | ✓ | ✓ |
 | Void a batch or round | ✓ | |
 | Watch the stream, read rounds | ✓ | ✓ |
 
 - **Members** (`GET /events/{id}/members`): each with `email`, `role`, `signed_in` (whether they have used a sign-in link yet, from `verified_at`) and `invite_email_failed`. Inviting a fourth operator is 402 `plan_limit_exceeded` (`limit: "operators"`, `allowed: 3`).
-- **Removing an operator** (`DELETE /events/{id}/operators/{account_id}`) deletes the membership and logs `member.removed` (`{account, role, by}`, account IDs only, like `member.added`) in the same transaction. Access ends at once: the account's next request for the event is 404, and its open console stream ends after the `member.removed` record, so the browser's reconnect gets 404 too. The owner can't be removed. The removed operator gets no email; the invite told them the owner could do this.
+- **Removing an operator** (`DELETE /events/{id}/operators/{account_id}`) deletes the membership and logs `member.removed` (`{account, role, by}`, account IDs only, like `member.added`) in the same transaction. Access ends at once: removing takes the event's lock, so a draw or redraw of theirs already waiting for it finds them gone; the account's next request for the event is 404, and its open console stream ends after the `member.removed` record, so the browser's reconnect gets 404 too. The owner can't be removed. The removed operator gets no email; the invite told them the owner could do this.
+
+## Deleting an account
+
+`DELETE /me` with `{"confirm": "<the account's email>"}` (422 if it doesn't match, ignoring case and spaces) deletes the signed-in account in one transaction and clears the session cookie (204):
+
+- **Events it owns** stay as public records only. Their private columns are deleted, logging `entries.private_deleted` with `reason: "account deleted"`, and each operator is removed, logging `member.removed` (`by` is the deleted account's ID). The public record, the bundle and the audit page keep working; nobody can open the event in the app any more. An operator removed this way who never signed in and is on no other event is deleted too, with their sign-in links: they were only ever invited.
+- **Events it operates** log its leaving (`member.removed`, `by` its own ID), which ends any stream of the event it had open.
+- **Its sign-in links, sessions and memberships** are deleted, then the account.
+- **Locking:** the account's row is locked first, then each event, the order a freeze takes them, so the two never deadlock. A sign-in takes the account's lock before it uses its link, so one completed while the account is being deleted finds its link gone and says so, rather than failing. Every change to an event checks the caller's role again once it holds the event's lock (`EventService.authorize_locked` / `lock_for`), so a request that was waiting can't write to an event whose owner has just gone, or as an operator just removed.
+- The audit log can't change, and it holds account IDs, never emails, so nothing in it names the person afterwards. Payments stay, for accounting; they hold Polar order IDs and amounts, not who paid.
+- Signing in again with the same address makes a new, empty account. In the web app it's the account menu's **Delete account**, confirmed by typing the address.
 
 ## Free-tier abuse limits
 

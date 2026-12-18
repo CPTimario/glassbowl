@@ -5,7 +5,6 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from glassbowl_server.errors import NotFoundError
-from glassbowl_server.repositories.event_rows import lock_event
 from glassbowl_server.repositories.logos import LogoRepository
 from glassbowl_server.rules import logos, plans
 from glassbowl_server.services.events import EventService
@@ -24,14 +23,14 @@ class LogoService:
         await self.events.authorize(event_id, Action.EDIT_EVENT)
         logo = logos.check(data)
         # Under the event's lock: a refund taking the pass away can't slip in between.
-        event = await lock_event(self.session, event_id)
+        event = (await self.events.lock_for(event_id, Action.EDIT_EVENT)).event
         plans.check_logo(event)
         digest = await LogoRepository(self.session, event_id).put(logo)
         await self.session.commit()
         return logo_url(event_id, digest)
 
     async def remove(self, event_id: uuid.UUID) -> None:
-        await self.events.authorize(event_id, Action.EDIT_EVENT)
+        await self.events.authorize_locked(event_id, Action.EDIT_EVENT)
         await LogoRepository(self.session, event_id).remove()
         await self.session.commit()
 

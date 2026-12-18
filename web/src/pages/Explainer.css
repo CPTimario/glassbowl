@@ -1,4 +1,4 @@
-/* Screens 10 (How it works) and 11 (FAQ): a 720 hero and a 768 column on 1440 boards; left-aligned
+/* Screens 11 (How it works) and 12 (FAQ): a 720 hero and a 768 column on 1440 boards; left-aligned
    on phones (390). */
 .explainer {
   display: grid;

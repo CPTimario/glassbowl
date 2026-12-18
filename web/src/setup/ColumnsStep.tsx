@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 
 import { ApiError, type Duplicate, importUpload, inspectUpload } from '../api'
-import { FileIcon } from '../components/icons'
+import { FileIcon, InfoIcon } from '../components/icons'
 import { SelectField } from '../components/ui/TextField'
 import { messageOf } from '../lib/errorMessages'
 
 import { useSetup } from './context'
-import { autoId, autoIdRange } from './ids'
+import { autoId, autoIdRange, looksPersonal } from './ids'
 import { setupPath } from './steps'
 import { StepPage } from './StepPage'
 
@@ -68,6 +68,8 @@ export function ColumnsStep() {
   const options = headers.map((header) => ({ value: header, label: header }))
   const duplicates = failure instanceof ApiError && failure.code === 'duplicate_ids' ? duplicatesOf(failure) : null
   const rows = inspection.rows
+  const idValues = inspection.preview.map((cells) => cells[headers.indexOf(idColumn)] ?? '')
+  const personalId = idColumn !== NONE && looksPersonal(idColumn, idValues)
 
   return (
     <StepPage
@@ -122,6 +124,15 @@ export function ColumnsStep() {
           />
         )}
       </div>
+      {personalId && (
+        <p className="callout" role="status">
+          <InfoIcon />
+          <span>
+            “{idColumn}” looks like it holds names, emails or phone numbers. The ID column is published on the public
+            record for anyone to see, and can’t be removed later. Choose another column, or None to number the rows.
+          </span>
+        </p>
+      )}
       {duplicates && <DuplicateList duplicates={duplicates} />}
       <div className="table">
         <table>

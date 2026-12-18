@@ -69,7 +69,7 @@ const GROUPS: { title: string; questions: Question[] }[] = [
   },
 ]
 
-/** Screens 11.1 and 11.2: short answers about the draw, as two groups of questions that open in
+/** Screens 12.1 and 12.2: short answers about the draw, as two groups of questions that open in
  * place, the first of each open. Public, and needs no server. */
 export function Faq() {
   return (

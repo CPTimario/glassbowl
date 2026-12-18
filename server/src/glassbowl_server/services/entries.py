@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +16,7 @@ from glassbowl_server.errors import ConflictError
 from glassbowl_server.models import Entry
 from glassbowl_server.repositories.draws import RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
-from glassbowl_server.repositories.event_rows import lock_event
+from glassbowl_server.repositories.retention import RetentionRepository
 from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
@@ -32,6 +33,12 @@ class ImportSummary:
 class Freeze:
     count: int
     pool_root: bytes
+
+
+PRIVATE_DELETED = "entries.private_deleted"
+# Why a list's private columns were deleted before their retention period ended.
+DELETED_BY_OWNER = "owner"
+DELETED_WITH_ACCOUNT = "account deleted"
 
 
 @dataclass(frozen=True)
@@ -78,7 +85,7 @@ class EntryService:
         self, event_id: uuid.UUID, source: SourceFormat, prepared: Prepared
     ) -> ImportSummary:
         repository = self._entries(event_id)
-        event = await lock_event(self.session, event_id)
+        event = (await self.events.lock_for(event_id, Action.EDIT_EVENT)).event
         if event.frozen_at is not None:
             raise ConflictError("the entry list is frozen and can't be replaced")
         await repository.replace(prepared.entries, prepared.private_hashes)
@@ -108,6 +115,21 @@ class EntryService:
         await self.events.authorize(event_id, Action.EDIT_EVENT)
         return await self._entries(event_id).all()
 
+    async def delete_private(self, event_id: uuid.UUID) -> int:
+        """Delete the list's private columns now, as the retention sweep would later: an owner
+        honouring an entrant's request to be erased, say. IDs, private hashes and the public
+        record stay, so every draw still verifies. Returns how many entries had any."""
+        event = (await self.events.authorize_locked(event_id, Action.DELETE_PRIVATE)).event
+        if event.private_deleted_at is not None:
+            raise ConflictError("this list's private columns are already deleted")
+        if not await self._entries(event_id).count():
+            raise ConflictError("there's no entry list to delete")
+        entries = await delete_private_columns(
+            self.session, self.events, event_id, self.clock(), DELETED_BY_OWNER
+        )
+        await self.session.commit()
+        return entries
+
     async def freeze(self, event_id: uuid.UUID) -> Freeze:
         """Fix the list's IDs and order for good, and log its Merkle root."""
         await self.events.authorize(event_id, Action.EDIT_EVENT)
@@ -117,13 +139,13 @@ class EntryService:
         # take turns, so only one of them can.
         now = self.clock()
         others_live = await self.events.other_live_free_events(event_id, now)
-        event = await lock_event(self.session, event_id)
+        event = (await self.events.lock_for(event_id, Action.EDIT_EVENT)).event
         if event.frozen_at is not None:
             raise ConflictError("the entry list is already frozen")
         if event.private_deleted_at is not None:
-            # Its names went with the retention rule: a draw would show bare IDs.
+            # Its names are gone (retention, or the owner): a draw would show bare IDs.
             raise ConflictError(
-                "this list's private columns were deleted after the event; import it again first"
+                "this list's private columns were deleted; import the list again to lock it in"
             )
         entries = await repository.for_replay()  # IDs and hashes only, not 20,000 ORM objects
         if not entries:
@@ -143,3 +165,20 @@ class EntryService:
         await self.events.audit(event_id).append("entries.frozen", payload, now)
         await self.session.commit()
         return Freeze(len(entries), root)
+
+
+async def delete_private_columns(
+    session: AsyncSession, events: EventService, event_id: uuid.UUID, now: datetime, reason: str
+) -> int:
+    """Clear an event's private columns and record it, in the caller's transaction. Call under
+    the event's lock, after ``authorize``. Returns how many entries had any.
+
+    The record names who and why, never what: the columns are gone, and the record is public."""
+    entries = await RetentionRepository(session).delete_private(event_id, now)
+    payload: dict[str, CanonicalValue] = {
+        "count": entries,
+        "by": str(events.account.id),
+        "reason": reason,
+    }
+    await events.audit(event_id).append(PRIVATE_DELETED, payload, now)
+    return entries

@@ -26,7 +26,7 @@ flowchart LR
 
 | Piece | Service | Notes |
 |---|---|---|
-| API | Render free web service, Frankfurt, `api.glassbowl.app` | The container in `server/Dockerfile`: it migrates at start (no pre-deploy step on the free plan), then serves the API and the in-process batch resolver. 512 MB RAM, no shell, may restart at any time. Sleeps after 15 minutes without traffic and takes about a minute to wake. |
+| API | Render free web service, Frankfurt, `api.glassbowl.app` | The container in `server/Dockerfile`: it migrates at start (no pre-deploy step on the free plan), then serves the API and the in-process batch resolver. Its access log is off (`--no-access-log`), so Render's logs hold no visitors' IP addresses (see the privacy notice at `/privacy`). 512 MB RAM, no shell, may restart at any time. Sleeps after 15 minutes without traffic and takes about a minute to wake. |
 | Keep-alive | Cloudflare Worker cron (`*/10 * * * *`), `deploy/keepalive/` | Pings `/health`, using about 720–744 of the 750 free instance hours a month, so the API is the only free service kept warm. |
 | Database | Neon Free, AWS Frankfurt | 100 compute-hours a month, compute that sleeps after 5 minutes idle, 6-hour point-in-time restore. The app uses the pooled endpoint; migrations and `LISTEN` use the direct one. asyncpg URLs need `ssl=require` and no `channel_binding`. |
 | Web app | Cloudflare Pages, `glassbowl.app` | Built from `web/`; pnpm installs the workspace, since the app depends on the TypeScript draw engine. `www` redirects to the apex with a Cloudflare rule. |
@@ -67,7 +67,8 @@ In this order. Each service's DNS records go into Cloudflare as it asks for them
    - A **rate-limiting rule** on `/public/*/bundles/*`, backing up the server's own bundle limits.
 5. **Cloudflare Pages.** Connect the repository: root directory `web`, build command `pnpm build`, output `dist`. Pages installs the packages itself, and from `web/` pnpm installs the workspace, the TypeScript draw engine included. The build reads `VITE_API_URL` from `web/.env.production`. If the build image's pnpm isn't the one in `package.json`'s `packageManager`, set `PNPM_VERSION` to it in the project's environment variables. Custom domain `glassbowl.app`, and a redirect rule from `www`.
 6. **Keep-alive Worker.** `cd deploy/keepalive && npx wrangler login && npx wrangler deploy`. Its logs should show `ping 200` every 10 minutes.
-7. **Resend and Polar:** `mail.glassbowl.app` verified in Resend; Polar's production product and webhook at `https://api.glassbowl.app/polar/webhook` ([Plans and payments](plans-and-payments.md)).
+7. **Resend and Polar:** create the `mail.glassbowl.app` sending domain in Resend's **EU region (Ireland)** and verify it, with open and click tracking off (the privacy notice at `/privacy` lists Resend in the EU and promises no tracking). Polar's production product and webhook at `https://api.glassbowl.app/polar/webhook` ([Plans and payments](plans-and-payments.md)).
+   - In Cloudflare, keep **Bot Fight Mode** off, so `glassbowl_session` stays the only cookie. If bot protection is ever turned on, Cloudflare sets `__cf_bm`, which the privacy notice also covers.
 
 ## Checks after deploying
 

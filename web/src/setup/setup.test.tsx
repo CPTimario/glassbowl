@@ -248,6 +248,40 @@ test('an uploaded file has its columns chosen, and duplicate IDs are listed with
   expect(calls.filter((c) => c.path.endsWith('/import')).at(-1)?.body).not.toHaveProperty('id_column')
 })
 
+test('a public ID column that looks like it holds people’s details is warned about', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'POST /events/e1/entries/inspect': ok({
+      format: 'csv',
+      rows: 2,
+      headers: ['Code', 'Contact', 'Full name'],
+      preview: [
+        ['A-17', 'ana@example.com', 'Ana Cruz'],
+        ['B-04', '+63 917 555 0101', 'Ben Reyes'],
+      ],
+      sheets: [],
+      sheet: null,
+    }),
+  })
+  open('/events/e1/setup/entries')
+  await heading('Add your entries')
+  const file = new File(['Code,Contact,Full name\n'], 'list.csv', { type: 'text/csv' })
+  await act(async () => fireEvent.change(screen.getByLabelText('Choose a file'), { target: { files: [file] } }))
+  await heading('Choose what people see')
+  const warning = /looks like it holds names, emails or phone numbers/
+
+  type('Public ID column', 'Code')
+  expect(screen.queryByText(warning)).toBeNull()
+  type('Public ID column', 'Contact') // emails and phone numbers in its values
+  expect(screen.getByText(warning).textContent).toContain('“Contact”')
+  type('Public ID column', 'Full name') // its header
+  expect(screen.getByText(warning)).toBeDefined()
+  type('Public ID column', '')
+  expect(screen.queryByText(warning)).toBeNull()
+})
+
 test('the columns step without a file goes back to the entries step', async () => {
   fakeApi({ ...SIGNED_IN, 'GET /events/e1': ok(EVENT), 'GET /events/e1/entries': ok(ENTRIES) })
   const router = open('/events/e1/setup/columns')
@@ -402,6 +436,59 @@ test('the event page says when private columns are deleted, and when they were',
   open('/events/e1?tab=entries')
   // 16:30 UTC is past midnight in Manila: the day is the event's.
   await screen.findByText('Names and other private columns were deleted on 13 May 2027. Entries show their IDs.')
+})
+
+test('the owner can delete the private columns now, after confirming', async () => {
+  let deleted = false
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': () =>
+      ok(deleted ? { ...FROZEN, private_deleted_at: '2027-04-20T08:00:00Z', private_deletion_due: null } : FROZEN),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': () =>
+      ok(deleted ? { ...ENTRIES, entries: ENTRIES.entries.map((e) => ({ ...e, label: null })) } : ENTRIES),
+    'DELETE /events/e1/entries/private': () => {
+      deleted = true
+      return ok({ entries: 3 })
+    },
+  })
+  open('/events/e1?tab=entries')
+  await screen.findByText('Ana Cruz')
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete private data now' }))
+  expect(screen.getByRole('dialog', { name: 'Delete the private data now?' }).textContent).toContain(
+    'The public record stays as it is',
+  )
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete private data' })))
+
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+  await screen.findByText('Names and other private columns were deleted on 20 April 2027. Entries show their IDs.')
+  expect(screen.queryByRole('button', { name: 'Delete private data now' })).toBeNull()
+  // The table loads again, without the names.
+  await waitFor(() => expect(screen.queryByText('Ana Cruz')).toBeNull())
+})
+
+test('an owner isn’t offered to delete the private columns of an empty list', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(FROZEN),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  open('/events/e1?tab=entries')
+  await screen.findByText(/Names and other private columns are deleted on/)
+  expect(screen.queryByRole('button', { name: 'Delete private data now' })).toBeNull()
+})
+
+test('an operator sees when private columns go, but can’t delete them', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...FROZEN, role: 'operator' }),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  open('/events/e1?tab=entries')
+  await screen.findByText(/Names and other private columns are deleted on/)
+  expect(screen.queryByRole('button', { name: 'Delete private data now' })).toBeNull()
 })
 
 test('a shorter retention that deletes the names at once has to be confirmed', async () => {

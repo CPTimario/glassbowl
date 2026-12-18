@@ -16,6 +16,7 @@ class Action(StrEnum):
     DRAW = "draw"
     REDRAW = "redraw a single winner"
     VOID = "void"
+    DELETE_PRIVATE = "delete the list's private columns"
 
 
 _OPERATOR = frozenset({Action.VIEW, Action.DRAW, Action.REDRAW})

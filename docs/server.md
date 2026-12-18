@@ -16,7 +16,7 @@ flowchart TD
 ```
 
 - **Routes** (`api/`) parse requests, call one service method and shape the response. Dependencies (session, signed-in account, services, rate limits) are built in `api/deps.py`.
-- **Services** (`services/`) do one use case each: check the caller's role (`services/permissions.py`), apply the rules, append to the audit log and commit.
+- **Services** (`services/`) do one use case each: check the caller's role (`services/permissions.py`; a change checks it again under the event's lock, `EventService.authorize_locked`), apply the rules, append to the audit log and commit.
 - **Repositories** (`repositories/`) hold the SQL. `EventRepository` is built for one account and joins every query on its memberships, which is what keeps tenants apart. `event_rows.py` holds the unscoped event-row lock that serialises draws and audit appends.
 - **Rules** (`rules/`) are pure functions the services apply; **integrations** (`integrations/`) wrap outside services behind small interfaces that tests replace with fakes.
 - **Errors:** services raise the domain errors in `errors.py`, and `STATUS_CODES` there is the only place they become HTTP status codes. Anything else is a bug: `report_unexpected_errors` logs it with a short reference (`7f3a-21c0`) and answers 500 `internal_error` with `details.reference`, which the app shows for support.
@@ -54,6 +54,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `POST /auth/sign-in/complete` | anyone | Redeem a link, set the session cookie |
 | `POST /auth/sign-out` | signed in | End the session |
 | `GET /me` | signed in | The signed-in account |
+| `DELETE /me` | signed in | Delete the account, confirmed with `{"confirm": email}` (422 otherwise); events it owns lose their private columns and operators and stay as public records. 204, and the cookie is cleared |
 
 ### Events and lists
 
@@ -71,6 +72,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /events/{id}/entries` | member | The list, with each entry's private hash |
 | `GET /events/{id}/entries/export.csv` | owner | The ID-to-row export |
 | `POST /events/{id}/entries/freeze` | owner | Lock the list in |
+| `DELETE /events/{id}/entries/private` | owner | Delete the list's private columns now: `{entries}`, or 409 if already deleted or there's no list. Logs `entries.private_deleted` |
 | `PUT /events/{id}/logo`, `DELETE /events/{id}/logo` | owner | Organiser logo (paid plans) |
 | `POST /events/{id}/checkout` | owner | Start an Event Pass checkout |
 | `POST /polar/webhook` | Polar | Payment events (signed) |

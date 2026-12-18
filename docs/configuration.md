@@ -67,7 +67,7 @@ Only `GB_DATABASE_URL` is required. The production column says what a deployment
 |---|---|---|
 | `GB_LIVE_VERSION_CACHE_TTL` | `PT1S` | How long each event's public version is held in memory |
 | `GB_RETENTION_SWEEP_EVERY` | `PT1H` | How often, at most, the retention sweep runs (only when a request uses the database) |
-| `GB_RETENTION_ENABLED` | `true` | Tests turn it off and call the sweep themselves |
+| `GB_RETENTION_ENABLED` | `true` | Runs the sweep: private columns due for deletion, and used or expired sign-in links and expired sessions. Tests turn it off and call the sweep themselves |
 
 ### `GB_POLAR_*`: Event Pass checkout
 

@@ -119,6 +119,8 @@ export const completeSignIn = (token: string) =>
   request<Account>('POST', '/auth/sign-in/complete', { json: { token } })
 
 export const signOut = () => request<void>('POST', '/auth/sign-out')
+/** Deletes the signed-in account; ``confirm`` is its email address, typed again. */
+export const deleteAccount = (confirm: string) => request<void>('DELETE', '/me', { json: { confirm } })
 
 export type Role = 'owner' | 'operator'
 
@@ -270,6 +272,9 @@ export function listEntries(
 /** The ID-to-row CSV: a plain link, so the browser downloads it with the session cookie. */
 export const entriesExportUrl = (id: string) => `${API_URL}${event(id)}/entries/export.csv`
 
+/** Deletes the list's private columns now, before the retention period ends (owner only). */
+export const deletePrivateColumns = (id: string) =>
+  request<{ entries: number }>('DELETE', `${event(id)}/entries/private`)
 export const freezeEntries = (id: string) =>
   request<{ count: number; pool_root: string }>('POST', `${event(id)}/entries/freeze`)
 

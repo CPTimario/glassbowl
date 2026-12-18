@@ -1,0 +1,168 @@
+/* The privacy notice, terms and data processing terms (Penpot 13.1–13.3): a reading column on
+   the public pages' frame, like the FAQ (screen 12). */
+.legal {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.legal__main {
+  display: grid;
+  justify-items: center;
+  padding: 0 var(--space-24);
+}
+
+.legal__main > * {
+  width: 100%;
+  max-width: 768px;
+}
+
+.legal__main a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.legal__main a:hover {
+  text-decoration: underline;
+}
+
+.legal__hero {
+  display: grid;
+  gap: var(--space-16);
+  padding: var(--space-96) 0 var(--space-48);
+}
+
+.legal__hero > * {
+  margin: 0;
+}
+
+.legal__eyebrow {
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.legal__headline {
+  font-size: 3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.legal__lead {
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.legal__updated {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.legal__body {
+  display: grid;
+  gap: var(--space-32);
+}
+
+.legal-section {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.legal-section h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.legal-section h3 {
+  margin: var(--space-8) 0 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.legal-section p,
+.legal-section li {
+  line-height: 1.6;
+}
+
+.legal-section p {
+  margin: 0;
+}
+
+.legal-section ul {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding-left: var(--space-24);
+}
+
+.legal-section table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.legal-section th,
+.legal-section td {
+  padding: var(--space-8) var(--space-12) var(--space-8) 0;
+  border-bottom: var(--border-default) solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.legal-section th {
+  font-weight: 600;
+}
+
+.legal__pool {
+  margin-top: var(--space-64);
+}
+
+@media (width < 640px) {
+  .legal__hero {
+    gap: var(--space-12);
+    padding: 40px 0 var(--space-32);
+  }
+
+  .legal__headline {
+    font-size: 2rem;
+    line-height: 1.2;
+  }
+
+  .legal__lead {
+    font-size: 1rem;
+  }
+
+  .legal-section table,
+  .legal-section thead,
+  .legal-section tbody,
+  .legal-section tr,
+  .legal-section th,
+  .legal-section td {
+    display: block;
+  }
+
+  .legal-section thead {
+    display: none;
+  }
+
+  .legal-section tr {
+    padding: var(--space-8) 0;
+    border-bottom: var(--border-default) solid var(--border);
+  }
+
+  .legal-section td {
+    padding: 2px 0;
+    border: 0;
+  }
+}

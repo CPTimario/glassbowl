@@ -85,10 +85,16 @@ class AuthService:
     async def complete(self, token: str) -> SignedIn:
         """Redeem a sign-in link: the account (created on first sign-in) and a new session."""
         now = self.clock()
-        email = await self.tokens.use(_hash(token), now)
+        invalid = InvalidSignInLinkError("this sign-in link is invalid, used or expired")
+        email = await self.tokens.email_for(_hash(token), now)
         if email is None:
-            raise InvalidSignInLinkError("this sign-in link is invalid, used or expired")
+            raise invalid
+        # The account's lock before the link's, the order deleting the account takes them: a
+        # deletion that commits first has removed the link, so using it below finds nothing.
         account = await self.accounts.get_or_create(email)
+        await self.accounts.lock(account.id)
+        if await self.tokens.use(_hash(token), now) is None:
+            raise invalid
         await self.accounts.mark_verified(account.id, now)  # the link reached that inbox
         session_token = secrets.token_urlsafe(32)
         expires_at = now + self.settings.auth.session_lifetime

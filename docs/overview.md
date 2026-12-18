@@ -53,4 +53,4 @@ These are settled; changing one is a product decision, not a refactor.
 - **Presenting:** the operator picks how each batch is revealed: **whole batch** (the default; up to 10 winners per screen in a 5 × 2 grid, Next for the next 10) or **one at a time**. Either way winners appear in the committed order. The 10 is a presenting limit only; batch size isn't capped.
 - **Verification is never paywalled.** Every plan gets per-batch commitments, the Verify button, the CLI and a permanent audit link.
 - **Online only** for v1; offline mode is deferred.
-- **Data protection:** Glassbowl processes entry lists on the organiser's behalf. Data is hosted in the EU (Frankfurt), and private columns are deleted after the event (see [Entry lists](entry-lists.md)).
+- **Data protection:** Glassbowl processes entry lists on the organiser's behalf (the organiser is the controller; the terms are on `/dpa`). Data is hosted in the EU (Frankfurt), and private columns are deleted after the event, or sooner by the owner (see [Entry lists](entry-lists.md)). The privacy notice (`/privacy`) and terms of use (`/terms`) are public pages in the web app.
