@@ -29,7 +29,7 @@ flowchart LR
 | API | Render free web service, Frankfurt, `api.glassbowl.app` | The container in `server/Dockerfile`: it migrates at start (no pre-deploy step on the free plan), then serves the API and the in-process batch resolver. Its access log is off (`--no-access-log`), so Render's logs hold no visitors' IP addresses (see the privacy notice at `/privacy`). 512 MB RAM, no shell, may restart at any time. Sleeps after 15 minutes without traffic and takes about a minute to wake. |
 | Keep-alive | Cloudflare Worker cron (`*/10 * * * *`), `deploy/keepalive/` | Pings `/health`, using about 720–744 of the 750 free instance hours a month, so the API is the only free service kept warm. |
 | Database | Neon Free, AWS Frankfurt | 100 compute-hours a month, compute that sleeps after 5 minutes idle, 6-hour point-in-time restore. The app uses the pooled endpoint; migrations and `LISTEN` use the direct one. asyncpg URLs need `ssl=require` and no `channel_binding`. |
-| Web app | Cloudflare Pages, `glassbowl.app` | Built from `web/`; pnpm installs the workspace, since the app depends on the TypeScript draw engine. `www` redirects to the apex with a Cloudflare rule. |
+| Web app | Cloudflare Pages, `glassbowl.app` | Built from `web/`; pnpm installs the workspace, since the app depends on the TypeScript draw engine. The build pre-renders the public pages as HTML files and writes `sitemap.xml` and `llms.txt`; `_redirects` serves the home page at `/` (see [Web app](web.md#search-engines-link-previews-and-agents)). `www` redirects to the apex with a Cloudflare rule. |
 | DNS, proxy, cache | Cloudflare | TLS mode Full. Caches the immutable public results and bundles. |
 | Email | Resend, from `mail.glassbowl.app` | SPF and DKIM records unproxied in Cloudflare DNS, plus a DMARC record. Free plan: 100 emails a day. |
 | Inbound mail | Cloudflare Email Routing | `hello@glassbowl.app` for help, such as a payment that's slow to arrive. |
@@ -71,6 +71,8 @@ In this order. Each service's DNS records go into Cloudflare as it asks for them
    - In Cloudflare, keep **Bot Fight Mode** off, so `glassbowl_session` stays the only cookie. If bot protection is ever turned on, Cloudflare sets `__cf_bm`, which the privacy notice also covers.
 
 ## Checks after deploying
+
+The web app: `curl -s https://glassbowl.app/` and `/pricing` return the page's content and its own `<title>` (the home page through the `_redirects` rewrite), `curl -s https://glassbowl.app/events` returns the shell with `noindex`, `/robots.txt`, `/sitemap.xml` and `/llms.txt` are served, and a link preview (e.g. opengraph.xyz) shows the image and title for the home and pricing pages. Submit the sitemap in Google Search Console once the domain is verified there.
 
 From #28: a sign-in link from production reaches an inbox and signs in; Neon shows compute suspended while the app is idle (record a week's CU-hours); memory stays within 512 MB during a draw; a load test of 500 simulated phones polling the version endpoint every 2 s; whether Cloudflare honours a 1 s `s-maxage`; a 3,000-entry import and a 50-batch round on the free instance; the database cost and peak connections of a large event day.
 

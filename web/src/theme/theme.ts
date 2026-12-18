@@ -62,7 +62,9 @@ function subscribe(listener: () => void): () => void {
 
 /** The theme in force, and a way to switch to the other one. */
 export function useTheme(): { theme: Theme; toggle: () => void } {
-  const theme = useSyncExternalStore(subscribe, currentTheme)
+  // On the server (the build's pre-render) and while hydrating, light: the device's setting is
+  // only known in the browser, which renders again with it straight after.
+  const theme = useSyncExternalStore(subscribe, currentTheme, () => 'light' as const)
   const toggle = useCallback(() => chooseTheme(currentTheme() === 'dark' ? 'light' : 'dark'), [])
   return { theme, toggle }
 }

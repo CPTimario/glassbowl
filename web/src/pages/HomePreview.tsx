@@ -29,7 +29,9 @@ const LAST_TICK = CYCLE * BATCHES.length + COUNTDOWN
 /** Where it rests, and starts: the first batch's winners on screen. */
 const RESTING_TICK = COUNTDOWN
 
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+// No window while the build pre-renders the home page: render it in motion, as most see it.
+const reducedMotion = () =>
+  typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
 
 /** The ticking clock behind the preview: one tick a second while playing, paused while the tab
  * is hidden, and never running when the person prefers reduced motion. */
