@@ -98,6 +98,9 @@ def create_app(
         sign_in_per_email=RateLimiter("sign-in links", settings.limits.sign_in_per_email, clock),
         sign_in_per_ip=RateLimiter("sign-in requests", settings.limits.sign_in_per_ip, clock),
         sign_in_overall=RateLimiter("sign-in links", settings.limits.sign_in_overall, clock),
+        sign_in_codes_per_ip=RateLimiter(
+            "sign-in codes", settings.limits.sign_in_codes_per_ip, clock
+        ),
         imports_per_account=RateLimiter("uploads", settings.limits.imports_per_account, clock),
     )
     install_error_handlers(app)

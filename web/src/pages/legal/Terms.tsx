@@ -28,7 +28,7 @@ export function Terms() {
 
       <Section id="accounts" title="Your account">
         <ul>
-          <li>You sign in with a one-time link sent to your email, so keep your email account secure.</li>
+          <li>You sign in with a one-time code or link sent to your email, so keep your email account secure.</li>
           <li>You must be at least 16, and old enough to agree to these terms where you live.</li>
           <li>You are responsible for what happens under your account, including what operators you invite do.</li>
           <li>You can delete your account at any time from the app.</li>

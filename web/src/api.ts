@@ -118,6 +118,10 @@ export const requestSignIn = (email: string) =>
 export const completeSignIn = (token: string) =>
   request<Account>('POST', '/auth/sign-in/complete', { json: { token } })
 
+/** Signs in with the code from the sign-in email, as its link does. */
+export const signInWithCode = (email: string, code: string) =>
+  request<Account>('POST', '/auth/sign-in/code', { json: { email, code } })
+
 export const signOut = () => request<void>('POST', '/auth/sign-out')
 /** Deletes the signed-in account; ``confirm`` is its email address, typed again. */
 export const deleteAccount = (confirm: string) => request<void>('DELETE', '/me', { json: { confirm } })

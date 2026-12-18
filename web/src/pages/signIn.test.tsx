@@ -1,0 +1,156 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+import { routes } from '../routes'
+import { type Call, type Replies, fakeApi } from '../test/fakeApi'
+
+const HEALTHY = { status: 200, body: { status: 'ok' } }
+const SIGNED_OUT = { status: 401, body: { error: { code: 'unauthenticated', message: 'sign in' } } }
+const ACCOUNT = { id: 'a1', email: 'org@example.com' }
+const SIGNED_IN = { status: 200, body: ACCOUNT }
+const codeError = (code: string, details?: unknown) => ({ status: 401, body: { error: { code, message: code, details } } })
+
+beforeEach(() => {
+  vi.unstubAllGlobals()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+/** Opens sign-in, asks for a code for org@example.com and waits for the code screen. */
+async function toCodeScreen(replies: Replies) {
+  const calls = fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': SIGNED_OUT,
+    'POST /auth/sign-in': { status: 202 },
+    'GET /events': { status: 200, body: [] },
+    ...replies,
+  })
+  const router = createMemoryRouter(routes, { initialEntries: ['/sign-in'] })
+  render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  )
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'org@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in code' }))
+  await screen.findByRole('heading', { name: 'Check your email' })
+  return { calls, router }
+}
+
+const box = (n: number) => screen.getByLabelText(`Digit ${n} of 6`) as HTMLInputElement
+const boxes = () => [1, 2, 3, 4, 5, 6].map(box)
+const codeCalls = (calls: Call[]) => calls.filter((c) => c.path === '/auth/sign-in/code')
+
+async function type(code: string) {
+  for (const [i, digit] of [...code].entries()) {
+    await act(async () => fireEvent.change(box(i + 1), { target: { value: digit } }))
+  }
+}
+
+test('typing the code box by box signs in once the last box is filled', async () => {
+  const { calls, router } = await toCodeScreen({ 'POST /auth/sign-in/code': SIGNED_IN })
+  expect(box(1).getAttribute('autocomplete')).toBe('one-time-code')
+  expect(box(1).getAttribute('inputmode')).toBe('numeric')
+  expect(screen.getByText('org@example.com', { selector: 'strong' })).toBeDefined()
+
+  await type('48120')
+  expect(codeCalls(calls)).toHaveLength(0)
+  expect(document.activeElement).toBe(box(6))
+  await type('48120' + '3')
+
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(router.state.location.pathname).toBe('/events')
+  expect(codeCalls(calls).map((c) => c.body)).toEqual([
+    { email: 'org@example.com', code: '481203' },
+  ])
+})
+
+test('pasting the code as the email shows it fills every box and signs in', async () => {
+  const { calls } = await toCodeScreen({ 'POST /auth/sign-in/code': SIGNED_IN })
+  await act(async () => fireEvent.paste(box(1), { clipboardData: { getData: () => ' 481 203 ' } }))
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(codeCalls(calls)).toHaveLength(1)
+  expect(codeCalls(calls)[0]?.body).toEqual({ email: 'org@example.com', code: '481203' })
+})
+
+test('autofill puts the whole code in the first box, and it spreads across them', async () => {
+  const { calls } = await toCodeScreen({ 'POST /auth/sign-in/code': SIGNED_IN })
+  await act(async () => fireEvent.change(box(1), { target: { value: '481203' } }))
+  await screen.findByRole('heading', { name: 'Your events' })
+  expect(codeCalls(calls)[0]?.body).toEqual({ email: 'org@example.com', code: '481203' })
+})
+
+test('a wrong code marks every box and counts the tries left; fixing it waits for Sign in', async () => {
+  let left = 4
+  const { calls } = await toCodeScreen({
+    'POST /auth/sign-in/code': () => codeError('wrong_sign_in_code', { attempts_left: left-- }),
+  })
+  await type('000000')
+  expect((await screen.findByRole('alert')).textContent).toBe('That code isn’t right. 4 tries left.')
+  for (const b of boxes()) expect(b.getAttribute('aria-invalid')).toBe('true')
+
+  await act(async () => fireEvent.change(box(6), { target: { value: '1' } }))
+  expect(codeCalls(calls)).toHaveLength(1) // editing a full code doesn't send it
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign in' })))
+  expect((await screen.findByRole('alert')).textContent).toBe('That code isn’t right. 3 tries left.')
+  expect(codeCalls(calls)).toHaveLength(2)
+})
+
+test('too many tries clears the boxes and offers a new code at once', async () => {
+  const { calls } = await toCodeScreen({ 'POST /auth/sign-in/code': codeError('sign_in_code_spent') })
+  await type('000000')
+  expect((await screen.findByRole('alert')).textContent).toBe('Too many wrong codes. Send a new one.')
+  for (const b of boxes()) {
+    expect(b.value).toBe('')
+    expect(b.disabled).toBe(true)
+  }
+  expect((screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement).disabled).toBe(true)
+
+  const resend = screen.getByRole('button', { name: 'Send a new code' }) as HTMLButtonElement
+  expect(resend.disabled).toBe(false) // no cooldown once the code is spent
+  await act(async () => fireEvent.click(resend))
+  await screen.findByText('Sent. The newest code is the one to use.')
+  expect(calls.filter((c) => c.path === '/auth/sign-in')).toHaveLength(2)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(box(1).disabled).toBe(false)
+})
+
+test('an expired code says so and offers a new one', async () => {
+  await toCodeScreen({ 'POST /auth/sign-in/code': codeError('sign_in_code_expired') })
+  await type('481203')
+  expect((await screen.findByRole('alert')).textContent).toBe('That code has expired. Send a new one.')
+  expect((screen.getByRole('button', { name: 'Send a new code' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('too many codes tried from here says how long to wait', async () => {
+  await toCodeScreen({
+    'POST /auth/sign-in/code': {
+      status: 429,
+      body: { error: { code: 'rate_limited', message: 'too many', details: { limit: 'sign-in codes', retry_after: 90 } } },
+    },
+  })
+  await type('481203')
+  expect((await screen.findByRole('alert')).textContent).toBe('Too many codes were tried. Try again in 2 minutes.')
+})
+
+test('a new code can be sent once the cooldown has counted down', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true }) // real waits still pass, for the screens to load
+  await toCodeScreen({})
+  const waiting = screen.getByRole('button', { name: 'Send a new code in 1:00' }) as HTMLButtonElement
+  expect(waiting.disabled).toBe(true)
+  await act(() => vi.advanceTimersByTimeAsync(18_000))
+  expect(screen.getByRole('button', { name: 'Send a new code in 0:42' })).toBeDefined()
+  await act(() => vi.advanceTimersByTimeAsync(42_000))
+  const ready = screen.getByRole('button', { name: 'Send a new code' }) as HTMLButtonElement
+  expect(ready.disabled).toBe(false)
+
+  await act(async () => fireEvent.click(ready))
+  vi.useRealTimers()
+  await screen.findByText('Sent. The newest code is the one to use.')
+  expect((screen.getByRole('button', { name: /^Send a new code in / }) as HTMLButtonElement).disabled).toBe(true)
+})

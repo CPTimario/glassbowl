@@ -22,7 +22,7 @@ just serve             # the API on http://localhost:8000, with reload
 just web               # the web app on http://localhost:5173, calling the local API
 ```
 
-The local database trusts connections and listens on 127.0.0.1 only, so there are no passwords anywhere in the repository. Locally, sign-in links are written to the API's log (`GB_EMAIL_LOG_ONLY=true` in `.env.example`): copy the link from there.
+The local database trusts connections and listens on 127.0.0.1 only, so there are no passwords anywhere in the repository. Locally, sign-in emails are written to the API's log (`GB_EMAIL_LOG_ONLY=true` in `.env.example`): copy the code or the link from there.
 
 `just serve-fixture` runs the API drawing against made-up beacons instead of drand, for working offline. Never deploy with it (the app refuses where it looks deployed).
 

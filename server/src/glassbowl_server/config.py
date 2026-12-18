@@ -49,9 +49,10 @@ class AppSettings(BaseModel):
 
 
 class AuthSettings(BaseModel):
-    """``GB_AUTH_*``: sign-in links and sessions."""
+    """``GB_AUTH_*``: sign-in links and codes, and sessions."""
 
     sign_in_link_lifetime: timedelta = timedelta(minutes=15)
+    """How long a sign-in email's link and code work (they're sent together)."""
     session_lifetime: timedelta = timedelta(days=30)
 
     secure_cookies: bool = True
@@ -174,6 +175,10 @@ class LimitSettings(BaseModel):
     sign_in_overall: RateEnv = Rate(90, timedelta(days=1))
     """Sign-in links sent in all, kept under the email provider's daily quota (Resend's free
     plan sends 100 a day) so other email still goes out. Raise it with the plan."""
+
+    sign_in_codes_per_ip: RateEnv = Rate(30, timedelta(hours=1))
+    """Sign-in codes tried from one IP address (an IPv6 /64), right or wrong, against guessing
+    codes across many addresses. Each code also allows only 5 tries of its own."""
 
     imports_per_account: RateEnv = Rate(60, timedelta(hours=1))
     """List uploads (inspect, import and paste) by one account. Counted once the upload has

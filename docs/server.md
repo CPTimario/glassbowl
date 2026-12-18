@@ -50,8 +50,9 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 
 | Route | Who | Does |
 |---|---|---|
-| `POST /auth/sign-in` | anyone | Email a sign-in link (always 202) |
+| `POST /auth/sign-in` | anyone | Email a sign-in link and code (always 202) |
 | `POST /auth/sign-in/complete` | anyone | Redeem a link, set the session cookie |
+| `POST /auth/sign-in/code` | anyone | Sign in with `{email, code}` instead, as the link does |
 | `POST /auth/sign-out` | signed in | End the session |
 | `GET /me` | signed in | The signed-in account |
 | `DELETE /me` | signed in | Delete the account, confirmed with `{"confirm": email}` (422 otherwise); events it owns lose their private columns and operators and stay as public records. 204, and the cookie is cleared |

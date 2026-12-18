@@ -1,16 +1,19 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 
-import { ApiError, completeSignIn, requestSignIn } from '../api'
+import { type Account, ApiError, completeSignIn, requestSignIn, signInWithCode } from '../api'
 import { useAuth } from '../auth/context'
 import { ArrowLeftIcon, MailIcon, RedrawIcon } from '../components/icons'
 import { Button } from '../components/ui/Button'
 import { buttonClass } from '../components/ui/buttonClass'
+import { emptyCode } from '../components/ui/code'
+import { CodeField } from '../components/ui/CodeField'
 import { TextField } from '../components/ui/TextField'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { eventsPath } from '../paths'
 
-/** ``/sign-in``: ask for a sign-in link; ``/sign-in?token=…`` (the link) completes sign-in. */
+/** ``/sign-in``: ask for a sign-in email, then enter its code; ``/sign-in?token=…`` (the email's
+ * link) completes sign-in directly. */
 export function SignIn() {
   const [params] = useSearchParams()
   const token = params.get('token')
@@ -19,16 +22,24 @@ export function SignIn() {
 
 const TRY_AGAIN = "That didn't work. Try again in a moment."
 
-/** Why asking for a link failed: too many asked for lately (the API says how long to wait), or
- * anything else. */
-function failureOf(error: unknown): string {
-  if (!(error instanceof ApiError) || error.status !== 429) return TRY_AGAIN
+/** How long until "Send a new code" works again after one is sent. */
+const RESEND_COOLDOWN_SECONDS = 60
+
+/** "Try again in 11 minutes", from a 429's ``retry_after``. */
+function waitOf(error: ApiError): string {
   const { retry_after: seconds } = (error.details ?? {}) as { retry_after?: number }
   const minutes = Math.max(1, Math.ceil((seconds ?? 60) / 60))
-  return `Too many sign-in links were asked for. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+  return `Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
 }
 
-/** Screen 2.1, then 2.2 once the link is on its way. */
+/** Why asking for a sign-in email failed: too many asked for lately (the API says how long to
+ * wait), or anything else. */
+function failureOf(error: unknown): string {
+  if (!(error instanceof ApiError) || error.status !== 429) return TRY_AGAIN
+  return `Too many sign-in emails were asked for. ${waitOf(error)}`
+}
+
+/** Screen 2.1, then the code screen once the email is on its way. */
 function RequestLink() {
   const { account } = useAuth()
   const [email, setEmail] = useState('')
@@ -49,7 +60,7 @@ function RequestLink() {
   }
 
   if (state === 'sent') {
-    return <CheckEmail email={email} onChangeEmail={() => setState('idle')} />
+    return <EnterCode email={email} onChangeEmail={() => setState('idle')} />
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -59,7 +70,7 @@ function RequestLink() {
     <>
       <div className="auth__heading">
         <h1 className="display">Sign in</h1>
-        <p className="lead">We’ll email you a link. No password to remember.</p>
+        <p className="lead">We’ll email you a code and a link. No password to remember.</p>
       </div>
       <form className="auth__form" onSubmit={submit}>
         <TextField
@@ -73,7 +84,7 @@ function RequestLink() {
           onChange={(event) => setEmail(event.target.value)}
         />
         <Button type="submit" className="auth__primary" disabled={state === 'sending'}>
-          Email me a sign-in link
+          Email me a sign-in code
         </Button>
         {state === 'failed' && (
           <p role="alert" className="alert">
@@ -82,29 +93,117 @@ function RequestLink() {
         )}
       </form>
       <p className="small muted">
-        New here? The same link creates your account. Events up to 1,000 entries are free;{' '}
+        New here? Signing in creates your account. Events up to 1,000 entries are free;{' '}
         <Link to="/pricing">see pricing</Link>.
       </p>
     </>
   )
 }
 
-/** Screen 2.2. */
-function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: () => void }) {
-  const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
-  const [failure, setFailure] = useState(TRY_AGAIN)
+type CodeProblem =
+  | { kind: 'wrong'; attemptsLeft: number }
+  | { kind: 'spent' | 'expired' }
+  | { kind: 'other'; message: string }
 
-  const sendAgain = async () => {
+/** What the API's answer to a code means for the screen. */
+function problemOf(error: unknown): CodeProblem {
+  if (error instanceof ApiError) {
+    if (error.code === 'wrong_sign_in_code') {
+      const { attempts_left: attemptsLeft } = (error.details ?? {}) as { attempts_left?: number }
+      return { kind: 'wrong', attemptsLeft: attemptsLeft ?? 0 }
+    }
+    if (error.code === 'sign_in_code_spent') return { kind: 'spent' }
+    if (error.code === 'sign_in_code_expired') return { kind: 'expired' }
+    if (error.status === 429) return { kind: 'other', message: `Too many codes were tried. ${waitOf(error)}` }
+  }
+  return { kind: 'other', message: "Signing in didn't work. Try again in a moment." }
+}
+
+function messageOf(problem: CodeProblem): string {
+  switch (problem.kind) {
+    case 'wrong':
+      return `That code isn’t right. ${problem.attemptsLeft} ${problem.attemptsLeft === 1 ? 'try' : 'tries'} left.`
+    case 'spent':
+      return 'Too many wrong codes. Send a new one.'
+    case 'expired':
+      return 'That code has expired. Send a new one.'
+    case 'other':
+      return problem.message
+  }
+}
+
+/** Seconds until ``until`` (a ``Date.now()`` time), counting down each second while above zero. */
+const secondsUntil = (until: number) => Math.max(0, Math.ceil((until - Date.now()) / 1000))
+
+function useSecondsLeft(until: number): number {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTick((tick) => tick + 1) // re-render to read the clock again
+      if (secondsUntil(until) === 0) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [until])
+  return secondsUntil(until)
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+/** The code screen: the six boxes from the sign-in email, a new code after a cooldown. The link
+ * in the same email still signs in on its own. */
+function EnterCode({ email, onChangeEmail }: { email: string; onChangeEmail: () => void }) {
+  const { setAccount } = useAuth()
+  const navigate = useNavigate()
+  const [code, setCode] = useState(emptyCode)
+  const [problem, setProblem] = useState<CodeProblem | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+  const [resendFailure, setResendFailure] = useState(TRY_AGAIN)
+  const [cooldownUntil, setCooldownUntil] = useState(() => Date.now() + RESEND_COOLDOWN_SECONDS * 1000)
+  const cooldown = useSecondsLeft(cooldownUntil)
+
+  // Spent or expired: only a new code helps, so it's offered at once.
+  const dead = problem?.kind === 'spent' || problem?.kind === 'expired'
+  const complete = code.every((digit) => digit !== '')
+
+  const signIn = async (entered: string) => {
+    if (submitting) return
+    setSubmitting(true)
+    let account: Account | null = null
+    try {
+      account = await signInWithCode(email, entered)
+    } catch (error) {
+      const found = problemOf(error)
+      setProblem(found)
+      if (found.kind === 'spent' || found.kind === 'expired') setCode(emptyCode())
+    }
+    setSubmitting(false)
+    if (account) {
+      setAccount(account)
+      navigate(eventsPath, { replace: true })
+    }
+  }
+
+  const sendNew = async () => {
     setResend('sending')
     try {
       await requestSignIn(email)
       setResend('sent')
+      setProblem(null)
+      setCode(emptyCode())
+      setCooldownUntil(Date.now() + RESEND_COOLDOWN_SECONDS * 1000)
     } catch (error) {
-      setFailure(failureOf(error))
+      setResendFailure(failureOf(error))
       setResend('failed')
     }
   }
 
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (complete) void signIn(code.join(''))
+  }
+
+  const canResend = (dead || cooldown === 0) && resend !== 'sending'
   return (
     <>
       <div className="auth__tile">
@@ -113,23 +212,40 @@ function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: ()
       <div className="auth__heading">
         <h1 className="display">Check your email</h1>
         <p className="lead">
-          We sent a sign-in link to <strong>{email}</strong>. It works once and expires in 15
-          minutes.
+          We sent a code and a sign-in link to <strong>{email}</strong>. Enter the code here, or open the link.
+          Either works once, for 15 minutes.
         </p>
       </div>
-      <div className="auth__actions">
-        <Button variant="secondary" onClick={onChangeEmail}>
+      <form className="auth__form" onSubmit={submit}>
+        <CodeField
+          label="Code"
+          value={code}
+          onChange={(next) => {
+            setCode(next)
+            if (problem?.kind === 'other') setProblem(null)
+          }}
+          onComplete={(entered) => void signIn(entered)}
+          error={problem ? messageOf(problem) : undefined}
+          disabled={dead}
+          autoFocus
+        />
+        <Button type="submit" className="auth__primary" disabled={dead || submitting || !complete}>
+          Sign in
+        </Button>
+      </form>
+      <div className="auth__actions auth__actions--links">
+        <Button variant="ghost" disabled={!canResend} onClick={() => void sendNew()}>
+          <RedrawIcon />
+          {canResend || resend === 'sending' ? 'Send a new code' : `Send a new code in ${clock(cooldown)}`}
+        </Button>
+        <Button variant="ghost" onClick={onChangeEmail}>
           <ArrowLeftIcon />
           Use a different email
         </Button>
-        <Button variant="ghost" disabled={resend === 'sending'} onClick={() => void sendAgain()}>
-          <RedrawIcon />
-          Send it again
-        </Button>
       </div>
       <p role="status" className={resend === 'failed' ? 'alert' : 'small muted'}>
-        {resend === 'sent' && 'Sent again. The newest link is the one to use.'}
-        {resend === 'failed' && failure}
+        {resend === 'sent' && 'Sent. The newest code is the one to use.'}
+        {resend === 'failed' && resendFailure}
       </p>
     </>
   )

@@ -37,6 +37,7 @@ DARK_CSS = """@media (prefers-color-scheme: dark) {
   .gb-border { border-color: #2a4253 !important; }
   .gb-button { background: #3fd1c4 !important; }
   .gb-on-primary { color: #0b1d2a !important; }
+  .gb-code { background: #0b1d2a !important; border-color: #2a4253 !important; }
 }"""
 
 SANS = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
@@ -45,9 +46,17 @@ MONO = "'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace"
 
 @dataclass(frozen=True)
 class SignInLink:
+    """The sign-in email: a one-time link and code, either of which signs in."""
+
     to: str
     link: str
+    code: str
     minutes: int
+
+
+def grouped(code: str) -> str:
+    """A code as the email shows it, in two groups of three: ``481 203``."""
+    return f"{code[:3]} {code[3:]}"
 
 
 @dataclass(frozen=True)
@@ -58,34 +67,42 @@ class OperatorInvite:
 
 
 def sign_in_link(email: SignInLink, app_url: str) -> EmailMessage:
+    """The code first, large, then the link. The code stays out of the subject and preheader, so
+    it doesn't show in notifications or on a lock screen."""
     minutes = f"{email.minutes} minutes"
     to = _bold(email.to)
+    once = f"The code and the link work once, for {minutes}. Either one signs you in."
     card = "".join(
         [
             _heading("Sign in to Glassbowl"),
-            _paragraph(f"Use the button below to sign in as {to}."),
+            _paragraph(f"Enter this code to sign in as {to}:"),
+            _code(grouped(email.code)),
+            _note(once, bottom=24),
+            _paragraph("Or sign in on this device:"),
             _button("Sign in to Glassbowl", email.link),
-            _note(f"The link works once, for {minutes}.", bottom=24),
             _fallback("Button not working? Paste this link into your browser:", email.link),
             _divider(),
             _note(
                 "Didn't ask to sign in? You can ignore this email. Nobody can get in without the"
-                f" link, and it stops working in {minutes}."
+                f" code or the link, and they stop working in {minutes}."
             ),
         ]
     )
     text = _text(
         app_url,
         "Sign in to Glassbowl",
-        f"Use this link to sign in as {email.to}:",
+        f"Enter this code to sign in as {email.to}:",
+        grouped(email.code),
+        "Or use this link:",
         email.link,
-        f"The link works once, for {minutes}.",
-        "Didn't ask to sign in? You can ignore this email.\nNobody can get in without the link.",
+        once,
+        "Didn't ask to sign in? You can ignore this email.\nNobody can get in without the code"
+        " or the link.",
     )
-    preheader = f"Sign in as {email.to}. The link works once, for {minutes}."
+    preheader = f"Sign in as {email.to}. Your code and link work once, for {minutes}."
     return EmailMessage(
         to=email.to,
-        subject="Your Glassbowl sign-in link",
+        subject="Your Glassbowl sign-in code",
         body=text,
         html=_page(preheader, card, app_url),
     )
@@ -95,17 +112,23 @@ def operator_invite(email: OperatorInvite, app_url: str) -> EmailMessage:
     """Links to the ordinary sign-in page, not a one-time link: the invite stands even if this
     email is lost."""
     sign_in = f"{app_url}/sign-in"
+    site = app_url.removeprefix("https://").removeprefix("http://")
+    how = (
+        f"Sign in at {site} with this email. We'll email you a code and a link; either one signs"
+        " you in."
+    )
     note = (
         "Don't know who this is? You can ignore this email, and the event's owner can remove"
-        " you. Nobody can sign in as you without a link sent to this address."
+        " you. Nobody can sign in as you without a code or link sent to this address."
     )
     card = "".join(
         [
             _heading(f"You're an operator on {escape(email.event_name)}"),
             _paragraph(
-                f"{_bold(email.inviter)} added you as an operator of {_bold(email.event_name)}."
-                f" Sign in with this email address, {_bold(email.to)}, to help run its draws."
+                f"{_bold(email.inviter)} added you as an operator of {_bold(email.event_name)}"
+                f" ({_bold(email.to)}), to help run its draws."
             ),
+            _paragraph(escape(how, quote=False)),
             _button("Sign in to Glassbowl", sign_in),
             _fallback("Button not working? Go to:", sign_in),
             _divider(),
@@ -115,8 +138,9 @@ def operator_invite(email: OperatorInvite, app_url: str) -> EmailMessage:
     text = _text(
         app_url,
         f"You're an operator on {email.event_name}",
-        f"{email.inviter} added you as an operator of {email.event_name}. Sign in with this"
-        f" email address, {email.to}, to help run its draws:",
+        f"{email.inviter} added you as an operator of {email.event_name} ({email.to}), to help"
+        " run its draws.",
+        how,
         sign_in,
         note,
     )
@@ -172,6 +196,18 @@ def _button(label: str, href: str) -> str:
         f"font-family:{SANS};font-size:16px;line-height:24px;font-weight:600;color:{WHITE};"
         f'text-decoration:none;border-radius:8px;">{escape(label)}</a>'
         "</td></tr></table>"
+    )
+
+
+def _code(code: str) -> str:
+    """The sign-in code, large and in mono, in a box of its own."""
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0" border="0"'
+        ' style="margin:0 0 16px;border-collapse:separate;">'
+        f'<tr><td class="gb-code gb-text" bgcolor="{SURFACE}" style="padding:12px 24px;'
+        f"border:1px solid {BORDER};border-radius:8px;background:{SURFACE};font-family:{MONO};"
+        f'font-size:32px;line-height:40px;font-weight:600;letter-spacing:4px;color:{TEXT};">'
+        f"{escape(code)}</td></tr></table>"
     )
 
 

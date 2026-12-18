@@ -59,14 +59,19 @@ class Account(Base):
 
 
 class SignInToken(Base):
-    """A one-time sign-in link. Only the SHA-256 of the token is stored."""
+    """One sign-in request: a one-time link and a one-time code, sent in the same email. Only
+    hashes of the two are stored. Using either sets ``used_at``, which spends both."""
 
     __tablename__ = "sign_in_tokens"
 
     token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
-    email: Mapped[str] = mapped_column(String(320))
+    email: Mapped[str] = mapped_column(String(320), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
+    """SHA-256 of the code, salted with ``token_hash`` (``services/auth.py``)."""
+    code_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    """Codes tried against this row, right or wrong; at the limit, the row is spent."""
 
 
 class Session(Base):

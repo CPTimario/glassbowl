@@ -114,6 +114,7 @@ class RateLimits:
     sign_in_per_email: RateLimiter
     sign_in_per_ip: RateLimiter
     sign_in_overall: RateLimiter
+    sign_in_codes_per_ip: RateLimiter
     imports_per_account: RateLimiter
 
 
