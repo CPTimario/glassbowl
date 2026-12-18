@@ -1,9 +1,11 @@
-"""Accounts, sign-in links and sessions: identity, which sits above any one tenant."""
+"""Accounts, sign-in links and codes, and sessions: identity, which sits above any one tenant."""
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy import ColumnElement, delete, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,13 +58,77 @@ class AccountRepository:
         )
 
 
+@dataclass(frozen=True)
+class CodeTry:
+    """A live sign-in row a code is being tried against, its attempts counting this try."""
+
+    token_hash: bytes
+    code_hash: bytes
+    attempts: int
+
+
 class SignInTokenRepository:
+    """Sign-in rows: each holds one emailed link and code, spent together by ``used_at``."""
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def add(self, token_hash: bytes, email: str, expires_at: datetime) -> None:
-        self.session.add(SignInToken(token_hash=token_hash, email=email, expires_at=expires_at))
+    async def add(
+        self, token_hash: bytes, code_hash: bytes, email: str, expires_at: datetime
+    ) -> None:
+        self.session.add(
+            SignInToken(
+                token_hash=token_hash, code_hash=code_hash, email=email, expires_at=expires_at
+            )
+        )
         await self.session.flush()
+
+    def _live(self, now: datetime) -> tuple[ColumnElement[bool], ...]:
+        return (SignInToken.used_at.is_(None), SignInToken.expires_at > now)
+
+    async def cancel_for(self, email: str, now: datetime) -> None:
+        """Spend every live link and code of ``email``: a newer request replaces them."""
+        await self.session.execute(
+            update(SignInToken)
+            .where(SignInToken.email == email, *self._live(now))
+            .values(used_at=now)
+        )
+
+    async def try_code(self, email: str, now: datetime, max_attempts: int) -> list[CodeTry]:
+        """Count one code attempt on each live row of ``email`` with tries left, and return them
+        to compare against. Counting before comparing, in one UPDATE, means concurrent guesses
+        can't get more than ``max_attempts`` between them: each waits for the row's lock and
+        then sees the count the one before left."""
+        result = await self.session.execute(
+            update(SignInToken)
+            .where(
+                SignInToken.email == email,
+                *self._live(now),
+                SignInToken.code_attempts < max_attempts,
+            )
+            .values(code_attempts=SignInToken.code_attempts + 1)
+            .returning(SignInToken.token_hash, SignInToken.code_hash, SignInToken.code_attempts)
+        )
+        return [CodeTry(*row) for row in result.all()]
+
+    async def spend(self, token_hashes: Sequence[bytes], now: datetime) -> None:
+        """Spend these rows' links and codes (too many wrong codes)."""
+        await self.session.execute(
+            update(SignInToken)
+            .where(SignInToken.token_hash.in_(token_hashes), SignInToken.used_at.is_(None))
+            .values(used_at=now)
+        )
+
+    async def out_of_attempts(self, email: str, now: datetime, max_attempts: int) -> bool:
+        """Whether ``email`` has an unexpired row whose code was tried ``max_attempts`` times."""
+        query = select(
+            exists().where(
+                SignInToken.email == email,
+                SignInToken.expires_at > now,
+                SignInToken.code_attempts >= max_attempts,
+            )
+        )
+        return bool(await self.session.scalar(query))
 
     async def email_for(self, token_hash: bytes, now: datetime) -> str | None:
         """The email of an unused, unexpired token, without using it or locking it."""

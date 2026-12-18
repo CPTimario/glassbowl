@@ -57,13 +57,13 @@ export function Privacy() {
           <tbody>
             <tr>
               <td>Your email address, and when you signed up and first signed in</td>
-              <td>To sign you in with one-time links and to send invites</td>
+              <td>To sign you in with one-time codes and links and to send invites</td>
               <td>Contract</td>
             </tr>
             <tr>
               <td>
-                Sign-in links and sessions, their codes stored only as fingerprints (hashes); a link’s record keeps
-                your email address until it’s used or expires
+                Sign-in codes, links and sessions, stored only as fingerprints (hashes); a sign-in record keeps your
+                email address, and how many times its code was tried, until it’s used or expires
               </td>
               <td>To keep you signed in, for up to 30 days</td>
               <td>Contract</td>
@@ -80,7 +80,7 @@ export function Privacy() {
             </tr>
             <tr>
               <td>Your IP address, held briefly in memory and never stored by us</td>
-              <td>To limit how often sign-in links can be requested, against abuse</td>
+              <td>To limit how often sign-in emails can be requested and codes tried, against abuse</td>
               <td>Legitimate interests (security)</td>
             </tr>
             <tr>
@@ -134,7 +134,7 @@ export function Privacy() {
             visit.
           </li>
           <li>
-            <strong>Sign-in links and sessions:</strong> a link works for 15 minutes and a session for 30 days; used and
+            <strong>Sign-in codes, links and sessions:</strong> a code and link work for 15 minutes and a session for 30 days; used and
             expired ones are deleted in the same way, within about an hour while the app is in use.
           </li>
           <li>
@@ -244,8 +244,8 @@ export function Privacy() {
 
       <Section id="security" title="How we protect it">
         <p>
-          Every connection is encrypted. Sign-in uses one-time links instead of passwords, and links and sessions are
-          stored only as hashes. Each organiser sees only their own events. The database grants the app no more than it
+          Every connection is encrypted. Sign-in uses one-time codes and links instead of passwords, and they and
+          sessions are stored only as hashes; a code allows only a few wrong tries. Each organiser sees only their own events. The database grants the app no more than it
           needs, and the public record can only ever be added to. Card details never reach Glassbowl.
         </p>
       </Section>

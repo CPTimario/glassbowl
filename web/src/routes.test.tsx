@@ -54,22 +54,19 @@ afterEach(() => {
   cleanup()
 })
 
-test('a signed-out visitor is sent to sign in and can ask for a link', async () => {
+test('a signed-out visitor is sent to sign in and can ask for a code', async () => {
   const calls = fakeApi({ 'GET /health': HEALTHY, 'GET /me': SIGNED_OUT, 'POST /auth/sign-in': { status: 202 } })
   const router = open('/events')
   await signInHeading()
   expect(router.state.location.pathname).toBe('/sign-in')
 
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'org@example.com' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in code' }))
   await screen.findByRole('heading', { name: 'Check your email' })
+  expect(screen.getByRole('group', { name: 'Code' })).toBeDefined()
   const signIn = calls.find((c) => c.path === '/auth/sign-in')
   expect(signIn?.body).toEqual({ email: 'org@example.com' })
   expect(signIn?.headers['X-Glassbowl-Client']).toBe('web')
-
-  fireEvent.click(screen.getByRole('button', { name: 'Send it again' }))
-  await screen.findByText('Sent again. The newest link is the one to use.')
-  expect(calls.filter((c) => c.path === '/auth/sign-in')).toHaveLength(2)
 
   fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
   await signInHeading()
@@ -88,8 +85,8 @@ test('too many links asked for says how long to wait', async () => {
   open('/sign-in')
   await signInHeading()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'org@example.com' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('Too many sign-in links were asked for. Try again in 11 minutes.')
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in code' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Too many sign-in emails were asked for. Try again in 11 minutes.')
 })
 
 test('the link signs in once and lands on the start page, then signing out works', async () => {

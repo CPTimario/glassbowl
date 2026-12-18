@@ -1,5 +1,6 @@
 """Test doubles shared by the server tests."""
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -42,6 +43,12 @@ class Outbox:
     def sign_in_token(self, email: str) -> str:
         link = next(word for word in self.last_to(email).body.split() if "/sign-in?" in word)
         return parse_qs(urlparse(link).query)["token"][0]
+
+    def sign_in_code(self, email: str) -> str:
+        """The code in the plain-text version, on a line of its own (``481 203``), as written."""
+        found = re.search(r"^(\d{3} \d{3})$", self.last_to(email).body, re.MULTILINE)
+        assert found, "no sign-in code in the email"
+        return found.group(1)
 
 
 @dataclass

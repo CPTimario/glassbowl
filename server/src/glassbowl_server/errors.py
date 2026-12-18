@@ -42,6 +42,24 @@ class InvalidSignInLinkError(UnauthenticatedError):
     code = "invalid_sign_in_link"
 
 
+class WrongSignInCodeError(UnauthenticatedError):
+    """The sign-in code doesn't match; ``details["attempts_left"]`` says how many tries remain."""
+
+    code = "wrong_sign_in_code"
+
+
+class SignInCodeSpentError(UnauthenticatedError):
+    """Too many wrong codes: the code and its link are spent, and a new one is needed."""
+
+    code = "sign_in_code_spent"
+
+
+class SignInCodeExpiredError(UnauthenticatedError):
+    """No live code for that address: none was asked for, or it expired, was used or replaced."""
+
+    code = "sign_in_code_expired"
+
+
 class InvalidInputError(DomainError):
     """The request is well-formed but its content can't be used, e.g. an unreadable file."""
 
