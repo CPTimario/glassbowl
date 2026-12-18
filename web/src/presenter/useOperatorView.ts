@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { ApiError, getEvent, getRoundState, type RevealMode } from '../api'
+import { ApiError, getEvent, getRoundState, type RevealMode, type RoundState } from '../api'
 
-/** What the public views leave out and the operator's own session can fill in: the event's name,
- * each winner's display label (labels are private columns) and each round's reveal mode. The
- * presenter window opens from the console in the same browser, so the session is there; without
- * one the screen shows public IDs and the default reveal mode. */
+/** What the public views leave out and the operator's own session fills in: the event's name,
+ * each winner's display label (labels are private columns), each round's reveal mode, and the
+ * rounds as the console sees them, for the control bar's next step. The presenter needs an
+ * account on the event; if the session lapses meanwhile, the screen falls back to public IDs. */
 export type OperatorView = {
   name: string | null
+  /** The size of the locked-in list. */
+  entries: number
+  rounds: RoundState[]
   /** Display labels by entry ID. */
   labels: Record<string, string>
   modes: Record<number, RevealMode>
@@ -17,13 +20,20 @@ export type OperatorView = {
   denied: boolean
 }
 
-const EMPTY: OperatorView = { name: null, labels: {}, modes: {}, version: null, denied: false }
+const EMPTY: OperatorView = { name: null, entries: 0, rounds: [], labels: {}, modes: {}, version: null, denied: false }
 
 /** Refetched whenever the public ``version`` moves, for the ``rounds`` it has. */
-export function useOperatorView(eventId: string, version: number | null, rounds: readonly number[]): OperatorView {
+export function useOperatorView(
+  eventId: string,
+  version: number | null,
+  rounds: readonly number[],
+): OperatorView & { refresh: () => void } {
   const [view, setView] = useState<OperatorView>(EMPTY)
   const denied = view.denied
   const wanted = rounds.join(',')
+  // A batch drawn from this window: fetch again at once, before the public version moves.
+  const [asked, setAsked] = useState(0)
+  const refresh = useCallback(() => setAsked((n) => n + 1), [])
 
   useEffect(() => {
     if (denied || version === null) return
@@ -42,7 +52,7 @@ export function useOperatorView(eventId: string, version: number | null, rounds:
             }
           }
         }
-        setView({ name: event.name, labels, modes, version, denied: false })
+        setView({ name: event.name, entries: event.entry_count, rounds: states, labels, modes, version, denied: false })
       })
       .catch((error: unknown) => {
         // Not signed in, or not on this event: public IDs it is. Anything else, try next time.
@@ -53,7 +63,7 @@ export function useOperatorView(eventId: string, version: number | null, rounds:
     return () => {
       current = false
     }
-  }, [eventId, version, wanted, denied])
+  }, [eventId, version, wanted, denied, asked])
 
-  return view
+  return { ...view, refresh }
 }

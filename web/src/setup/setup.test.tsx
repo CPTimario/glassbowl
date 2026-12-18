@@ -32,9 +32,9 @@ const ENTRIES = {
   total: 3,
   frozen: false,
   entries: [
-    { position: 0, id: 'E-0001', label: 'Ana Cruz', row: 2, private_hash: 'h1' },
-    { position: 1, id: 'E-0002', label: 'Ben Reyes', row: 3, private_hash: 'h2' },
-    { position: 2, id: 'E-0003', label: 'Cara Lim', row: 4, private_hash: 'h3' },
+    { position: 0, id: 'GB-0001', label: 'Ana Cruz', row: 2, private_hash: 'h1' },
+    { position: 1, id: 'GB-0002', label: 'Ben Reyes', row: 3, private_hash: 'h2' },
+    { position: 2, id: 'GB-0003', label: 'Cara Lim', row: 4, private_hash: 'h3' },
   ],
 }
 const NO_ENTRIES = { total: 0, frozen: false, entries: [] }
@@ -173,14 +173,14 @@ test('pasted lines are checked here and by the API, then lead to the ID check', 
   expect(screen.getByText('Line 2 is longer than 200 characters.')).toBeDefined()
 
   type('Or paste up to 10 lines', 'Ana Cruz\nBen Reyes\nCara Lim')
-  expect(screen.getByText(/IDs E-0001 to E-0003 are given automatically/)).toBeDefined()
+  expect(screen.getByText(/IDs GB-0001 to GB-0003 are given automatically/)).toBeDefined()
   await press('Continue')
   await heading('Check the IDs')
   expect(router.state.location.pathname).toBe('/events/e1/setup/check')
   expect(calls.filter((c) => c.path.endsWith('/paste')).at(-1)?.body).toEqual({ text: 'Ana Cruz\nBen Reyes\nCara Lim' })
 
   await screen.findByText('Ben Reyes')
-  await screen.findByText((_, element) => element?.className === 'stat__value' && element.textContent === 'E-0001 to E-0003')
+  await screen.findByText((_, element) => element?.className === 'stat__value' && element.textContent === 'GB-0001 to GB-0003')
   expect(screen.getByText('In file order')).toBeDefined()
   expect(screen.getByText('Showing 3 of 3')).toBeDefined()
   expect(screen.getByRole('link', { name: 'Download the ID list' }).getAttribute('href')).toBe(
@@ -241,7 +241,7 @@ test('an uploaded file has its columns chosen, and duplicate IDs are listed with
 
   type('Public ID column', '')
   expect(screen.getAllByRole('columnheader')[0].textContent).toBe('ID (new)Public ID')
-  expect(screen.getAllByRole('cell')[0].textContent).toBe('E-0001')
+  expect(screen.getAllByRole('cell')[0].textContent).toBe('GB-0001')
   await press('Continue')
   await heading('Check the IDs')
   expect(calls.filter((c) => c.path.endsWith('/import')).at(-1)?.body).toMatchObject({ label_column: 'Full name' })
@@ -326,7 +326,7 @@ test('locking in needs the box ticked, then the list is read-only', async () => 
   })
   const router = open('/events/e1/setup/lock')
   await heading('Lock in the list')
-  await screen.findByText('3 · IDs E-0001 to E-0003 · no duplicates')
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
   expect(screen.getByText('Spring Fair · Mon 12 Apr 2027')).toBeDefined()
   expect(screen.getByText('Raffle prizes · 10 winners')).toBeDefined()
 
@@ -339,6 +339,7 @@ test('locking in needs the box ticked, then the list is read-only', async () => 
   await screen.findByText('List locked in')
   expect(router.state.location.pathname).toBe('/events/e1')
   expect(screen.getByText('abababab…abab')).toBeDefined()
+  fireEvent.click(screen.getByRole('link', { name: 'Entries' }))
   await screen.findByText('Ben Reyes')
   expect(screen.queryByRole('button', { name: /Edit|Save|Add/ })).toBeNull()
   expect(screen.queryByRole('textbox', { name: /paste/i })).toBeNull()
@@ -360,7 +361,8 @@ test('an operator sees the list read-only, without the download or the setup ste
   const router = open('/events/e1/setup/rounds')
   await screen.findByText(/still setting this event up/)
   expect(router.state.location.pathname).toBe('/events/e1')
-  const rounds = screen.getByRole('region', { name: 'Rounds' })
+  fireEvent.click(screen.getByRole('link', { name: 'Rounds' }))
+  const rounds = await screen.findByRole('region', { name: 'Rounds' })
   expect(within(rounds).getByText('Round 1 · Raffle prizes')).toBeDefined()
   expect(screen.queryByRole('link', { name: 'Download the ID list' })).toBeNull()
 })
@@ -384,7 +386,7 @@ test('the event page says when private columns are deleted, and when they were',
     'GET /events/e1/rounds': ok([ROUND]),
     'GET /events/e1/entries': ok(ENTRIES),
   })
-  open('/events/e1')
+  open('/events/e1?tab=entries')
   // Midnight in Manila is 16:00 UTC the day before.
   await screen.findByText(
     'Names and other private columns are deleted on 27 April 2027, 14 days after the event. IDs, fingerprints and the record stay.',
@@ -397,7 +399,7 @@ test('the event page says when private columns are deleted, and when they were',
     'GET /events/e1/rounds': ok([ROUND]),
     'GET /events/e1/entries': ok(ENTRIES),
   })
-  open('/events/e1')
+  open('/events/e1?tab=entries')
   // 16:30 UTC is past midnight in Manila: the day is the event's.
   await screen.findByText('Names and other private columns were deleted on 13 May 2027. Entries show their IDs.')
 })
@@ -459,7 +461,7 @@ test('searching the list asks the API', async () => {
     'GET /events/e1/entries': ({ path }) =>
       ok(path.includes('q=ben') ? { ...ENTRIES, total: 1, entries: [ENTRIES.entries[1]] } : ENTRIES),
   })
-  open('/events/e1')
+  open('/events/e1?tab=entries')
   await screen.findByText('Cara Lim')
   type('Search entries', 'ben')
   await screen.findByText('Showing 1 of 1 matching “ben”')
@@ -608,7 +610,7 @@ test('a lock refused by Free’s one live event offers the Event Pass, and retur
     'POST /events/e1/checkout': ok({ url: 'https://sandbox.polar.sh/checkout/polar_c_test_2' }),
   })
   open('/events/e1/setup/lock')
-  await screen.findByText('3 · IDs E-0001 to E-0003 · no duplicates')
+  await screen.findByText('3 · IDs GB-0001 to GB-0003 · no duplicates')
   fireEvent.click(screen.getByLabelText('I’ve checked the list. Lock it in.'))
   await press('Lock in the list')
   const callout = await screen.findByRole('region', {

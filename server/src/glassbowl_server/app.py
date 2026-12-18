@@ -20,7 +20,7 @@ from glassbowl_server.draws.beacons import BeaconSource, DrandBeaconSource, Fixt
 from glassbowl_server.draws.replays import Replays
 from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.entries.parsing import MAX_FILE_BYTES
-from glassbowl_server.errors import install_error_handlers
+from glassbowl_server.errors import install_error_handlers, report_unexpected_errors
 from glassbowl_server.integrations.email import EmailSender, LogEmailSender, ResendEmailSender
 from glassbowl_server.integrations.payments import NoGateway, PaymentGateway, PolarGateway
 from glassbowl_server.live.broker import Broker, connect_args
@@ -101,6 +101,7 @@ def create_app(
         imports_per_account=RateLimiter("uploads", settings.limits.imports_per_account, clock),
     )
     install_error_handlers(app)
+    app.middleware("http")(report_unexpected_errors)  # innermost: inside CORS, around the routes
     app.middleware("http")(require_client_header)
     # Added after the CSRF check, so it runs before it, routing and any form parsing.
     app.add_middleware(BodySizeLimit, max_bytes=MAX_REQUEST_BYTES)

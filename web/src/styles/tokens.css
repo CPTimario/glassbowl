@@ -66,6 +66,28 @@
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 400ms;
+  --duration-lift: 800ms; /* the gold ball rising to a winner */
+  --duration-hold: 2600ms; /* a revealed winner held before the next beat */
+
+  /* Type: Penpot's type.* composites, as font shorthands plus letter spacing. */
+  --type-display: 700 40px/1.1 var(--font-sans);
+  --type-display-tracking: -0.4px;
+  --type-heading-1: 700 32px/1.2 var(--font-sans);
+  --type-heading-1-tracking: -0.32px;
+  --type-heading-2: 600 24px/1.25 var(--font-sans);
+  --type-heading-3: 600 20px/1.3 var(--font-sans);
+  --type-lead: 400 18px/1.5 var(--font-sans);
+  --type-body: 400 16px/1.5 var(--font-sans);
+  --type-body-compact: 400 15px/1.5 var(--font-sans);
+  --type-small: 500 14px/1.5 var(--font-sans);
+  --type-caption: 500 12px/1.4 var(--font-sans);
+  --type-label: 600 12px/1.4 var(--font-sans);
+  --type-label-tracking: 0.6px;
+  --type-mono: 500 14px/1.5 var(--font-mono);
+  --type-projector-label: 600 48px/1.1 var(--font-sans);
+  --type-projector-countdown: 700 72px/1.1 var(--font-sans);
+  --type-projector-winner: 700 120px/1 var(--font-sans);
+  --type-projector-hero: 700 160px/1 var(--font-sans);
 
   /* Themes: each semantic colour is light-dark(light, dark). It follows the system setting, live,
      because :root's color-scheme is "light dark", until the person picks one with the theme toggle:
@@ -108,6 +130,24 @@
   --pool-ring: light-dark(var(--teal-100), var(--slate-700));
   /* Winner tiles on the light projector: gold text on white is unreadable, so ink on gold. */
   --winner-tile: var(--gold-400);
+
+  /* Role tokens from Penpot: where a semantic colour plays a specific part. */
+  --well: light-dark(var(--slate-50), var(--slate-900)); /* a sunken area inside a card */
+  --track: light-dark(var(--slate-50), var(--slate-700)); /* a segmented control's track */
+  --stage: light-dark(var(--slate-900), var(--slate-800)); /* the dark projector preview */
+  --on-stage: light-dark(var(--slate-0), var(--slate-100));
+  --badge-pass-bg: light-dark(var(--slate-900), transparent);
+  --badge-pass-border: light-dark(transparent, var(--slate-500));
+  --badge-pass-fg: light-dark(var(--slate-0), var(--slate-100));
+  --preview-bg: var(--slate-900);
+  --preview-border: light-dark(transparent, var(--slate-700));
+  --pool-fill: light-dark(var(--slate-0), var(--slate-800));
+  --pool-ball-edge: light-dark(var(--gold-hairline), transparent);
+  --winner-fg: light-dark(var(--slate-900), var(--gold-300));
+  --qr-bg: var(--slate-0);
+  --qr-border: light-dark(var(--slate-200), transparent);
+  --qr-module: var(--slate-900);
+  --skeleton: light-dark(var(--slate-200), var(--slate-700));
 }
 
 /* Set color as well: the inherited text colour was resolved for the parent's theme. */

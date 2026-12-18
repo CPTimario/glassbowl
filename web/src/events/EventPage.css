@@ -20,9 +20,6 @@
   display: grid;
   margin: 0;
   padding: 0;
-  border: var(--border-default) solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--card);
   list-style: none;
 }
 
@@ -31,8 +28,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8) var(--space-16);
-  min-height: 56px;
-  padding: var(--space-8) 20px;
+  min-height: 72px;
+  padding: var(--space-12) 0;
 }
 
 .people__row + .people__row {
@@ -40,14 +37,151 @@
 }
 
 .people__email {
-  flex: 1 1 16rem;
-  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
   overflow-wrap: anywhere;
   font-weight: 500;
 }
 
-.people__invite {
+
+.event-page__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+
+/* Tabs (Penpot 10.1): text links on a rule; the open one is heavier and underlined. */
+.event-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-32);
+  border-bottom: var(--border-default) solid var(--border);
+}
+
+.event-tabs__tab {
+  margin-bottom: -1px;
+  padding: var(--space-12) 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.event-tabs__tab:hover {
+  color: var(--text);
+}
+
+.event-tabs__tab[aria-current='page'] {
+  border-bottom-color: var(--primary);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* People (Penpot 10.1–10.11): the list on the left, the invite card beside it. */
+.people-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 384px);
+  align-items: start;
+  gap: var(--space-24);
+}
+
+@media (max-width: 900px) {
+  .people-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.people-card {
+  display: grid;
+  gap: var(--space-16);
+  padding: var(--space-24);
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.people-card__head,
+.people-invite__head {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.people-side {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.people-invite {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.people__avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.people__who {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.people__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.people__empty,
+.people__failed,
+.people-note {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.people__failed {
   gap: var(--space-12);
-  max-width: 32rem;
+}
+
+.people-note__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.toast-region {
+  position: fixed;
+  bottom: var(--space-24);
+  left: var(--space-24);
+  z-index: 20;
+}
+
+.toast {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 28rem;
+  padding: var(--space-16) var(--space-24);
+  border-radius: var(--radius-md);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.toast p {
+  margin: 0;
+}
+
+.toast__title {
+  font-weight: 600;
 }

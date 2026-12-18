@@ -49,6 +49,10 @@ export type PanelProps = {
   nextRound: number | undefined
   /** Whether the round's latest batch is the event's newest, so it can still be redrawn or voided. */
   amendable: boolean
+  /** Whether the console's live connection is down (screen 4.7). */
+  offline: boolean
+  /** Whether the latest batch was locked in again after its random number came late (screen 4.6). */
+  relocked: boolean
 }
 
 /** The round on screen: its heading, then the pre-draw check before its first batch, or its
@@ -61,6 +65,7 @@ export function RoundPanel(props: PanelProps) {
     `${batches} ${batches === 1 ? 'batch' : 'batches'}`,
     round.prior_winners === 'EXCLUDE' ? 'earlier winners left out' : 'earlier winners can win again',
   ]
+  if (!isComplete(round)) about.push(`${round.eligible.toLocaleString('en-US')} ${round.eligible === 1 ? 'entry' : 'entries'} can win`)
   const started = round.batches.length > 0
   const isCurrent = round.number === current?.number
 
@@ -140,8 +145,9 @@ function FirstBatch(props: PanelProps) {
   )
 }
 
-/** Screens 4.2 and 4.3: drawing the round's batches, then its results: the batch on screen, what
- * can be done next, then every batch so far. */
+/** Screens 4.2–4.7: drawing the round's batches. A drawn batch's winners come first, then what
+ * can be done next; a batch waiting for its random number shows its countdown under the actions,
+ * as do the notes about a late random number or a lost connection. Every batch so far comes last. */
 function Drawing(props: PanelProps) {
   const { round, current, owner, lockedAt, now, presenter, drawing, failure } = props
   const latest = latestBatch(round)
@@ -159,7 +165,6 @@ function Drawing(props: PanelProps) {
           {failure}
         </p>
       )}
-      {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} />}
       {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
       {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
       <div className="console__actions">
@@ -201,6 +206,21 @@ function Drawing(props: PanelProps) {
           </Button>
         )}
       </div>
+      {props.relocked && waiting && latest && (
+        <p className="callout">
+          The random number didn’t arrive in time. That lock-in was set aside with nothing revealed, and Batch {latest.batch} is
+          locked in again. The audit record shows both.
+        </p>
+      )}
+      {props.offline && (
+        <p className="console__offline">
+          Connection lost. Reconnecting…{' '}
+          {waiting && latest
+            ? `Nothing is lost: Batch ${latest.batch} is still drawn when its random number arrives, and the projector keeps its own connection.`
+            : 'The result of any batch the server finishes meanwhile shows when it’s back.'}
+        </p>
+      )}
+      {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} again={props.relocked} />}
       {round.batches.length > 0 && <BatchTable batches={round.batches} now={now} />}
     </>
   )

@@ -56,6 +56,8 @@
   font-size: 48px;
   font-weight: 700;
   line-height: 1.15;
+  max-width: 560px;
+  text-wrap: balance;
 }
 
 .auth__sub {

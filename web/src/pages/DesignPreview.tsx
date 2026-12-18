@@ -14,21 +14,21 @@ import './DesignPreview.css'
 
 const FINGERPRINT = '9f3a71c0d2e84b6a1f0c5d7e9b3a2c4d6e8f0a1b3c5d7e9f1a2b4c6d8e0fc21e'
 const WINNERS = [
-  { id: 'E-0042', label: 'Table 4 – Santos family' },
-  { id: 'E-0117', label: 'Volunteer desk' },
-  { id: 'E-0309', label: 'Door prize box' },
+  { id: 'GB-0042', label: 'Table 4 – Santos family' },
+  { id: 'GB-0117', label: 'Volunteer desk' },
+  { id: 'GB-0309', label: 'Door prize box' },
 ]
 const GRID = [
-  ['E-0007', 'Santos family'],
-  ['E-0211', 'Booth 3'],
-  ['E-0390', 'A. Lim'],
-  ['E-0015', 'M. Reyes'],
-  ['E-0128', 'Table 9'],
-  ['E-0402', 'J. Cruz'],
-  ['E-0266', 'Choir'],
-  ['E-0019', 'K. Tan'],
-  ['E-0333', 'Volunteer desk'],
-  ['E-0087', 'R. Bautista'],
+  ['GB-0007', 'Santos family'],
+  ['GB-0211', 'Booth 3'],
+  ['GB-0390', 'A. Lim'],
+  ['GB-0015', 'M. Reyes'],
+  ['GB-0128', 'Table 9'],
+  ['GB-0402', 'J. Cruz'],
+  ['GB-0266', 'Choir'],
+  ['GB-0019', 'K. Tan'],
+  ['GB-0333', 'Volunteer desk'],
+  ['GB-0087', 'R. Bautista'],
 ].map(([id, label]) => ({ id, label }))
 
 const REVEAL_MODES = [
@@ -99,7 +99,7 @@ function Components({ theme }: { theme: string }) {
         <p>Body 16: the raffle draw that proves itself.</p>
         <p className="small muted">Small 14, muted</p>
         <p className="label">Label 12</p>
-        <p className="mono">mono 9f3a71c0…c21e · round 12483201 · E-0042</p>
+        <p className="mono">mono 9f3a71c0…c21e · round 12483201 · GB-0042</p>
       </Group>
       <Group title="Buttons">
         <div className="preview__row">

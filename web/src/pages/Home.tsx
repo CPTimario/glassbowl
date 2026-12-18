@@ -13,9 +13,10 @@ import {
   UploadIcon,
   VerifiedIcon,
 } from '../components/icons'
-import { PoolBand, PoolMotif } from '../components/PoolMotif'
+import { PoolBand } from '../components/PoolMotif'
 import { buttonClass } from '../components/ui/buttonClass'
 import { EVENT_PASS_ENTRIES, EVENT_PASS_PRICE, FREE_ENTRIES } from '../setup/plan'
+import { HomePreview } from './HomePreview'
 import { PublicFooter, PublicNav } from './PublicNav'
 import './Home.css'
 import './PublicNav.css'
@@ -49,7 +50,7 @@ const FEATURES = [
   {
     icon: <ProjectorIcon size={24} />,
     title: 'A projector view',
-    body: 'A big screen for the room, dark or light. Reveal a whole batch at once, or one winner at a time, while you press Next.',
+    body: 'A big screen for the room. Reveal a whole batch at once, or one winner at a time, while you press Next.',
   },
   {
     icon: <RedrawIcon size={24} />,
@@ -73,8 +74,6 @@ const FEATURES = [
   },
 ]
 
-const PREVIEW_WINNERS = ['E-0412', 'E-0904', 'E-1277']
-
 const CHECKED = ['The entry list matches its fingerprint', '6 random numbers, all genuine and signed', '17 winners, in the same order']
 
 /** Scrolls to the section the address names (``/#how-it-works``), which the router leaves alone. */
@@ -95,7 +94,7 @@ export function Home() {
       <PublicNav />
       <main>
         <section className="home-hero" aria-labelledby="home-title">
-          <div className="home-hero__pitch">
+          <div className="home-hero__pitch home-in">
             <p className="home__eyebrow">Raffle draws for events</p>
             <h1 id="home-title" className="home-hero__title">
               Draw winners everyone can check.
@@ -114,16 +113,7 @@ export function Home() {
             </div>
             <p className="home-hero__note">Free up to {count(FREE_ENTRIES)} entries. No card needed.</p>
           </div>
-          <figure className="home-preview theme-dark" aria-label="The projector during a draw">
-            <p className="home-preview__eyebrow">Round 2 · Door prizes · Batch 3 of 4</p>
-            <p className="home-preview__title">Winners</p>
-            <ul className="home-preview__winners">
-              {PREVIEW_WINNERS.map((id) => (
-                <li key={id}>{id}</li>
-              ))}
-            </ul>
-            <PoolMotif className="home-preview__pool" />
-          </figure>
+          <HomePreview />
         </section>
 
         <section id="how-it-works" className="home-band home-band--surface" aria-labelledby="how-title">
@@ -135,7 +125,7 @@ export function Home() {
             <p className="home__sub">Nobody, not even you or us, can know or pick the winners before they’re drawn.</p>
             <ol className="home-steps">
               {STEPS.map((step, i) => (
-                <li key={step.title} className="home-step">
+                <li key={step.title} className="home-step home-reveal">
                   <p className="home-step__label">
                     <span className="home-step__icon">{step.icon}</span>
                     Step {i + 1}
@@ -156,7 +146,7 @@ export function Home() {
             </h2>
             <ul className="home-features">
               {FEATURES.map((feature) => (
-                <li key={feature.title} className="home-feature">
+                <li key={feature.title} className="home-feature home-reveal">
                   <span className="home-feature__icon">{feature.icon}</span>
                   <h3 className="home-feature__title">{feature.title}</h3>
                   <p className="home-feature__body">{feature.body}</p>
@@ -178,7 +168,7 @@ export function Home() {
                 phone and compares it with the winners you announced. If anything differs, it says exactly where.
               </p>
             </div>
-            <figure className="home-result" aria-label="A check on a phone">
+            <figure className="home-result home-reveal" aria-label="A check on a phone">
               <div className="home-result__verdict">
                 <VerifiedIcon size={28} />
                 <p className="home-result__title">Everything checks out</p>

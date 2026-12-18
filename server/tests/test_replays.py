@@ -16,7 +16,7 @@ from glassbowl_server.repositories.entries import ReplayRow
 
 EVENT = uuid.UUID("7d4f1c2a-9b3e-4f60-8a15-2c6e9d0b3f71")
 ROWS = [
-    ReplayRow(f"E-{n:04d}", hashlib.sha256(str(n).encode()).hexdigest(), None) for n in range(30)
+    ReplayRow(f"GB-{n:04d}", hashlib.sha256(str(n).encode()).hexdigest(), None) for n in range(30)
 ]
 
 

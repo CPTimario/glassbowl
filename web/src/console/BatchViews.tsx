@@ -9,21 +9,28 @@ import { formatRound } from '../public/drand'
 const timeOfDay = (at: number) =>
   new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(at)
 
-/** Screen 4.2's countdown: the batch is locked in, its random number not out yet. */
-export function CountdownCard({ batch, lockedAt, now }: { batch: Batch; lockedAt?: number; now: number }) {
+/** Screen 4.2's countdown: the batch is locked in, its random number not out yet; ``again`` when
+ * it was locked in afresh after a late random number (4.6). */
+export function CountdownCard({ batch, lockedAt, now, again = false }: {
+  batch: Batch
+  lockedAt?: number
+  now: number
+  again?: boolean
+}) {
   const left = (Date.parse(batch.reveal_at) - now) / 1000
-  const locked = lockedAt ? `Locked in at ${timeOfDay(lockedAt)}. ` : ''
+  const locked = lockedAt ? `Locked in${again ? ' again' : ''} at ${timeOfDay(lockedAt)}. ` : ''
+  const number = again ? 'The new random number' : 'The random number'
   return (
     <div className="batch-countdown">
       <div className="batch-countdown__text">
         <p className="batch-countdown__label">
           <LockIcon />
-          Locked in · batch {batch.batch}
+          Locked in{again ? ' again' : ''} · batch {batch.batch}
         </p>
         <p>
           {left > 0
-            ? `${locked}The random number arrives in about ${Math.ceil(left)} ${Math.ceil(left) === 1 ? 'second' : 'seconds'}, and everyone sees the result at the same time.`
-            : `${locked}The random number is due now; the result appears as soon as it arrives.`}
+            ? `${locked}${number} arrives in about ${Math.ceil(left)} ${Math.ceil(left) === 1 ? 'second' : 'seconds'}, and everyone sees the result at the same time.`
+            : `${locked}${number} is due now; the result appears as soon as it arrives.`}
         </p>
       </div>
       <p className="batch-countdown__time" aria-hidden="true">
@@ -54,8 +61,9 @@ export function ResultCard({ batch, presenter, onPresenterNext }: {
         {batch.winners.map((winner) => (
           <li key={winner.id}>
             <WinnerIcon />
-            <span className="batch-result__id">{winner.id}</span>
-            {winner.label && winner.label !== winner.id && <span>{winner.label}</span>}
+            {/* Screen 4.3: the name the room hears first, its ID beside it in mono. */}
+            <span className="batch-result__name">{winner.label || winner.id}</span>
+            {winner.label && winner.label !== winner.id ? <span className="batch-result__id">{winner.id}</span> : <span />}
           </li>
         ))}
       </ol>
@@ -128,7 +136,7 @@ export function BatchTable({ batches, now }: { batches: Batch[]; now: number }) 
   )
 }
 
-/** "E-0015 · E-0128 · E-0402 (for E-0266)" */
+/** "GB-0015 · GB-0128 · GB-0402 (for GB-0266)" */
 function winnersText(batch: Batch): string {
   if (batch.status === 'COMMITTED' || batch.winners.length === 0) return '–'
   const replaced = new Map(batch.replacements.map((r) => [r.replaced_by.id, r.entry.id]))

@@ -68,9 +68,17 @@ def test_user_supplied_values_are_escaped_in_the_html(message: EmailMessage) -> 
     assert re.search(r"&lt;(script|b)&gt;|&quot;&gt;&lt;img", html)
 
 
+def test_the_html_has_a_dark_version_over_light_inline_styles() -> None:
+    html = _html(_invite())
+    dark = html[html.index("@media (prefers-color-scheme: dark)") :]
+    assert ".card { background: #132a3a !important;" in dark
+    assert ".gb-button { background: #3fd1c4 !important; }" in dark
+    assert 'class="card" bgcolor="#ffffff"' in html  # light inline, for clients without it
+
+
 def test_the_html_follows_the_build_rules() -> None:
     html = _html(_invite())
-    assert 'name="color-scheme" content="light"' in html
+    assert 'name="color-scheme" content="light dark"' in html
     assert "max-width:600px" in html
     assert re.findall(r"<img [^>]*>", html) == [
         f'<img src="{APP}/email/logo@2x.png" width="28" height="28" alt="Glassbowl"'

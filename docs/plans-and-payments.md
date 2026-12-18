@@ -11,7 +11,7 @@ Related: [Overview](overview.md) · [Entry lists](entry-lists.md) · [Configurat
 | Price | $0 | $9 once, per event |
 | Entries | 1,000 | 3,000 |
 | Rounds | 3 | Unlimited |
-| Operators | Owner only | Invited operators |
+| Operators | Owner only | Up to 3, invited ones included |
 | Presenter badge | "Powered by Glassbowl" | Organiser logo, or none |
 | Live free events | One at a time per account | |
 | Verification | Everything | Everything |

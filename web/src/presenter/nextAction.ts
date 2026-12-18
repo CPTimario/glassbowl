@@ -1,0 +1,77 @@
+import type { RevealMode, RoundState } from '../api'
+import { counting } from '../console/progress'
+import { plural } from './view'
+
+/** What the projector's control bar offers once a batch is fully shown (screens 5.1–5.6 with the
+ * same-screen controls): draw the round's next batch, start the next round, or finish. Rounds are
+ * drawn in order, so it's always about the first round still short of winners. */
+export type NextAction =
+  | { kind: 'start' | 'draw'; round: RoundState; batch: number }
+  | { kind: 'finish' }
+
+/** ``null`` while nothing can be offered: no rounds yet, or a batch is still counting down. */
+export function nextAction(rounds: readonly RoundState[]): NextAction | null {
+  if (rounds.length === 0) return null
+  if (rounds.some((round) => round.batches.at(-1)?.status === 'COMMITTED')) return null
+  const round = rounds.find((r) => r.drawn < r.winners)
+  if (!round) return { kind: 'finish' }
+  const batch = counting(round).length + 1
+  return { kind: batch === 1 ? 'start' : 'draw', round, batch }
+}
+
+/** Whether two offers are the same step: the same round and batch, or both finishing. */
+export function sameAction(a: NextAction, b: NextAction | null): boolean {
+  if (b === null || a.kind !== b.kind) return false
+  if (a.kind === 'finish' || b.kind === 'finish') return true
+  return a.round.number === b.round.number && a.batch === b.batch
+}
+
+const roundName = (round: RoundState) => (round.prize ? `Round ${round.number} · ${round.prize}` : `Round ${round.number}`)
+
+export function actionLabel(action: NextAction): string {
+  if (action.kind === 'finish') return 'Finish the draw'
+  if (action.kind === 'start') return `Start ${roundName(action.round).replace(/^Round/, 'round')}`
+  return `Draw batch ${action.batch}`
+}
+
+export type Confirm = { title: string; lines: string[]; button: string }
+
+/** The confirm card: what pressing the button will do, in plain words. ``entries`` is the size of
+ * the locked-in list; ``mode`` how the batch will be shown. */
+export function confirmOf(action: NextAction, mode: RevealMode, entries: number): Confirm {
+  if (action.kind === 'finish') {
+    return {
+      title: 'Finish the draw?',
+      lines: ['The projector shows the thank-you screen', 'The public record stays open for checking'],
+      button: 'Finish the draw',
+    }
+  }
+  const { round, batch } = action
+  const title = action.kind === 'start' ? `${actionLabel(action)}?` : `Draw batch ${batch} of round ${round.number}?`
+  const count = Math.min(round.batch_size, round.winners - round.drawn)
+  let shown = ', shown together'
+  if (mode === 'one') shown = ', revealed one at a time'
+  else if (count > 10) shown = ', shown 10 at a time'
+  return {
+    title,
+    lines: [`${plural(count, 'winner')}${shown}`, poolLine(round, entries), 'Locks in when you press Draw now, then a countdown'],
+    button: 'Draw now',
+  }
+}
+
+/** Who the batch draws from, by the round's ``eligible`` count (the server's pool rule). */
+function poolLine(round: RoundState, entries: number): string {
+  const all = entries.toLocaleString('en')
+  const left = entries - round.eligible
+  if (left <= 0) {
+    return round.prior_winners === 'INCLUDE' && round.number > 1
+      ? `From all ${all} entries: earlier winners can win again, as set for this round`
+      : `From all ${all} entries`
+  }
+  const are = left === 1 ? 'is' : 'are'
+  const who =
+    round.prior_winners === 'INCLUDE' || round.number === 1
+      ? `this round’s ${plural(left, 'winner')} ${are}`
+      : `the ${plural(left, 'winner')} so far ${are}`
+  return `From ${round.eligible.toLocaleString('en')} entries: ${who} left out`
+}

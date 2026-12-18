@@ -10,12 +10,12 @@ Related: [Architecture](architecture.md) · [Live updates](live-updates.md) · [
 |---|---|---|
 | `/` | Home: what Glassbowl does, how a draw works, checking a draw | anyone |
 | `/sign-in` | Sign in by email link | anyone |
-| `/events` | Your events, with each event's date, entry and round counts | signed in |
+| `/events` | Your events, with each event's date, entry and round counts; a finished event (every round drawn) shows "Finished · all checked" and links to its record | signed in |
 | `/events/new` | New event | signed in |
-| `/events/:id` | The event: list, rounds, members | member |
+| `/events/:id` | The event, in tabs: Overview (status, the console), Entries, Rounds and People (`?tab=entries`, `rounds`, `people`). People shows only on a plan with operators, and it's the one tab an owner can open while still setting the event up | member |
 | `/events/:id/setup/{details,entries,columns,check,rounds,lock}` | The setup steps: details, upload, columns, check the list, rounds, lock in (with the upgrade prompt where a limit applies) | owner |
 | `/events/:id/console` | Operator console: pre-draw check, draw batches, redraw, void, open the presenter | owner, operator |
-| `/events/:id/present` | Presenter window, opened from the console, for the projector: public views, plus entry labels when signed in | anyone |
+| `/events/:id/present` | Presenter window for the projector, full screen outside the app's frame: shows the public results with entry labels, steps through them, and can draw the next batch | owner, operator |
 | `/v/:id` | Public audit page with the Verify button; the projector's QR code points here | anyone |
 | `/pricing` | Plans | anyone |
 | `/design` | Every component in both themes; internal, nothing links to it | anyone |
@@ -27,9 +27,9 @@ One folder per feature under `web/src/`:
 | Folder | Holds |
 |---|---|
 | `setup/` | The setup steps, round configuration (`RoundEditor`, `rounds.ts`, `reveal.ts`, also used by the console) and the plan and checkout prompts |
-| `events/` | The event page, its entry table and its people (the owner adds and removes operators) |
+| `events/` | The event page and its tabs, its entry table and People: the owner invites operators (up to the plan's limit, invited ones included), sends a failed invite again and removes them; an invite not yet used shows as Invited, and one whose email didn't send says so. An operator sees the list read-only |
 | `console/` | The operator console: its state hooks (`useRoundStates`, `usePresenterLink`, `useEventStream`), the round panel, dialogs and the pre-draw check |
-| `presenter/` | The presenter window: the link to the console (`channel.ts`, `useConsoleLink`), the controls (keys, clicker, full screen) and the screens |
+| `presenter/` | The presenter window: the link to the console (`channel.ts`, `useConsoleLink`), the controls (keys, clicker, full screen, the control bar and confirm card in `Controls.tsx`), the next step (`nextAction.ts`) and the screens |
 | `audit/` | The public record and its check (`verify.ts`, the browser verifier) |
 | `public/` | The public API client and polling (`usePublicState`) that the presenter and audit page share, and drand helpers |
 | `pages/`, `layouts/` | Stand-alone pages (home, your events, sign-in, pricing, not found, the design preview), the public nav and footer, and the app's frames |
@@ -44,9 +44,16 @@ One folder per feature under `web/src/`:
 
 - **API:** `api.ts` sends the session cookie and the `X-Glassbowl-Client` header on every request; errors arrive as `{"error": {code, message, details}}`.
 - **Console:** loads the event's state, then follows the SSE stream from that audit head (`useEventStream`).
-- **Presenter:** opened by the console, which drives it over a `BroadcastChannel` (`presenter/channel.ts`): next, reveal mode, projector theme, status. Results come from the public views, so the projector shows only what's public.
+- **Presenter:** needs an account on the event (an event it can't open shows "Event unavailable"). Results come from the public views, so the projector shows only what's public; labels, reveal modes and the rounds come from the operator's session. The console can drive it over a `BroadcastChannel` (`presenter/channel.ts`): next, reveal mode, projector theme, status. It also runs on its own, on the same screen:
+  - Space, →, Page Down or a click is Next; ←, Page Up is Back; F is full screen. A hint with these keys shows for the first 8 seconds.
+  - Moving the mouse shows a control bar for 3 seconds (never during a countdown): Back, where the show stands ("Screen 3 of 3 · all 24 shown"), Next, and Full screen. Once a batch is fully shown, Next gives way to the next step: "Draw batch N", "Start round N · prize" or "Finish the draw".
+  - That step opens a confirm card ("Draw batch 2 of round 1?") saying how many winners and how they're shown (in the console's reveal mode), who can win (the round's `eligible` count) and that it locks in on Draw now. The card runs the console's pre-draw check (`usePreDrawCheck`) and Draw now waits for it. Draw now sends `drawBatch` with the batch number it means, so a batch another screen drew meanwhile isn't drawn twice (409). Esc or Not yet closes it.
+  - Keys and clicks only step through what's drawn: nothing but Draw now ever draws.
+  - Finish the draw shows the thank-you screen ("That's the draw."), and Back returns from it. Stepping past the last winner of the last round shows it too.
 - **Audit page:** polls the public views, and Verify replays the event in the browser with `glassbowl-draw-ts`, fetching beacons from drand's relays.
-- **Waking up:** on load the app pings `/health` until it answers, then every 10 minutes while the tab is visible.
+- **Waking up:** on load the app pings `/health` until it answers, then every 10 minutes while the tab is visible. The home, pricing and not-found pages are static and never wake the API.
+- **Loading and errors:** pages that load keep their shape with skeletons (`Skeleton` in `components/PageStatus.tsx`), never a spinner. An event that fails to load shows "Event unavailable" on a 404 (tenancy, so it never says whether the event exists) and "Something went wrong" on a 5xx, with the server's support reference (`details.reference`) to quote. An address that matches no page shows "Page not found".
+- **Late random number:** when the server sets a batch aside because its random number never came (void reason `BeaconUnavailable` or `BeaconSignatureInvalid`), an open console locks the batch in again at once, naming the batch it expects (`{"batch": k}`), so two consoles can't both draw it; the one that loses gets a 409 and just shows the new lock-in.
 
 ## Design system
 
@@ -54,9 +61,9 @@ From the Glassbowl Penpot file ("Brand" tokens, the "1 · Components" board and,
 
 - `src/styles/tokens.css` holds every colour, space, radius and type token. Each semantic colour is `light-dark(light, dark)`, so the app follows the device's theme until the person picks one. `:root[data-theme]` pins it, and `.theme-dark` and `.theme-light` force a theme on a subtree (the sign-in brand panel, the home page's projector preview, `/design`). The projector sets its own scheme: dark, or light with `.projector--light`.
 - **Theme toggle:** every top bar (the app, sign-in, the public pages, the audit page) has a sun/moon button (`theme/ThemeToggle.tsx`). The choice is saved in `localStorage` as `glassbowl-theme` and follows to other open tabs. `public/theme.js` applies it before first paint; it is an external script because the CSP forbids inline ones. With no choice saved, nothing is pinned and the device's setting applies.
-- **Projector theme:** the projector is dark by default, whatever the operator's own theme. Under "Projector colours" in the console's first-batch panel, the operator can switch it to Light for a bright room. In light, each winner's ID sits in ink on a gold tile, because gold text on white is unreadable. The console sends the choice to the presenter over the channel and saves it per event as `glassbowl-projector-theme-<event id>`, which a reopened presenter window reads.
+- **Projector theme:** the projector is dark by default, whatever the operator's own theme. Under "Projector colours" in the console's first-batch panel, the operator can switch it to Light for a bright room. Each winner shows its name, with its public ID below in mono (the ID alone when there's no name), under a gold ball. In light, each winner sits in ink on a gold tile, because gold text on white is unreadable. The console sends the choice to the presenter over the channel and saves it per event as `glassbowl-projector-theme-<event id>`, which a reopened presenter window reads.
 - Raw colours live only in `tokens.css`: a test scans the stylesheets and components for hex, colour functions and colour names. Another checks the text and background pairs the components use (listed in `tokens.test.ts`; add new ones there) against WCAG AA in both themes.
-- `src/styles/components.css` and `src/components/ui/`: buttons, text field, paste box, segmented control, badges, the fingerprint chip, and the batch result, countdown and winner cards. `src/components/presenter/`: the large-display winner, the 5 × 2 batch grid and the proof strip, scaled to the viewport.
+- `src/styles/components.css` and `src/components/ui/`: buttons, text field, paste box, segmented control, badges, the fingerprint chip, and the batch result, countdown and winner cards. `src/components/presenter/`: the large-display winner tile (one alone, up to three in a row, or the 5 × 2 grid; `projector.css`) and the proof strip, scaled to the viewport.
 - The logo is `web/public/logo.svg`. After changing it, run `pnpm icons` to regenerate the favicon and app icons, and commit them.
 
 ## Build and deploy

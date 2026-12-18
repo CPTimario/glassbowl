@@ -296,8 +296,13 @@
   color: var(--accent-strong);
 }
 
-.batch-result__id {
+.batch-result__name {
   font-weight: 700;
+}
+
+.batch-result__id {
+  color: var(--muted);
+  font: var(--type-mono);
 }
 
 .batch-result__presenter {
@@ -306,7 +311,7 @@
   gap: var(--space-12);
   padding: var(--space-16);
   border-radius: var(--radius-sm);
-  background: light-dark(var(--surface), var(--bg)); /* in dark, a surface in the card is a well */
+  background: var(--well);
   font-size: 14px;
 }
 
@@ -327,6 +332,18 @@
 
 .batches__void td:nth-child(3) {
   text-decoration: none;
+}
+
+/* Screen 4.9: a landscape tablet keeps the sidebar; the panel tightens its margins and each
+   option's note wraps under its control. */
+@media (max-width: 1279px) {
+  .console__main {
+    padding: var(--space-48) var(--space-32);
+  }
+
+  .console-option > .small {
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 900px) {

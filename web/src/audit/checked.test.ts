@@ -21,7 +21,7 @@ const check: BatchCheck = { round: 1, batch: 1, state: 'checked', commitmentHash
 
 test('a row stays checked only while it says what was checked', () => {
   expect(stillChecked(row, check)).toBe(true)
-  const revealed: Row = { ...row, status: 'REVEALED', revealed: true, winners: ['E-0001'] }
+  const revealed: Row = { ...row, status: 'REVEALED', revealed: true, winners: ['GB-0001'] }
   expect(stillChecked(revealed, check)).toBe(false)
   expect(stillChecked(row, { ...check, state: 'unchecked' })).toBe(false)
   expect(stillChecked(row, undefined)).toBe(false)

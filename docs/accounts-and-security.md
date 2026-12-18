@@ -15,9 +15,9 @@ Related: [Configuration](configuration.md) · [Entry lists](entry-lists.md) · [
 Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB_EMAIL_SENDER` (`Glassbowl <noreply@mail.glassbowl.app>`) with `GB_EMAIL_RESEND_API_KEY`, a sending-only key.
 
 - A server error, a rate limit (waiting as `Retry-After` asks, at most 2 s), a timeout (3 s to connect, 5 s per request) or an unreachable Resend is retried once with the same idempotency key. A refusal (bad key, sender or address) or a used-up quota isn't.
-- Either way the caller gets 503 `email_unavailable` within 12 s, except an operator invite, which stands without its email.
+- Either way the caller gets 503 `email_unavailable` within 12 s, except an operator invite, which stands without its email: the membership remembers the failure (`invite_email_failed`), People shows it, and `POST /events/{id}/operators/{account_id}/invite` sends it again (owner only), answering with the member and whether it went this time. It sends only after a failed send (409 otherwise), so it can't flood an inbox or spend the email quota sign-in links share.
 - Only the status and Resend's error name are logged, never the message, the address or the key.
-- Each email goes as HTML with a `text/plain` version of the same message next to it (worded for text, as in the design), both rendered from the same inputs (`integrations/email_templates.py`; the design is in Penpot, page Emails). Addresses and event names are escaped in the HTML. The HTML follows the usual mail-client rules: one column at most 600 wide, tables and inline styles, light mode only. The logo is its only image, served by the web app at `/email/logo@2x.png` (made by `pnpm icons`), so the email still reads with images blocked.
+- Each email goes as HTML with a `text/plain` version of the same message next to it (worded for text, as in the design), both rendered from the same inputs (`integrations/email_templates.py`; the design is in Penpot, page Emails). Addresses and event names are escaped in the HTML. The HTML follows the usual mail-client rules: one column at most 600 wide, tables and inline styles, light by default, with a dark version under `prefers-color-scheme: dark` for mail clients that support it (classes on the elements, overridden in a `<style>` block; the inline styles stay light for the rest). The logo is its only image, served by the web app at `/email/logo@2x.png` (made by `pnpm icons`), so the email still reads with images blocked.
 - **Open and click tracking stay off** for `mail.glassbowl.app` in Resend. Click tracking would rewrite the one-time sign-in link through Resend's redirect, and opens aren't ours to watch.
 - Locally, `GB_EMAIL_LOG_ONLY=true` writes messages, sign-in links included, to the log instead. The app refuses it wherever it looks deployed (secure cookies or an HTTPS app URL), and refuses to start with neither a Resend key nor log-only.
 
@@ -30,7 +30,7 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 ## Tenancy and roles
 
 - **Tenancy:** the event repository is built for one account, and every query joins on that account's memberships. Another tenant's event reads as not found (404), and writes change nothing.
-- **Roles:** each event has one **owner** and any number of **operators** (paid plans). The owner sets up the event, configures rounds and voids; operators draw batches and redraw. One module says which role may do what; services check it before acting, so routes never decide.
+- **Roles:** each event has one **owner** and up to 3 **operators** on paid plans, invited ones who haven't signed in yet included. The owner sets up the event, configures rounds and voids; operators draw batches and redraw. One module says which role may do what; services check it before acting, so routes never decide.
 
 | Action | Owner | Operator |
 |---|---|---|
@@ -40,6 +40,7 @@ Email goes through Resend's HTTPS API (Render's free plan blocks SMTP), from `GB
 | Void a batch or round | ✓ | |
 | Watch the stream, read rounds | ✓ | ✓ |
 
+- **Members** (`GET /events/{id}/members`): each with `email`, `role`, `signed_in` (whether they have used a sign-in link yet, from `verified_at`) and `invite_email_failed`. Inviting a fourth operator is 402 `plan_limit_exceeded` (`limit: "operators"`, `allowed: 3`).
 - **Removing an operator** (`DELETE /events/{id}/operators/{account_id}`) deletes the membership and logs `member.removed` (`{account, role, by}`, account IDs only, like `member.added`) in the same transaction. Access ends at once: the account's next request for the event is 404, and its open console stream ends after the `member.removed` record, so the browser's reconnect gets 404 too. The owner can't be removed. The removed operator gets no email; the invite told them the owner could do this.
 
 ## Free-tier abuse limits

@@ -49,7 +49,7 @@ The database is on Neon's free plan, whose compute sleeps only after 5 minutes w
 
 ## When drand is down
 
-The resolver tries drand's relays. If drand stays unavailable for `GB_DRAWS_BEACON_UNAVAILABLE_AFTER` (2 minutes), the batch is voided with reason `BeaconUnavailable`, and the next draw commits it afresh to a new future round. If relays served only forged beacons, the reason is `BeaconSignatureInvalid`; each forged beacon is logged at error level and the other relays are tried.
+The resolver tries drand's relays. If drand stays unavailable for `GB_DRAWS_BEACON_UNAVAILABLE_AFTER` (2 minutes), the batch is voided with reason `BeaconUnavailable`, and the next draw commits it afresh to a new future round. An open console makes that draw itself straight away (see [the web app](web.md)), so the operator sees the batch locked in again with nothing revealed. If relays served only forged beacons, the reason is `BeaconSignatureInvalid`; each forged beacon is logged at error level and the other relays are tried.
 
 If the venue loses its connection mid-batch, nothing is voided: the server fetches drand and reveals on its own, and the console and projector show the result when they reconnect.
 
@@ -71,7 +71,9 @@ A voided batch stays in the log with its winners and reason; drawing again commi
 
 ## Reading a round
 
-`GET /events/{id}/rounds/{n}` gives the round's settings, winners drawn so far and its batches: status, commitment and hash, beacon round and reveal time, winners with labels, redraws and void reason.
+`GET /events/{id}/rounds/{n}` gives the round's settings, winners drawn so far, `eligible` (how many entries the next batch would draw from, by the pool rule below; for the console only) and its batches: status, commitment and hash, beacon round and reveal time, winners with labels, redraws and void reason.
+
+A commit request may name the batch it expects (`{"batch": k}`). If the console and the presenter both press Draw, the second gets 409 `batch_already_drawn` and nothing is drawn twice. Both screens name the batch on every draw.
 
 ## The algorithm, in one paragraph
 

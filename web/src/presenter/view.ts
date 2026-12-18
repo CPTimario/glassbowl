@@ -10,7 +10,18 @@ import { type BatchKey, keyOf, type ShowState, screensOf, WINNERS_PER_SCREEN, wi
 export type View =
   | { kind: 'loading' }
   | { kind: 'between'; eyebrow: string; headline: string }
-  | { kind: 'countdown'; eyebrow: string; round: number; beaconRound: string; revealAt: number; held: boolean; fingerprint: string }
+  /** Every round has its winners: the thank-you screen. */
+  | { kind: 'done'; winners: number; rounds: number }
+  | {
+      kind: 'countdown'
+      eyebrow: string
+      round: number
+      batch: number
+      beaconRound: string
+      revealAt: number
+      held: boolean
+      fingerprint: string
+    }
   | {
       kind: 'winners'
       eyebrow: string
@@ -19,8 +30,12 @@ export type View =
       replay: string
       page: { at: number; of: number } | null
       proof: string
+      /** How the batch is shown: one at a time, up to three in a row, or the 5 × 2 grid. */
+      layout: WinnerLayout
     }
   | { kind: 'void'; eyebrow: string; batch: number; why: string | null }
+
+export type WinnerLayout = 'one' | 'few' | 'grid'
 
 export type ViewInput = {
   index: PublicIndex | null
@@ -28,6 +43,8 @@ export type ViewInput = {
   show: ShowState
   modeOf: (round: number) => RevealMode
   labels: Record<string, string>
+  /** The operator pressed Finish the draw: the thank-you screen, whatever was up. */
+  finished?: boolean
 }
 
 export type Shown = {
@@ -38,6 +55,11 @@ export type Shown = {
   /** Whether Next does anything: on a batch of winners it always does (another screen, a batch
    * waiting, or "between draws" with the QR code); on a countdown or a void it doesn't. */
   more: boolean
+  /** Where the show stands, for the control bar: "Screen 2 of 3", "Before round 1"… */
+  position: string
+  /** Whether the bar offers what comes next (draw, start a round, finish) in place of Next:
+   * between draws, on a void, and on a batch's last screen with nothing waiting. */
+  last: boolean
 }
 
 const VOID_WHY: Record<string, string> = {
@@ -45,11 +67,12 @@ const VOID_WHY: Record<string, string> = {
   BeaconSignatureInvalid: 'The random number didn’t check out.',
 }
 
-export function viewOf({ index, results, show, modeOf, labels }: ViewInput): Shown {
-  const loading: Shown = { view: { kind: 'loading' }, screens: 1, showing: null, more: false }
+export function viewOf({ index, results, show, modeOf, labels, finished = false }: ViewInput): Shown {
+  const loading: Shown = { view: { kind: 'loading' }, screens: 1, showing: null, more: false, position: '', last: false }
   if (!index) return loading
   const latest = latestResults(index, results)
-  if (!show.current) return { view: between(index.rounds, latest), screens: 1, showing: null, more: false }
+  if (finished) return { ...still(done(index.rounds, latest)), last: false }
+  if (!show.current) return still(between(index.rounds, latest))
   const result = latest.get(show.current)
   if (!result) return loading
 
@@ -64,18 +87,20 @@ export function viewOf({ index, results, show, modeOf, labels }: ViewInput): Sho
       kind: 'countdown',
       eyebrow: `${roundLine} · ${batchLine}`,
       round: result.round,
+      batch: result.batch,
       beaconRound: formatRound(result.commitment.beaconRound),
       revealAt: roundTime(result.commitment.beaconRound),
       held: round?.liveView === false,
       fingerprint,
     }
     // Nothing to step through yet, so the console offers no Next.
-    return { view, screens: 1, showing: null, more: false }
+    return { view, screens: 1, showing: null, more: false, position: '', last: false }
   }
 
   if (result.status === 'VOIDED') {
     const why = result.voidReason ? (VOID_WHY[result.voidReason] ?? null) : null
-    return { view: { kind: 'void', eyebrow: `${roundLine} · ${batchLine}`, batch: result.batch, why }, screens: 1, showing: null, more: false }
+    const view: View = { kind: 'void', eyebrow: `${roundLine} · ${batchLine}`, batch: result.batch, why }
+    return { view, screens: 1, showing: null, more: false, position: `Round ${result.round} · batch ${result.batch} void`, last: true }
   }
 
   const mode = modeOf(result.round)
@@ -102,10 +127,13 @@ export function viewOf({ index, results, show, modeOf, labels }: ViewInput): Sho
     replay: `${show.current}/${result.seq}/${mode}/${step}`,
     page: mode === 'batch' ? { at: step, of: screens } : null,
     proof: `Fingerprint ${fingerprint}${beacon}`,
+    layout: mode === 'one' ? 'one' : winners.length <= 3 ? 'few' : 'grid',
   }
   const showing = { round: result.round, batch: result.batch, shown: mode === 'one' ? step + 1 : to, total }
+  const onLast = step === screens - 1
+  const position = `${mode === 'one' ? 'Winner' : 'Screen'} ${step + 1} of ${screens}${onLast ? ` · all ${total} shown` : ''}`
   // Past the last screen and with nothing waiting, Next goes to "between draws" (the QR code).
-  return { view, screens, showing, more: true }
+  return { view, screens, showing, more: true, position, last: onLast && show.queue.length === 0 }
 }
 
 /** Each batch's newest public result. A batch voided and locked in again keeps its number, so
@@ -120,17 +148,38 @@ function latestResults(index: PublicIndex, results: Record<string, PublicResult>
   return latest
 }
 
-function between(rounds: PublicRound[], latest: Map<BatchKey, PublicResult>): View {
+/** A screen with nothing to step through: between draws, or the thank-you screen. */
+function still({ view, position }: { view: View; position: string }): Shown {
+  return { view, screens: 1, showing: null, more: false, position, last: view.kind === 'between' }
+}
+
+/** Winners revealed so far in each round, counting each batch's newest result. */
+function drawnByRound(latest: Map<BatchKey, PublicResult>): Map<number, number> {
   const drawn = new Map<number, number>()
   for (const result of latest.values()) {
     if (result.status === 'REVEALED') drawn.set(result.round, (drawn.get(result.round) ?? 0) + result.winners.length)
   }
-  const next = rounds.find((round) => (drawn.get(round.round) ?? 0) < round.winners)
-  if (next) {
-    const eyebrow = next.prize ? `Round ${next.round} · ${next.prize}` : `Round ${next.round}`
-    return { kind: 'between', eyebrow, headline: 'Drawing soon' }
-  }
-  if (rounds.length === 0) return { kind: 'between', eyebrow: '', headline: 'Drawing soon' }
-  const eyebrow = rounds.length === 1 ? 'The draw is complete' : `All ${rounds.length} rounds are drawn`
-  return { kind: 'between', eyebrow, headline: 'That’s every winner.' }
+  return drawn
 }
+
+/** 5.1 before a round starts; once every round is drawn, the thank-you screen. */
+function between(rounds: PublicRound[], latest: Map<BatchKey, PublicResult>): { view: View; position: string } {
+  const drawn = drawnByRound(latest)
+  const next = rounds.find((round) => (drawn.get(round.round) ?? 0) < round.winners)
+  if (!next) return rounds.length === 0 ? { view: { kind: 'between', eyebrow: '', headline: 'Starts in a moment' }, position: '' } : done(rounds, latest)
+  const eyebrow = next.prize ? `Round ${next.round} · ${next.prize}` : `Round ${next.round}`
+  const at = rounds.indexOf(next)
+  const before = at > 0 ? rounds[at - 1] : undefined
+  const so = drawn.get(next.round) ?? 0
+  let position = `Before round ${next.round}`
+  if (so > 0) position = `Round ${next.round} · ${so} of ${plural(next.winners, 'winner')} drawn`
+  else if (before) position = `Round ${before.round} done · ${plural(before.winners, 'winner')}`
+  return { view: { kind: 'between', eyebrow, headline: 'Starts in a moment' }, position }
+}
+
+function done(rounds: PublicRound[], latest: Map<BatchKey, PublicResult>): { view: View; position: string } {
+  const winners = [...drawnByRound(latest).values()].reduce((sum, n) => sum + n, 0)
+  return { view: { kind: 'done', winners, rounds: rounds.length }, position: 'All rounds done' }
+}
+
+export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${n === 1 ? word : `${word}s`}`

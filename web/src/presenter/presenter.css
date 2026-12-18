@@ -11,7 +11,7 @@
   user-select: none;
 }
 
-:root:fullscreen .present {
+:root:fullscreen .present-root--idle .present {
   cursor: none;
 }
 
@@ -228,20 +228,16 @@
   width: calc(314 * var(--u));
   height: calc(314 * var(--u));
   padding: calc(32 * var(--u));
+  border: var(--border-focus) solid var(--qr-border);
   border-radius: var(--radius-lg);
-  background: var(--slate-0);
-}
-
-/* On a light projector the white card needs an edge to stand off the page. */
-.projector--light .present-qr {
-  border: var(--border-focus) solid var(--border);
+  background: var(--qr-bg);
 }
 
 .qr-code {
   display: block;
   width: 100%;
   height: 100%;
-  fill: var(--slate-900);
+  fill: var(--qr-module);
 }
 
 /* 5.2 · Locked in, counting down; 5.6 · Batch void */
@@ -284,80 +280,13 @@
   margin-bottom: calc(40 * var(--u));
 }
 
-/* 5.3–5.5 · Winners */
+/* 5.3–5.5 · Winners: the tiles are components/presenter/projector.css; this places them. */
 .present-winners {
-  margin-top: calc(83 * var(--u));
+  margin-top: calc(70 * var(--u));
 }
 
-.present-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, calc(560 * var(--u)));
-  justify-content: center;
-  margin: calc(16 * var(--u)) 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: center;
-}
-
-.present-row .projector-winner {
-  gap: calc(24 * var(--u));
-}
-
-.present-row .projector-winner__id {
-  font-size: calc(120 * var(--u));
-  letter-spacing: calc(-2.4 * var(--u));
-}
-
-.present-row .projector-winner__label {
-  font-size: calc(40 * var(--u));
-  overflow-wrap: anywhere;
-}
-
-.present-one {
-  margin-top: calc(-16 * var(--u));
-  text-align: center;
-}
-
-.present-one .projector-winner {
-  gap: calc(20 * var(--u));
-}
-
-.present-one .projector-winner__label {
-  overflow-wrap: anywhere;
-}
-
-.present-ball {
-  display: block;
-  width: calc(40 * var(--u));
-  height: calc(40 * var(--u));
-  margin: 0 auto calc(40 * var(--u));
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.projector--light .present-ball {
-  box-shadow: inset 0 0 0 calc(1.2 * var(--u)) var(--gold-hairline);
-}
-
-/* Tiles need a gutter that bare text didn't. */
-.projector--light .present-row {
-  grid-template-columns: repeat(auto-fit, calc(528 * var(--u)));
-  column-gap: calc(32 * var(--u));
-}
-
-.present-one .present-ball {
-  width: calc(48 * var(--u));
-  height: calc(48 * var(--u));
-  margin-bottom: calc(32 * var(--u));
-}
-
-.present-winners .projector-grid {
-  row-gap: calc(95 * var(--u));
-}
-
-/* Light tiles add their padding to each row, so the rows sit closer to keep the grid clear of the meta line. */
-.projector--light .present-winners .projector-grid {
-  row-gap: calc(40 * var(--u));
+.present-winners--grid {
+  margin-top: calc(40 * var(--u));
 }
 
 .present-meta {
@@ -398,71 +327,276 @@
   background: var(--primary);
 }
 
-/* The reveal: each winner's gold ball lifts out of the pool, then the winner rises in, in the
-   locked-in order. Cosmetic only: the result was public before this frame. */
+/* The thank-you screen */
+.present-done {
+  display: grid;
+  gap: calc(20 * var(--u));
+  padding-top: calc(40 * var(--u));
+}
+
+.present-done__line,
+.present-done__check {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(40 * var(--u));
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.present-done__check {
+  margin-top: calc(8 * var(--u));
+  color: var(--primary);
+}
+
+/* The reveal (the prototype's beats): each winner's gold ball lifts out of the pool, then its
+   tile pops in, in the locked-in order. Cosmetic only: the result was public before this frame. */
 @keyframes present-lift {
   from {
-    opacity: 0;
-    transform: translateY(calc(400 * var(--px)));
+    transform: translateY(calc(640 * var(--px)));
   }
 }
 
-@keyframes present-rise {
+@keyframes present-pop {
   from {
     opacity: 0;
-    transform: translateY(calc(24 * var(--px)));
+    transform: translateY(calc(16 * var(--px))) scale(0.94);
   }
 }
 
-.present-ball {
-  animation: present-lift 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.present-winners .projector-winner {
-  animation: present-rise var(--duration-slow) ease-out 300ms both;
-}
-
-.present-winners li:nth-child(2) .present-ball {
-  animation-delay: 150ms;
-}
-
-.present-winners li:nth-child(2) .projector-winner {
-  animation-delay: 450ms;
-}
-
-.present-winners li:nth-child(3) .present-ball {
-  animation-delay: 300ms;
-}
-
-.present-winners li:nth-child(3) .projector-winner {
-  animation-delay: 600ms;
-}
-
-.present-winners .projector-grid .projector-winner {
-  animation-delay: 0ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .present-ball,
-  .present-winners .projector-winner {
-    animation: none;
+@keyframes present-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(20 * var(--px)));
   }
 }
 
-/* The keyboard hint, between the header and the eyebrow, for the first seconds. */
+@keyframes present-jiggle {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  25% {
+    transform: translate(calc(-3 * var(--px)), calc(2 * var(--px)));
+  }
+
+  75% {
+    transform: translate(calc(3 * var(--px)), calc(-2 * var(--px)));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .present-winners .projector-tile__ball {
+    animation: present-lift var(--duration-lift) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--order, 0) * 70ms);
+  }
+
+  .present-winners .projector-tile__card {
+    animation: present-pop 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--duration-lift) - 250ms + var(--order, 0) * 70ms);
+  }
+
+  .present-between,
+  .present-done {
+    animation: present-enter 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .present-pool--jiggle {
+    animation: present-jiggle 220ms linear infinite;
+  }
+
+  .present-confirm {
+    animation: present-pop 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+/* The keyboard hint, above the pool, for the first seconds. */
 .present-hint {
   position: fixed;
-  top: calc(50% - 390 * var(--px));
+  top: calc(50% + 150 * var(--px));
   left: 50%;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--px));
   margin: 0;
-  padding: calc(8 * var(--px)) calc(24 * var(--px));
+  padding: calc(16 * var(--px)) calc(32 * var(--px));
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-full);
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--muted);
-  font-size: calc(32 * var(--px));
+  font-size: calc(24 * var(--px));
   line-height: 1.4;
   white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: none;
+  transition: opacity 600ms;
+}
+
+.present-hint--off {
+  opacity: 0;
+}
+
+.present-hint kbd {
+  padding: calc(4 * var(--px)) calc(12 * var(--px));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: 600 calc(22 * var(--px)) / 1.3 var(--font-sans);
+}
+
+/* The control bar (on mouse move) and the confirm card, in stage pixels from the window's centre:
+   the bar's top at 860, the card's bottom at 236 above the stage's foot. */
+.present-bar {
+  position: fixed;
+  top: calc(50% + 320 * var(--px));
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--px));
+  padding: calc(8 * var(--px));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-2);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition:
+    opacity 250ms,
+    transform 250ms;
+}
+
+.present-bar--off {
+  opacity: 0;
+  transform: translate(-50%, calc(16 * var(--px)));
+  pointer-events: none;
+}
+
+.present-bar__button {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--px));
+  height: calc(64 * var(--px));
+  padding: 0 calc(26 * var(--px));
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text);
+  font: 600 calc(24 * var(--px)) / 1 var(--font-sans);
+  cursor: pointer;
+  transition: background 200ms;
+}
+
+.present-bar__button svg {
+  width: calc(28 * var(--px));
+  height: calc(28 * var(--px));
+}
+
+.present-bar__button:hover {
+  background: var(--primary-tint);
+}
+
+.present-bar__button:focus-visible {
+  outline: var(--border-focus) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.present-bar__button:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+  cursor: default;
+}
+
+.present-bar__button--go {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.present-bar__button--go:hover {
+  background: var(--primary);
+  filter: brightness(1.08);
+}
+
+.present-bar__position {
+  padding: 0 calc(18 * var(--px));
+  color: var(--muted);
+  font-size: calc(24 * var(--px));
+}
+
+.present-bar__divider {
+  width: 1px;
+  height: calc(40 * var(--px));
+  background: var(--border-strong);
+}
+
+.present-confirm {
+  position: fixed;
+  bottom: calc(50% - 540 * var(--px) + 236 * var(--px));
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: calc(18 * var(--px));
+  box-sizing: border-box;
+  width: calc(760 * var(--px));
+  margin-left: calc(-380 * var(--px));
+  padding: calc(32 * var(--px)) calc(36 * var(--px));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-2);
+  color: var(--text);
+}
+
+.present-confirm__title {
+  margin: 0;
+  font-size: calc(36 * var(--px));
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.present-confirm__line,
+.present-confirm__note,
+.present-confirm__warning {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--px));
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(24 * var(--px));
+  line-height: 1.3;
+}
+
+.present-confirm__line svg {
+  flex: none;
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
+  color: var(--verified);
+}
+
+.present-confirm__warning {
+  color: var(--text);
+}
+
+.present-confirm__warning svg {
+  flex: none;
+  width: calc(28 * var(--px));
+  height: calc(28 * var(--px));
+  color: var(--pending);
+}
+
+.present-confirm__actions {
+  display: flex;
+  gap: calc(12 * var(--px));
+  margin-top: calc(8 * var(--px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .present-bar,
+  .present-hint,
+  .present-bar__button {
+    transition: none;
+  }
 }

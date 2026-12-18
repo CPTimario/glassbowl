@@ -80,76 +80,224 @@
 }
 
 /* The projector, previewed: always dark, as the default presenter is. */
+.home-preview-wrap {
+  min-width: 0;
+}
+
+/* Screen 8.1's projector: always the dark stage, with its own border on a dark page. */
 .home-preview {
   position: relative;
   overflow: hidden;
+  aspect-ratio: 16 / 9;
   margin: 0;
-  padding: var(--space-32) var(--space-32) 0;
-  border-radius: 20px;
-  background: var(--bg);
+  border: 1px solid var(--preview-border);
+  border-radius: 16px;
+  background: var(--preview-bg);
   box-shadow: var(--elevation-2);
+  color: var(--on-stage);
 }
 
-/* On a dark page a dark panel this big recolours to the surface (inside .theme-dark, light-dark()
-   can't tell, so the page's theme is read from <html>). */
-:root[data-theme='dark'] .home-preview {
-  background: var(--surface);
-}
-
-:root[data-theme='dark'] .home-preview__winners li {
-  background: var(--bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .home-preview {
-    background: var(--surface);
-  }
-
-  :root:not([data-theme='light']) .home-preview__winners li {
-    background: var(--bg);
-  }
+.home-preview__top {
+  position: absolute;
+  top: 9%;
+  right: 6%;
+  left: 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .home-preview__eyebrow {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
 }
 
-.home-preview__title {
-  margin: var(--space-12) 0 var(--space-24);
-  font-size: 32px;
+.home-preview__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font: var(--type-label);
+}
+
+.home-preview__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.home-preview__countdown {
+  position: absolute;
+  top: 24%;
+  left: 6%;
+}
+
+.home-preview__locked {
+  margin: 0 0 var(--space-4);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-preview__drawing {
+  margin: 0;
+  font-size: clamp(28px, 3.4vw, 44px);
   font-weight: 700;
 }
 
+.home-preview__drawing span {
+  color: var(--primary);
+}
+
+.home-preview__note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .home-preview__winners {
+  position: absolute;
+  top: 24%;
+  right: 6%;
+  left: 6%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-16);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .home-preview__winners li {
-  padding: var(--space-16) 0;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: clamp(22px, 2.4vw, 34px);
-  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
   text-align: center;
 }
 
+.home-preview__ball {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: var(--winner-fg);
+}
+
+.home-preview__name {
+  color: var(--winner-fg);
+  font-size: clamp(14px, 1.6vw, 20px);
+  font-weight: 700;
+}
+
+.home-preview__id {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .home-preview__pool {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: block;
   width: 100%;
-  height: 130px;
-  margin-top: var(--space-16);
+  height: 30%;
+}
+
+.home-preview__replay {
+  min-height: 44px;
+  margin-top: var(--space-12);
+  padding: var(--space-8) 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: 500 14px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+
+/* Motion from the home prototype: the hero rises in, balls lift to the winners, sections rise
+   as they scroll into view, cards lift on hover. All of it off with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-in,
+  .home-preview-wrap {
+    animation: home-rise var(--duration-lift) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .home-preview-wrap {
+    animation-delay: 250ms;
+  }
+
+  .home-preview__ball {
+    animation: home-lift 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 140ms);
+  }
+
+  .home-preview__name,
+  .home-preview__id {
+    animation: home-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(700ms + var(--i, 0) * 140ms);
+  }
+
+  .home-preview__pool--shake {
+    animation: home-jiggle 0.25s linear infinite;
+  }
+
+  .home-step,
+  .home-result {
+    transition:
+      transform 0.25s,
+      box-shadow 0.25s;
+  }
+
+  .home-step:hover,
+  .home-result:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--elevation-2);
+  }
+
+  @supports (animation-timeline: view()) {
+    .home-reveal {
+      animation: home-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 22%;
+    }
+  }
+}
+
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@keyframes home-lift {
+  from {
+    transform: translateY(150px);
+  }
+}
+
+@keyframes home-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+
+@keyframes home-jiggle {
+  25% {
+    transform: translate(-2px, 1px);
+  }
+
+  75% {
+    transform: translate(2px, -1px);
+  }
 }
 
 /* Bands */

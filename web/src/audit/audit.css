@@ -545,3 +545,15 @@
 .audit-verify__hash {
   font-family: var(--font-mono);
 }
+
+/* Board 6.5: the record's shape while it loads. */
+.audit-loading {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.audit-loading__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-16);
+}

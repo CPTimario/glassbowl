@@ -3,6 +3,8 @@ import { useParams } from 'react-router'
 
 import { InfoIcon, VoidIcon } from '../components/icons'
 import { Symbol } from '../components/Logo'
+import { Skeleton } from '../components/PageStatus'
+import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { shortHash } from '../components/ui/shortHash'
 import { formatDay } from '../lib/dates'
@@ -103,6 +105,8 @@ function AuditEvent({ eventId }: { eventId: string }) {
       <main className="audit__content">
         {live.missing || missing ? (
           <p className="lead">There’s no public record at this address. Check the link or scan the code again.</p>
+        ) : !live.online && record === null ? (
+          <RecordUnavailable />
         ) : (
           <Record
             eventId={eventId}
@@ -181,7 +185,7 @@ function Record({ eventId, about, record, online, asleep, now, check, onCheck }:
         onStart={onCheck}
         onFindId={findId}
       />
-      {record === null && <p className="muted">Loading the record…</p>}
+      {record === null && <RecordLoading />}
       {drawn.map((round) => (
         <RoundSection
           key={round.round.round}
@@ -199,6 +203,46 @@ function Record({ eventId, about, record, online, asleep, now, check, onCheck }:
       ))}
       {about && <EntryList eventId={eventId} entries={about.entries} timeZone={about.timeZone} record={record} />}
     </>
+  )
+}
+
+/** Board 6.6: the record never loaded. It is safe and unchanged, so say so; one way on. */
+function RecordUnavailable() {
+  return (
+    <>
+      <div className="audit-head">
+        <p className="audit-eyebrow">Public record</p>
+        <h1 className="audit-title">Event record</h1>
+      </div>
+      <section className="error-page__panel" role="alert" aria-label="We couldn’t load this record right now">
+        <h2 className="heading-3">We couldn’t load this record right now</h2>
+        <p className="muted">
+          The record is stored safely and never changes. Try again in a moment. If it keeps failing, ask the organiser for the
+          record file.
+        </p>
+        <div className="error-page__action">
+          <Button variant="secondary" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </div>
+      </section>
+    </>
+  )
+}
+
+/** Board 6.5: placeholders for the numbers and a round while the record loads. */
+function RecordLoading() {
+  return (
+    <div className="audit-loading" aria-busy="true" aria-label="Loading the record">
+      <div className="audit-loading__stats">
+        {[0, 1, 2, 3].map((stat) => (
+          <Skeleton key={stat} width="100%" height={88} />
+        ))}
+      </div>
+      <Skeleton width={280} height={28} />
+      <Skeleton width={360} height={16} />
+      <Skeleton width="100%" height={180} />
+    </div>
   )
 }
 
@@ -322,7 +366,7 @@ function Beacon({ row }: { row: Row }) {
   )
 }
 
-/** Each winner, after the entries redrawn before it in that place: "E-0001 → E-0005 → E-0007". */
+/** Each winner, after the entries redrawn before it in that place: "GB-0001 → GB-0005 → GB-0007". */
 function Winners({ row }: { row: Row }) {
   if (row.winners.length === 0) return <span className="muted">–</span>
   return (

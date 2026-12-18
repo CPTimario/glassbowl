@@ -220,3 +220,38 @@ def test_an_operator_invite_stands_when_its_email_cant_be_sent(
     assert response.status_code == 201
     members = ada.get(f"/events/{event_id}/members").json()
     assert {m["email"] for m in members} == {"ada@example.com", "cy@example.com"}
+    cy = next(m for m in members if m["email"] == "cy@example.com")
+    assert (cy["signed_in"], cy["invite_email_failed"]) == (False, True)
+
+
+@pytest.mark.db
+def test_send_again_resends_an_invite_and_clears_the_failure(
+    sign_in: SignIn, outbox: Outbox, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    outbox.down = True
+    cy = ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).json()
+    assert cy["invite_email_failed"] is True
+    outbox.down = False
+    again = ada.post(f"/events/{event_id}/operators/{cy['account_id']}/invite")
+    assert again.status_code == 200
+    assert again.json()["invite_email_failed"] is False
+    assert "Spring fair" in outbox.last_to("cy@example.com").body
+    # Sent now, so it can't be sent again: one resend per failure, never a flood.
+    twice = ada.post(f"/events/{event_id}/operators/{cy['account_id']}/invite")
+    assert twice.status_code == 409
+
+
+@pytest.mark.db
+def test_only_the_owner_can_resend_and_only_to_an_operator(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    cy = ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).json()
+    owner = ada.get("/me").json()["id"]
+    assert ada.post(f"/events/{event_id}/operators/{owner}/invite").status_code == 404
+    cy_client = sign_in("cy@example.com")
+    resend = cy_client.post(f"/events/{event_id}/operators/{cy['account_id']}/invite")
+    assert resend.status_code == 403

@@ -4,10 +4,15 @@ Services raise these; routes never build error responses themselves. Every respo
 ``{"error": {"code": ..., "message": ...}}``, plus ``"details"`` when the error carries some.
 """
 
+import logging
+import secrets
+from collections.abc import Awaitable, Callable
 from typing import Any, ClassVar
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+
+logger = logging.getLogger(__name__)
 
 
 class DomainError(Exception):
@@ -131,6 +136,12 @@ class RoundClosedError(ConflictError):
     code = "round_closed"
 
 
+class BatchAlreadyDrawnError(ConflictError):
+    """A draw named the batch it expected, and another screen drew that batch first."""
+
+    code = "batch_already_drawn"
+
+
 class BatchNotRevealedError(ConflictError):
     """Only a revealed batch's winners can be redrawn."""
 
@@ -217,6 +228,33 @@ async def _handle_domain_error(_: Request, error: Exception) -> JSONResponse:
     if isinstance(error, RateLimitedError) and error.details:
         headers["Retry-After"] = str(error.details["retry_after"])
     return JSONResponse(body, status_code=status_code_for(error), headers=headers)
+
+
+def new_reference() -> str:
+    """A short code, like ``7f3a-21c0``, that ties what a person sees to the server's log line."""
+    digits = secrets.token_hex(4)
+    return f"{digits[:4]}-{digits[4:]}"
+
+
+async def report_unexpected_errors(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """A bug, not a domain error: log it with a reference and answer in the usual error shape, so
+    the app can show the reference for support. Installed inside CORS, so browsers can read it."""
+    try:
+        return await call_next(request)
+    except Exception:
+        reference = new_reference()
+        path = request.url.path
+        logger.exception("unexpected error %s on %s %s", reference, request.method, path)
+        body = {
+            "error": {
+                "code": "internal_error",
+                "message": "something went wrong on our side",
+                "details": {"reference": reference},
+            }
+        }
+        return JSONResponse(body, status_code=500, headers={"Cache-Control": "no-store"})
 
 
 def install_error_handlers(app: FastAPI) -> None:

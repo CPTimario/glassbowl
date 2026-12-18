@@ -12,16 +12,14 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     <div className="auth">
       <main className="auth__form-side">
         <div className="auth__top">
-          <Lockup />
+          <Lockup small />
           <ThemeToggle />
         </div>
         <div className="auth__content">{children}</div>
       </main>
       <aside className="auth__brand theme-dark" aria-label="About Glassbowl">
         <p className="auth__headline">
-          The raffle draw
-          <br />
-          that proves itself.
+          The raffle draw that proves itself.
         </p>
         <p className="auth__sub">
           Every batch is locked in before the random number that picks its winners even exists.

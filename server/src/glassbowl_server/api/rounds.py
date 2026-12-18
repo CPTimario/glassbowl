@@ -4,20 +4,23 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, status
-from pydantic import BaseModel, Field, StringConstraints, ValidationInfo, field_validator
+from fastapi import APIRouter, status
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 from glassbowl_draw.drand import round_time
 from glassbowl_draw.raffle import Batch, PriorWinners
-from glassbowl_server.api.deps import ClockDep, EventServiceDep, SettingsDep
-from glassbowl_server.db import SessionDep
+from glassbowl_server.api.deps import DrawServiceDep
 from glassbowl_server.draws.log import committed_round
-from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.entries.parsing import MAX_ENTRIES
 from glassbowl_server.models import Round
 from glassbowl_server.services.draws import (
-    Drand,
-    DrawService,
     RevealMode,
     RoundSettings,
     RoundState,
@@ -26,19 +29,6 @@ from glassbowl_server.services.draws import (
 router = APIRouter(tags=["rounds"])
 
 
-def get_draw_service(
-    request: Request,
-    session: SessionDep,
-    events: EventServiceDep,
-    clock: ClockDep,
-    settings: SettingsDep,
-) -> DrawService:
-    resolver: Resolver = request.app.state.resolver
-    drand = Drand(resolver.beacons, resolver.notify)
-    return DrawService(session, events, clock, settings, drand, request.app.state.replays)
-
-
-DrawServiceDep = Annotated[DrawService, Depends(get_draw_service)]
 Count = Annotated[int, Field(ge=1, le=MAX_ENTRIES)]
 
 
@@ -164,6 +154,8 @@ class BatchOut(BaseModel):
 
 class RoundStateOut(RoundOut):
     drawn: int
+    eligible: int
+    """How many entries the round's next batch would draw from."""
     batches: list[BatchOut]
 
     @classmethod
@@ -171,6 +163,7 @@ class RoundStateOut(RoundOut):
         return cls(
             **RoundOut.of(state.round).model_dump(),
             drawn=state.drawn,
+            eligible=state.eligible,
             batches=[BatchOut.of(b, state.labels) for b in state.batches],
         )
 
@@ -222,10 +215,21 @@ async def draw_check(event_id: uuid.UUID, draws: DrawServiceDep) -> DrawCheckOut
     )
 
 
+class DrawIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    batch: int | None = Field(default=None, ge=1)
+    """The batch number the caller expects to draw. When another screen has drawn it meanwhile
+    the answer is 409 and nothing is drawn, so a stale projector can't draw twice."""
+
+
 @router.post("/events/{event_id}/rounds/{number}/batches", status_code=status.HTTP_201_CREATED)
-async def draw_batch(event_id: uuid.UUID, number: int, draws: DrawServiceDep) -> BatchOut:
+async def draw_batch(
+    event_id: uuid.UUID, number: int, draws: DrawServiceDep, body: DrawIn | None = None
+) -> BatchOut:
     """Commit the round's next batch. Winners appear once its drand round is published."""
-    return BatchOut.of(await draws.draw_batch(event_id, number), {})
+    expected = body.batch if body else None
+    return BatchOut.of(await draws.draw_batch(event_id, number, expected), {})
 
 
 @router.post("/events/{event_id}/rounds/{number}/batches/{batch}/redraws")

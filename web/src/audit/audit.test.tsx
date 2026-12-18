@@ -9,7 +9,7 @@ import { routes } from '../routes'
 import { fakeApi, ok, type Replies } from '../test/fakeApi'
 import { formatBeacon, isDue, recordOf, replacedBefore, roundSummary, voidWords, waitingWords } from './record'
 
-const ids = (...n: number[]) => n.map((i) => `E-${String(i).padStart(4, '0')}`)
+const ids = (...n: number[]) => n.map((i) => `GB-${String(i).padStart(4, '0')}`)
 
 const result = (seq: number, overrides: Partial<PublicResult> = {}): PublicResult => ({
   seq,
@@ -37,7 +37,7 @@ const RESULTS = [
   result(12, {
     round: 2,
     winners: ids(412, 904, 1277),
-    replacements: [{ entryId: 'E-0251', replacedBy: 'E-0412', reason: 'not here' }],
+    replacements: [{ entryId: 'GB-0251', replacedBy: 'GB-0412', reason: 'not here' }],
   }),
   result(14, { round: 2, batch: 2, status: 'VOIDED', winners: ids(340, 871, 1015), voidReason: 'wrong prizes' }),
   result(16, { round: 2, batch: 2, status: 'COMMITTED', beacon: null, winners: [], commitment: { beaconRound: 99999999, batchSize: 3 } }),
@@ -87,12 +87,12 @@ describe('the record', () => {
     const chained = {
       ...row,
       replacements: [
-        { entryId: 'E-0001', replacedBy: 'E-0005', reason: 'not here' },
-        { entryId: 'E-0005', replacedBy: 'E-0007', reason: 'left early' },
+        { entryId: 'GB-0001', replacedBy: 'GB-0005', reason: 'not here' },
+        { entryId: 'GB-0005', replacedBy: 'GB-0007', reason: 'left early' },
       ],
     }
-    expect(replacedBefore(chained, 'E-0007')).toEqual(['E-0001', 'E-0005'])
-    expect(replacedBefore(chained, 'E-0904')).toEqual([])
+    expect(replacedBefore(chained, 'GB-0007')).toEqual(['GB-0001', 'GB-0005'])
+    expect(replacedBefore(chained, 'GB-0904')).toEqual([])
   })
 
   test('only a batch about to be revealed asks the server often', () => {
@@ -164,7 +164,7 @@ test('anyone sees the rounds, batches, proofs, redraws and voids, with the void 
   expect(rows).toHaveLength(3)
   expect(rows[0].textContent).toContain('sha256 4e1a…c09f')
   expect(rows[0].textContent).toContain('quicknet #8 412 907')
-  expect(rows[0].textContent).toContain('E-0251 replaced by  → E-0412, E-0904, E-1277')
+  expect(rows[0].textContent).toContain('GB-0251 replaced by  → GB-0412, GB-0904, GB-1277')
   expect(within(rows[0]).getByRole('link', { name: `quicknet #${formatBeacon(8412907)}` }).getAttribute('href')).toBe(
     'https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/8412907',
   )
@@ -173,7 +173,7 @@ test('anyone sees the rounds, batches, proofs, redraws and voids, with the void 
   expect(within(rows[2]).getByText('Drawing…')).toBeDefined()
   expect(
     within(round2).getByText(
-      'Batch 1 · Redraw: E-0251 was replaced (the organiser’s reason: “not here”). E-0412 was the next in the locked-in order.',
+      'Batch 1 · Redraw: GB-0251 was replaced (the organiser’s reason: “not here”). GB-0412 was the next in the locked-in order.',
     ),
   ).toBeDefined()
   expect(
@@ -243,16 +243,16 @@ test('find your ID: loads the list only when asked, and says whether it won', as
     fireEvent.change(field, { target: { value: id } })
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Find' })))
   }
-  await find('e-0412')
-  expect(await screen.findByText('E-0412 is in the list. It won in Round 2 · Batch 1.')).toBeDefined()
-  await find('E-0251')
-  expect(screen.getByText('E-0251 is in the list. It was drawn in Round 2 · Batch 1, then redrawn: “not here”.')).toBeDefined()
-  await find('E-0340')
-  expect(screen.getByText('E-0340 is in the list. It was drawn in Round 2 · Batch 2, which was voided (wrong prizes).')).toBeDefined()
-  await find('E-0999')
-  expect(screen.getByText('E-0999 is in the list. It hasn’t been drawn.')).toBeDefined()
-  await find('E-4242')
-  expect(screen.getByText('There’s no E-4242 in the list. Check the ID on your ticket.')).toBeDefined()
+  await find('gb-0412')
+  expect(await screen.findByText('GB-0412 is in the list. It won in Round 2 · Batch 1.')).toBeDefined()
+  await find('GB-0251')
+  expect(screen.getByText('GB-0251 is in the list. It was drawn in Round 2 · Batch 1, then redrawn: “not here”.')).toBeDefined()
+  await find('GB-0340')
+  expect(screen.getByText('GB-0340 is in the list. It was drawn in Round 2 · Batch 2, which was voided (wrong prizes).')).toBeDefined()
+  await find('GB-0999')
+  expect(screen.getByText('GB-0999 is in the list. It hasn’t been drawn.')).toBeDefined()
+  await find('GB-4242')
+  expect(screen.getByText('There’s no GB-4242 in the list. Check the ID on your ticket.')).toBeDefined()
   expect(calls.filter((c) => c.path.endsWith('/entries'))).toHaveLength(1)
 })
 

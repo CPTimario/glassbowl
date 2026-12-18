@@ -29,6 +29,7 @@ from glassbowl_server.draws.replays import Replays
 from glassbowl_server.errors import (
     AlreadyVoidedError,
     AlternatesExhaustedError,
+    BatchAlreadyDrawnError,
     BatchNotRevealedError,
     BeaconDueError,
     BeaconLeadTooShortError,
@@ -44,6 +45,7 @@ from glassbowl_server.models import PendingBatch, Round
 from glassbowl_server.repositories.draws import PendingBatchRepository, RoundRepository
 from glassbowl_server.repositories.entries import EntryRepository
 from glassbowl_server.repositories.event_rows import lock_event
+from glassbowl_server.repositories.events import EventView
 from glassbowl_server.rules import plans
 from glassbowl_server.services.events import EventService
 from glassbowl_server.services.permissions import Action
@@ -84,6 +86,8 @@ class RoundState:
     """Winners drawn so far in batches that count."""
     labels: dict[str, str]
     """Display label for each entry ID that appears in ``batches``."""
+    eligible: int = 0
+    """How many entries the round's next batch would draw from."""
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,51 @@ def _due_at(beacon_round: int) -> datetime:
 
 def _drawn(batches: list[Batch], number: int) -> int:
     return sum(len(b.winners) for b in batches if b.round == number and b.counts)
+
+
+def _drawn_from_log(logged: list[dict[str, Any]]) -> dict[int, int] | None:
+    """Winners per round from the draw log, without replaying it, or ``None`` while a batch
+    waits for its beacon. A revealed batch always has exactly its batch size in winners (the
+    engine refuses a batch bigger than its pool, and redraws swap winners one for one), so
+    each round's count is the sizes of its revealed batches that weren't voided since."""
+    sizes: dict[tuple[int, int], int] = {}
+    state: dict[tuple[int, int], str] = {}
+    for event in logged:
+        key = (event["round"], event["batch"])
+        match event["type"]:
+            case "commit":
+                sizes[key] = event["batchSize"]
+                state[key] = "pending"
+            case "reveal":
+                state[key] = "revealed"
+            case "void":
+                state[key] = "void"
+    if "pending" in state.values():
+        return None
+    drawn: dict[int, int] = {}
+    for (number, batch), now in state.items():
+        if now == "revealed":
+            drawn[number] = drawn.get(number, 0) + sizes[(number, batch)]
+    return drawn
+
+
+def _ineligible(batches: list[Batch], round_: Round) -> set[str]:
+    """Entries the round's next batch leaves out, by the engine's pool rule (``_pool_for`` in
+    ``glassbowl_draw.raffle``): this round's winners and replaced winners, plus earlier rounds'
+    winners when the round leaves them out. Only for the count the console shows; the engine
+    alone decides the pool that is drawn from."""
+    number = round_.number
+    left_out = PriorWinners(round_.prior_winners) is PriorWinners.EXCLUDE
+    taken: set[str] = set()
+    for b in batches:
+        if not b.counts:
+            continue
+        if b.round == number:
+            taken.update(b.winners)
+            taken.update(r.entry_id for r in b.replacements)
+        elif b.round < number and left_out:
+            taken.update(b.winners)
+    return taken
 
 
 def _shown(batches: list[Batch]) -> set[str]:
@@ -158,6 +207,18 @@ class DrawService:
         self.pending = PendingBatchRepository(session)
 
     # --- rounds ---------------------------------------------------------------------------
+
+    async def finished(self, view: EventView) -> bool:
+        """Whether every round of an event the caller can see has all its winners drawn and
+        revealed, with nothing waiting for a beacon: the events list shows it as finished. Read
+        from the log alone, never a replay, so listing many events stays cheap."""
+        event_id = view.event.id
+        if view.event.frozen_at is None or view.round_count == 0:
+            return False
+        rounds = await RoundRepository(self.session, event_id).all()
+        logged = await draw_events(self.events.audit(event_id))
+        drawn = _drawn_from_log(logged)
+        return drawn is not None and all(drawn.get(r.number, 0) >= r.winners for r in rounds)
 
     async def rounds(self, event_id: uuid.UUID) -> list[Round]:
         await self.events.authorize(event_id, Action.VIEW)
@@ -231,8 +292,10 @@ class DrawService:
     async def _state(self, event_id: uuid.UUID, draws: _Draws) -> RoundState:
         number = draws.round.number
         mine = [b for b in draws.batches if b.round == number]
-        labels = await EntryRepository(self.session, event_id).labels(_shown(mine))
-        return RoundState(draws.round, mine, _drawn(draws.batches, number), labels)
+        entries = EntryRepository(self.session, event_id)
+        labels = await entries.labels(_shown(mine))
+        eligible = await entries.count() - len(_ineligible(draws.batches, draws.round))
+        return RoundState(draws.round, mine, _drawn(draws.batches, number), labels, eligible)
 
     async def _draws(self, event_id: uuid.UUID, number: int) -> _Draws:
         round_ = await self._round(event_id, number)
@@ -342,7 +405,9 @@ class DrawService:
         await self.session.commit()
         return await self._state(event_id, _Draws(draws.round, [*draws.logged, *new], batches))
 
-    async def draw_batch(self, event_id: uuid.UUID, number: int) -> Batch:
+    async def draw_batch(
+        self, event_id: uuid.UUID, number: int, expected: int | None = None
+    ) -> Batch:
         """Commit the round's next batch to a drand round ``beacon_lead`` ahead. The resolver
         reveals it once that round is published.
 
@@ -364,10 +429,17 @@ class DrawService:
         # and logging it never replays from scratch.
         batches = await self._replay(event_id, logged, prepare=True)
         await self._require_earlier_rounds_finished(event_id, number, batches)
+        # Before the winners check: if another screen drew the round's last batch, this one
+        # still hears that it was beaten to it.
+        in_round = sum(1 for b in batches if b.round == number and b.counts)
+        if expected is not None and expected != in_round + 1:
+            raise BatchAlreadyDrawnError(
+                f"round {number}'s next batch is {in_round + 1}, not {expected}: another screen"
+                " drew meanwhile, so nothing was drawn"
+            )
         remaining = round_.winners - _drawn(batches, number)
         if remaining <= 0:
             raise ConflictError(f"round {number} has all its {round_.winners} winners")
-        in_round = sum(1 for b in batches if b.round == number and b.counts)
 
         beacon_round = self._beacon_round(batches, latest)
         commit = Commit(

@@ -1,33 +1,48 @@
 import { type ComponentProps, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 
-import { apiUrl, type RevealMode } from '../api'
+import { ApiError, apiUrl, drawBatch, getEvent, type RevealMode } from '../api'
+import { EventLoadFailed } from '../components/PageStatus'
+import { messageOf } from '../lib/errorMessages'
 import { useNow } from '../lib/time'
+import { useLoaded } from '../lib/useLoaded'
 import { auditPath } from '../paths'
 import { type PublicIndex, publicEvent } from '../public/publicApi'
 import { usePublicState } from '../public/usePublicState'
 
 import { projectorClass, savedProjectorTheme } from './channel'
-import { BetweenScreen, CountdownScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'
-import { initialShow, showReducer } from './show'
+import { ConfirmCard, ControlBar, Hint } from './Controls'
+import { useControlBar, useFullscreen } from './useControls'
+import { actionLabel, confirmOf, type NextAction, nextAction, sameAction } from './nextAction'
+import { BetweenScreen, CountdownScreen, DoneScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'
+import { type BatchKey, initialShow, showReducer } from './show'
 import { useConsoleLink } from './useConsoleLink'
 import { useOperatorView } from './useOperatorView'
 import { usePresenterControls } from './usePresenterControls'
 import { type View, viewOf } from './view'
 import './presenter.css'
 
-/** How long the keyboard hint stays up, unless the window goes full screen first. */
-const HINT_MS = 10000
+/** How long the keyboard hint stays up, unless the window goes full screen or the bar shows. */
+const HINT_MS = 8000
 /** How long a new version waits for its labels before going on screen without them. */
 const LABEL_WAIT_MS = 2000
 
-/** The presenter window (issue #21): what the room sees on the projector. It shows only results
- * that are already public, polled from the public views; the countdown to the random number is
- * the drumroll, and the reveal animation is cosmetic. The operator presses Next in the console,
- * or on the projector's keyboard or clicker, to step through the winners. The console says how
- * each round is revealed and nudges the window when its stream brings news. */
+/** The presenter window (issue #21): what the room sees on the projector, for someone signed in
+ * on the event. An event they can't open shows as unavailable (2.8). */
 export function PresenterPage() {
   const { eventId = '' } = useParams()
+  const load = useCallback(() => getEvent(eventId), [eventId])
+  const { failed, error } = useLoaded(load)
+  // Only a refusal replaces the projector; a dropped connection shows as Reconnecting on it.
+  if (failed && error instanceof ApiError && [403, 404].includes(error.status)) return <EventLoadFailed error={error} />
+  return <Presenter key={eventId} eventId={eventId} />
+}
+
+/** It shows only results that are already public, polled from the public views; the countdown to
+ * the random number is the drumroll, and the reveal animation is cosmetic. The operator steps
+ * through the winners with Next (keys, a clicker, a click, the bar, or the console) and draws
+ * the next batch from the bar's confirm card or from the console. */
+function Presenter({ eventId }: { eventId: string }) {
   const live = usePublicState(eventId)
   const rounds = useMemo(() => live.index?.rounds.map((r) => r.round) ?? [], [live.index])
   const operator = useOperatorView(eventId, live.index?.version ?? null, rounds)
@@ -54,12 +69,16 @@ export function PresenterPage() {
     if (live.index) dispatch({ type: 'index', batches: live.index.batches })
   }
 
+  // Finish the draw puts up the thank-you screen until something new goes on screen.
+  const [finishedOn, setFinishedOn] = useState<BatchKey | null | undefined>(undefined)
+  const modeOf = (round: number): RevealMode => overrides[round] ?? operator.modes[round] ?? 'batch'
   const shown = viewOf({
     index: fed,
     results: live.results,
     show,
-    modeOf: (round) => overrides[round] ?? operator.modes[round] ?? 'batch',
+    modeOf,
     labels: operator.labels,
+    finished: finishedOn !== undefined && finishedOn === show.current,
   })
   const counting = shown.view.kind === 'countdown'
   const now = useNow(counting) + live.skew
@@ -73,8 +92,21 @@ export function PresenterPage() {
   useLayoutEffect(() => {
     pressing.current = { key: onScreen, screens: shown.screens }
   }, [onScreen, shown.screens])
-  const next = useCallback(() => dispatch({ type: 'next', ...pressing.current }), [])
-  const previous = useCallback(() => dispatch({ type: 'previous', ...pressing.current }), [])
+  // While the confirm card is open, the stage's keys and clicks wait.
+  const [asking, setAsking] = useState<NextAction | null>(null)
+  const confirming = useRef(false)
+  useLayoutEffect(() => {
+    confirming.current = asking !== null
+  }, [asking])
+  const finished = shown.view.kind === 'done' && finishedOn !== undefined
+  const next = useCallback(() => {
+    if (!confirming.current) dispatch({ type: 'next', ...pressing.current })
+  }, [])
+  const previous = useCallback(() => {
+    if (confirming.current) return
+    if (finished) setFinishedOn(undefined)
+    else dispatch({ type: 'previous', ...pressing.current })
+  }, [finished])
 
   useConsoleLink(
     eventId,
@@ -83,30 +115,97 @@ export function PresenterPage() {
   )
   const onClick = usePresenterControls(next, previous)
 
-  const hint = useHint()
+  // Drawing from the projector: the bar offers the next step once everything drawn is shown.
+  const action = shown.last ? nextAction(operator.rounds) : null
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [lockedAt, setLockedAt] = useState<Record<string, number>>({})
+  const close = useCallback(() => {
+    setAsking(null)
+    setFailure(null)
+  }, [])
+  // The card asks about one step. If it no longer applies (the console drew meanwhile, so a
+  // countdown is on, or the next step changed), it closes rather than offer a stale batch.
+  if (asking !== null && !busy && (counting || !sameAction(asking, action))) {
+    setAsking(null)
+    setFailure(null)
+  }
+  const go = async (chosen: NextAction) => {
+    if (chosen.kind === 'finish') {
+      setFinishedOn(show.current)
+      close()
+      return
+    }
+    setBusy(true)
+    setFailure(null)
+    try {
+      // Names the batch it means, so a batch drawn meanwhile from another screen isn't drawn twice.
+      const batch = await drawBatch(eventId, chosen.round.number, chosen.batch)
+      setLockedAt((all) => ({ ...all, [`${batch.round}/${batch.batch}`]: Date.now() }))
+      close()
+      poke()
+    } catch (error) {
+      // Another screen drew that batch first: it stands, so close and show it, not an error.
+      if (error instanceof ApiError && error.code === 'batch_already_drawn') {
+        close()
+        poke()
+      } else {
+        setFailure(messageOf(error))
+      }
+    } finally {
+      setBusy(false)
+      operator.refresh()
+    }
+  }
+
+  const bar = useControlBar(counting, asking !== null)
+  const { full, toggle } = useFullscreen()
+  const hint = useHint(bar.visible)
   const checkUrl = `${window.location.origin}${auditPath(eventId)}`
   const brand = useBrand(eventId)
   const stage = { name: operator.name, online: live.online, checkUrl, theme, ...brand }
+  const step = shown.view.kind === 'winners' ? Math.min(show.step, shown.screens - 1) : 0
 
   return (
     // The keyboard does the same (usePresenterControls).
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div className="present-root" onClick={onClick}>
-      <Screen missing={live.missing} view={shown.view} stage={stage} now={now} />
-      {hint && (
-        <p className={`present-hint ${projectorClass(theme)}`}>
-          Press F for full screen · Space or → for the next winners · ← to go back
-        </p>
-      )}
+    <div className={bar.visible ? 'present-root' : 'present-root present-root--idle'} onClick={onClick}>
+      <Screen missing={live.missing} view={shown.view} stage={stage} now={now} lockedAt={lockedAt} />
+      <Hint visible={hint} theme={theme} />
+      <div className={projectorClass(theme)}>
+        {asking && (
+          <ConfirmCard
+            eventId={eventId}
+            confirm={confirmOf(asking, asking.kind === 'finish' ? 'batch' : modeOf(asking.round.number), operator.entries)}
+            draws={asking.kind !== 'finish'}
+            busy={busy}
+            failure={failure}
+            onGo={() => void go(asking)}
+            onClose={close}
+          />
+        )}
+        <ControlBar
+          visible={bar.visible}
+          position={shown.position}
+          onBack={step > 0 || finished ? previous : null}
+          onNext={shown.view.kind === 'winners' && !shown.last ? next : null}
+          action={action && !asking ? { label: actionLabel(action), onClick: () => setAsking(action) } : null}
+          full={full}
+          onFullscreen={toggle}
+          onFocus={bar.onFocus}
+          onBlur={bar.onBlur}
+        />
+      </div>
     </div>
   )
 }
 
 /** What every screen's stage shows: the event, the connection, the audit link and the brand. */
-type StageProps = Omit<ComponentProps<typeof Stage>, 'pool' | 'resting' | 'strip' | 'children'>
+type StageProps = Omit<ComponentProps<typeof Stage>, 'pool' | 'resting' | 'jiggle' | 'strip' | 'children'>
 
 /** The screen for what the window has to show, on its stage. */
-function Screen({ missing, view, stage, now }: { missing: boolean; view: View; stage: StageProps; now: number }) {
+function Screen(props: { missing: boolean; view: View; stage: StageProps; now: number; lockedAt: Record<string, number> }) {
+  const { missing, view, stage, now } = props
   if (missing) {
     return (
       <Stage {...stage} pool="void">
@@ -127,12 +226,20 @@ function Screen({ missing, view, stage, now }: { missing: boolean; view: View; s
           <BetweenScreen eyebrow={view.eyebrow} headline={view.headline} checkUrl={stage.checkUrl} />
         </Stage>
       )
-    case 'countdown':
+    case 'done':
       return (
-        <Stage {...stage} pool="countdown" strip={{ kind: 'locked', fingerprint: view.fingerprint }}>
-          <CountdownScreen {...view} left={(view.revealAt - now) / 1000} />
+        <Stage {...stage} pool="between" resting strip={{ kind: 'verified' }}>
+          <DoneScreen winners={view.winners} rounds={view.rounds} checkUrl={stage.checkUrl} />
         </Stage>
       )
+    case 'countdown': {
+      const left = (view.revealAt - now) / 1000
+      return (
+        <Stage {...stage} pool="countdown" jiggle={left > 0 && left <= 2} strip={{ kind: 'locked', fingerprint: view.fingerprint }}>
+          <CountdownScreen {...view} left={left} lockedAt={props.lockedAt[`${view.round}/${view.batch}`]} />
+        </Stage>
+      )
+    }
     case 'winners':
       return (
         <Stage {...stage} pool="winners" strip={{ kind: 'verified' }}>
@@ -148,9 +255,11 @@ function Screen({ missing, view, stage, now }: { missing: boolean; view: View; s
   }
 }
 
-/** Whether to show the keyboard hint: for a while after the window opens, and not in full screen. */
-function useHint(): boolean {
+/** Whether to show the keyboard hint: for a while after the window opens, until it goes full
+ * screen or the control bar first shows. */
+function useHint(barShown: boolean): boolean {
   const [hint, setHint] = useState(true)
+  if (barShown && hint) setHint(false)
   useEffect(() => {
     const timer = setTimeout(() => setHint(false), HINT_MS)
     const onChange = () => {

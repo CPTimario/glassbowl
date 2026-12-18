@@ -1,31 +1,45 @@
+import type { CSSProperties } from 'react'
+
 import { InfoIcon, LockIcon, VerifiedIcon } from '../icons'
 import type { Winner } from '../ui/cards'
+import './projector.css'
 
 /** The large-display pieces of the presenter window (#21). They size with the viewport (see
- * ``.projector`` in components.css), and are always dark, as the room is. */
+ * ``.projector`` in components.css). On a dark projector a winner's name is gold on the stage; on
+ * a light one it sits in ink on a gold tile, as gold text on white is unreadable. */
 
-/** One winner, for the one-at-a-time reveal. */
-export function ProjectorWinner({ winner }: { winner: Winner }) {
+/** How big a winner stands: alone (one at a time), up to three in a row, or the 5 × 2 grid. */
+export type TileSize = 'one' | 'few' | 'grid'
+
+/** One winner: its gold ball, then the name, with the public ID below in mono. Without a name
+ * (signed out, or no label column) the ID stands in its place. ``order`` staggers the reveal. */
+export function ProjectorWinner({ winner, size = 'one', order = 0 }: { winner: Winner; size?: TileSize; order?: number }) {
+  const name = winner.label && winner.label !== winner.id ? winner.label : null
   return (
-    <div className="projector-winner">
-      <p className="projector-winner__id">{winner.id}</p>
-      {winner.label && <p className="projector-winner__label">{winner.label}</p>}
+    <div className={`projector-tile projector-tile--${size}`} style={{ '--order': order } as CSSProperties}>
+      <span className="projector-tile__ball" aria-hidden="true" />
+      <div className="projector-tile__card">
+        <p className="projector-tile__name">{name ?? winner.id}</p>
+        {name && <p className="projector-tile__id">{winner.id}</p>}
+      </div>
     </div>
   )
 }
 
 export const WINNERS_PER_SCREEN = 10
 
-/** One screen of a whole-batch reveal: up to 10 winners, 5 × 2, in committed order. */
+/** One screen of a whole-batch reveal, in committed order: up to three large in a row, more in
+ * the 5 × 2 grid (at most 10). */
 export function ProjectorWinnerGrid({ winners }: { winners: readonly Winner[] }) {
   if (winners.length > WINNERS_PER_SCREEN) {
     throw new Error(`a screen shows at most ${WINNERS_PER_SCREEN} winners`)
   }
+  const size: TileSize = winners.length <= 3 ? 'few' : 'grid'
   return (
-    <ol className="projector-grid">
-      {winners.map((winner) => (
+    <ol className={`projector-tiles projector-tiles--${size}`}>
+      {winners.map((winner, i) => (
         <li key={winner.id}>
-          <ProjectorWinner winner={winner} />
+          <ProjectorWinner winner={winner} size={size} order={i} />
         </li>
       ))}
     </ol>

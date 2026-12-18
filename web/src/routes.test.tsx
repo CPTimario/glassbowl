@@ -156,10 +156,33 @@ test('the start page lists the events with their plan, role and status', async (
   expect(screen.getByRole('button', { name: 'Account: jo.smith@example.com' }).textContent).toBe('JS')
 })
 
-test('a start page with no events says so', async () => {
+test('a start page with no events says so, with the way to make one', async () => {
   fakeApi({ 'GET /health': HEALTHY, 'GET /me': { status: 200, body: ACCOUNT }, 'GET /events': { status: 200, body: [] } })
   open('/events')
   await screen.findByText('No events yet')
+  expect(screen.getAllByRole('link', { name: 'New event' })).toHaveLength(2) // the header and the empty state
+})
+
+test('a finished event says so and links to its record', async () => {
+  const [spring] = EVENTS.body as { id: string }[]
+  fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': { status: 200, body: ACCOUNT },
+    'GET /events': { status: 200, body: [{ ...spring, finished: true }] },
+  })
+  open('/events')
+  const card = (await screen.findByText('Spring Fair Raffle 2027')).closest('li')
+  expect(card?.textContent).toContain('Finished · all checked')
+  expect(card?.querySelector('a')?.textContent).toBe('View record')
+  expect(card?.querySelector('a')?.getAttribute('href')).toBe(`/v/${spring.id}`)
+})
+
+test('an address that matches no page says so, without waking the API', async () => {
+  const calls = fakeApi({})
+  open('/no-such-page')
+  await screen.findByRole('heading', { name: 'Page not found' })
+  expect(screen.getByRole('link', { name: 'Go to the home page' }).getAttribute('href')).toBe('/')
+  expect(calls).toHaveLength(0)
 })
 
 test('a session that ends while signed in goes back to sign-in', async () => {
@@ -198,4 +221,21 @@ test('initials come from the email', () => {
   expect(initials('jo.smith@example.com')).toBe('JS')
   expect(initials('organiser@example.com')).toBe('O')
   expect(initials('a-b-c@example.com')).toBe('AB')
+})
+
+test('an event the server fails to load shows its support reference', async () => {
+  fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': { status: 200, body: ACCOUNT },
+    'GET /events/e1': {
+      status: 500,
+      body: { error: { code: 'internal_error', message: 'something went wrong on our side', details: { reference: '7f3a-21c0' } } },
+    },
+    'GET /events/e1/rounds': { status: 200, body: [] },
+    'GET /events/e1/entries': { status: 200, body: { total: 0, frozen: false, entries: [] } },
+  })
+  open('/events/e1')
+  await screen.findByRole('heading', { name: 'Something went wrong on our side' })
+  expect(screen.getByText('Error 500')).toBeDefined()
+  expect(screen.getByText('Reference: 7f3a-21c0')).toBeDefined()
 })

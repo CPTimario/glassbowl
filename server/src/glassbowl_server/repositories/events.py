@@ -63,6 +63,10 @@ class Member:
     account_id: uuid.UUID
     email: str
     role: Role
+    signed_in: bool = True
+    """Whether the account has used a sign-in link yet; an invited operator may not have."""
+    invite_email_failed: bool = False
+    """Whether the latest invite email to this operator failed to send."""
 
 
 class EventRepository:
@@ -186,15 +190,40 @@ class EventRepository:
         )
         return int(await self.session.scalar(query) or 0)
 
-    async def members(self, event_id: uuid.UUID) -> list[Member]:
-        query = (
-            select(EventMember.account_id, Account.email, EventMember.role)
+    def _members(self, event_id: uuid.UUID) -> Select[uuid.UUID, str, Role, bool, bool]:
+        return (
+            select(
+                EventMember.account_id,
+                Account.email,
+                EventMember.role,
+                Account.verified_at.is_not(None),
+                EventMember.invite_email_failed,
+            )
             .join(Account, Account.id == EventMember.account_id)
             .where(EventMember.event_id == event_id, EventMember.event_id.in_(self._my_event_ids()))
-            .order_by(EventMember.created_at, Account.email)
         )
-        rows = await self.session.execute(query)
-        return [Member(account_id, email, role) for account_id, email, role in rows]
+
+    async def members(self, event_id: uuid.UUID) -> list[Member]:
+        query = self._members(event_id).order_by(EventMember.created_at, Account.email)
+        return [Member(*row) for row in await self.session.execute(query)]
+
+    async def member(self, event_id: uuid.UUID, account_id: uuid.UUID) -> Member | None:
+        query = self._members(event_id).where(EventMember.account_id == account_id)
+        row = (await self.session.execute(query)).first()
+        return Member(*row) if row else None
+
+    async def set_invite_email_failed(
+        self, event_id: uuid.UUID, account_id: uuid.UUID, failed: bool
+    ) -> None:
+        await self.session.execute(
+            update(EventMember)
+            .where(
+                EventMember.event_id == event_id,
+                EventMember.account_id == account_id,
+                EventMember.event_id.in_(self._my_event_ids()),
+            )
+            .values(invite_email_failed=failed)
+        )
 
     async def remove_member(self, event_id: uuid.UUID, account_id: uuid.UUID, role: Role) -> bool:
         """Take ``account_id`` off one of this account's events if it has ``role`` there. False

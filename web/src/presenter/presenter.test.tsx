@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -8,10 +8,11 @@ import { fakeApi, ok, type Reply } from '../test/fakeApi'
 import { channelName, type PresenterMessage } from './channel'
 import { roundTime } from '../public/drand'
 import type { PublicIndex, PublicResult, PublicRound } from '../public/publicApi'
+import { actionLabel, confirmOf, nextAction } from './nextAction'
 import { initialShow, type ShowState, showReducer } from './show'
 import { viewOf } from './view'
 
-const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `E-${String(from + i).padStart(4, '0')}`)
+const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `GB-${String(from + i).padStart(4, '0')}`)
 
 const result = (seq: number, overrides: Partial<PublicResult> = {}): PublicResult => ({
   seq,
@@ -132,19 +133,19 @@ describe('what goes on screen', () => {
     const idx = index(9, [big], [{ round: 1, prize: 'Raffle prizes', winners: 24, batchSize: 24, priorWinners: 'EXCLUDE', liveView: true }])
     const results = { [idx.batches[0].result]: big }
     const show: ShowState = { current: '1/1', queue: [], step: 2, known: { '1/1': 'REVEALED' }, results: {} }
-    const batchMode = viewOf({ index: idx, results, show, modeOf: () => 'batch', labels: { 'E-0021': 'Santos family' } })
+    const batchMode = viewOf({ index: idx, results, show, modeOf: () => 'batch', labels: { 'GB-0021': 'Santos family' } })
     expect(batchMode.screens).toBe(3)
     expect(batchMode.showing).toEqual({ round: 1, batch: 1, shown: 24, total: 24 })
     expect(batchMode.view).toMatchObject({
       kind: 'winners',
       eyebrow: 'Round 1 · Raffle prizes · Batch 1 · Winners 21–24 of 24',
-      winners: [{ id: 'E-0021', label: 'Santos family' }, { id: 'E-0022' }, { id: 'E-0023' }, { id: 'E-0024' }],
+      winners: [{ id: 'GB-0021', label: 'Santos family' }, { id: 'GB-0022' }, { id: 'GB-0023' }, { id: 'GB-0024' }],
       page: { at: 2, of: 3 },
       proof: 'Fingerprint 9f3a71c0…c21e · random number 12,483,281',
     })
     const oneMode = viewOf({ index: idx, results, show, modeOf: () => 'one', labels: {} })
     expect(oneMode.screens).toBe(24)
-    expect(oneMode.view).toMatchObject({ eyebrow: 'Round 1 · Raffle prizes · Batch 1 · Winner 3 of 24', winners: [{ id: 'E-0003' }] })
+    expect(oneMode.view).toMatchObject({ eyebrow: 'Round 1 · Raffle prizes · Batch 1 · Winner 3 of 24', winners: [{ id: 'GB-0003' }] })
   })
 
   test('a round with live view off is held after its random number is due', () => {
@@ -173,16 +174,23 @@ const ROUND: RoundState = {
   live_view: true,
   reveal_mode: 'batch',
   drawn: 3,
+  eligible: 9,
   batches: [],
 }
 
 type Public = { version: number; index: PublicIndex; results: PublicResult[] } | 'down'
 
-/** The public views, from a state the test changes; signed in or not. */
-function publicApi(state: () => Public, signedIn: boolean, more: Record<string, Reply> = {}) {
+const EVENT = { id: 'e1', name: 'Spring Fair Raffle 2027', role: 'owner', entry_count: 12 }
+
+/** The public views, from a state the test changes, for someone signed in on the event. The
+ * operator's own reads default to the event and ``ROUND`` (no batches, so no labels). */
+function publicApi(state: () => Public, more: Record<string, Reply> = {}) {
   return fakeApi({
     'GET /health': ok({ status: 'ok' }),
-    'GET /me': signedIn ? ok({ id: 'a1', email: 'jo@example.com' }) : { status: 401, body: { error: { code: 'unauthenticated', message: 'Sign in' } } },
+    'GET /me': ok({ id: 'a1', email: 'jo@example.com' }),
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds/1': ok(ROUND),
+    'GET /events/e1/draw-check': ok({ beacon_reachable: true, latest_round: 1, latest_at: new Date().toISOString() }),
     'GET /public/events/e1/version': () => {
       const now = state()
       return now === 'down' ? { status: 502 } : ok({ version: now.version, index: `/public/events/e1/versions/${now.version}` })
@@ -206,7 +214,6 @@ function publicApi(state: () => Public, signedIn: boolean, more: Record<string, 
         },
       ]),
     ),
-    ...(signedIn ? {} : { 'GET /events/e1': { status: 401, body: { error: { code: 'unauthenticated', message: 'Sign in' } } } }),
     ...more,
   })
 }
@@ -214,6 +221,7 @@ function publicApi(state: () => Public, signedIn: boolean, more: Record<string, 
 function open() {
   const router = createMemoryRouter(routes, { initialEntries: ['/events/e1/present'] })
   render(<RouterProvider router={router} />)
+  return router
 }
 
 const key = (k: string) => act(async () => fireEvent.keyDown(window, { key: k }))
@@ -237,33 +245,58 @@ afterEach(() => {
 const twelve = result(3, { winners: ids(12), commitment: { beaconRound: 12483281, batchSize: 12 } })
 const TWELVE = { version: 3, index: index(3, [twelve], [{ round: 1, prize: 'Door prizes', winners: 12, batchSize: 12, priorWinners: 'EXCLUDE', liveView: true }]), results: [twelve] }
 
-test('signed out: public IDs, 10 per screen, Next by keyboard, then between draws with the QR code', async () => {
-  publicApi(() => TWELVE, false)
+test('IDs stand in for names when there are none; 10 per screen, Next by keyboard, then the thank-you screen', async () => {
+  publicApi(() => TWELVE, { 'GET /events/e1/rounds/1': ok({ ...ROUND, winners: 12, batch_size: 12, drawn: 12 }) })
   open()
   await screen.findByText('Round 1 · Door prizes · Batch 1 · Winners 1–10 of 12')
-  expect(screen.getByText('E-0010')).toBeDefined()
-  expect(screen.queryByText('E-0011')).toBeNull()
-  expect(screen.getByText('Screen 1 of 2')).toBeDefined()
+  expect(screen.getByText('GB-0010')).toBeDefined()
+  expect(screen.queryByText('GB-0011')).toBeNull()
+  expect(document.querySelector('.present-pager')?.textContent).toBe('Screen 1 of 2')
   expect(screen.getByText('Fingerprint 9f3a71c0…c21e · random number 12,483,281')).toBeDefined()
   expect(screen.getByText('Locked in before the random number existed')).toBeDefined()
   expect(screen.getByRole('status').textContent).toBe('Live')
 
   await key('ArrowRight')
   expect(screen.getByText('Round 1 · Door prizes · Batch 1 · Winners 11–12 of 12')).toBeDefined()
-  expect(screen.getByText('E-0012')).toBeDefined()
+  expect(screen.getByText('GB-0012')).toBeDefined()
   await key('ArrowLeft')
-  expect(screen.getByText('E-0001')).toBeDefined()
+  expect(screen.getByText('GB-0001')).toBeDefined()
   await key(' ')
   await key('PageDown')
-  expect(screen.getByRole('heading', { name: 'That’s every winner.' })).toBeDefined()
+  expect(screen.getByRole('heading', { name: 'That’s the draw.' })).toBeDefined()
+  expect(screen.getByText('12 winners in 1 round. Thank you for coming.')).toBeDefined()
+  expect(screen.getByText(`Check every draw: ${window.location.host}/v/e1`)).toBeDefined()
+})
+
+test('before a round starts: what’s next, and the QR code for the audit page', async () => {
+  const empty = { version: 1, index: index(1, []), results: [] }
+  publicApi(() => empty, { 'GET /events/e1/rounds/1': ok({ ...ROUND, drawn: 0 }) })
+  open()
+  await screen.findByRole('heading', { name: 'Starts in a moment' })
+  expect(screen.getByText('Round 1 · Door prizes')).toBeDefined()
   expect(screen.getByRole('img', { name: 'QR code for the audit page' })).toBeDefined()
   expect(screen.getByText(`${window.location.host}/v/e1`)).toBeDefined()
+  await act(async () => fireEvent.mouseMove(window))
+  expect(within(screen.getByRole('toolbar')).getByText('Before round 1')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Start round 1 · Door prizes' })).toBeDefined()
+})
+
+test('signed out, the presenter sends you to sign in', async () => {
+  publicApi(() => TWELVE, { 'GET /me': { status: 401, body: { error: { code: 'unauthenticated', message: 'Sign in' } } } })
+  const router = open()
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'))
+})
+
+test('an event this account can’t open shows as unavailable', async () => {
+  publicApi(() => TWELVE, { 'GET /events/e1': { status: 404, body: { error: { code: 'not_found', message: 'no such event' } } } })
+  open()
+  await screen.findByText('This event isn’t available')
+  expect(screen.getByRole('link', { name: 'Go to your events' })).toBeDefined()
 })
 
 test('signed in: the event name and display labels, and the console can switch the mode and press Next', async () => {
   const winners = ids(12).map((id, i) => ({ id, label: i === 0 ? 'Santos family' : id }))
-  publicApi(() => TWELVE, true, {
-    'GET /events/e1': ok({ id: 'e1', name: 'Spring Fair Raffle 2027', role: 'owner' }),
+  publicApi(() => TWELVE, {
     'GET /events/e1/rounds/1': ok({
       ...ROUND,
       winners: 12,
@@ -274,7 +307,8 @@ test('signed in: the event name and display labels, and the console can switch t
   open()
   await screen.findByText('Spring Fair Raffle 2027')
   await screen.findByText('Santos family')
-  expect(screen.queryByText('E-0002', { selector: '.projector-winner__label' })).toBeNull() // a label that's just the ID isn't repeated
+  expect(screen.getByText('GB-0001', { selector: '.projector-tile__id' })).toBeDefined() // the ID under the name
+  expect(screen.getAllByText('GB-0002')).toHaveLength(1) // a label that's just the ID isn't repeated
 
   // The window told the console it opened, and answers when asked.
   await vi.waitFor(() => expect(heard).toContainEqual({ type: 'status', online: true, showing: { round: 1, batch: 1, shown: 10, total: 12 }, more: true }))
@@ -296,9 +330,9 @@ test('signed in: the event name and display labels, and the console can switch t
 
 test('the projector is dark until the console picks light, and keeps the pick when reopened', async () => {
   localStorage.clear()
-  publicApi(() => TWELVE, false)
+  publicApi(() => TWELVE)
   open()
-  await screen.findByText('E-0001')
+  await screen.findByText('GB-0001')
   const stage = () => document.querySelector('.present.projector')
   expect(stage()?.classList.contains('projector--light')).toBe(false)
 
@@ -308,22 +342,22 @@ test('the projector is dark until the console picks light, and keeps the pick wh
   localStorage.setItem('glassbowl-projector-theme-e1', 'light')
   cleanup()
   open()
-  await screen.findByText('E-0001')
+  await screen.findByText('GB-0001')
   expect(stage()?.classList.contains('projector--light')).toBe(true)
   localStorage.clear()
 })
 
 test('a redraw says who replaced whom', async () => {
-  const redrawn = result(6, { winners: ['E-0001', 'E-0009', 'E-0003'], replacements: [{ entryId: 'E-0002', replacedBy: 'E-0009', reason: 'no-show' }] })
-  publicApi(() => ({ version: 6, index: index(6, [redrawn]), results: [redrawn] }), false)
+  const redrawn = result(6, { winners: ['GB-0001', 'GB-0009', 'GB-0003'], replacements: [{ entryId: 'GB-0002', replacedBy: 'GB-0009', reason: 'no-show' }] })
+  publicApi(() => ({ version: 6, index: index(6, [redrawn]), results: [redrawn] }))
   open()
-  await screen.findByText('Round 1 · Door prizes · Batch 1 of 1 · 3 winners · E-0009 replaces E-0002')
+  await screen.findByText('Round 1 · Door prizes · Batch 1 of 1 · 3 winners · GB-0009 replaces GB-0002')
 })
 
 test('the console’s nudge makes the window look at once, even when it has gone quiet', async () => {
-  const calls = publicApi(() => TWELVE, false)
+  const calls = publicApi(() => TWELVE)
   open()
-  await screen.findByText('E-0001')
+  await screen.findByText('GB-0001')
   const asked = () => calls.filter((c) => c.path === '/public/events/e1/version').length
   const before = asked()
   listener.postMessage({ type: 'nudge' } satisfies PresenterMessage)
@@ -332,16 +366,19 @@ test('the console’s nudge makes the window look at once, even when it has gone
 
 test('during a countdown the console is told nothing is on screen to step through', async () => {
   const counting = result(7, { status: 'COMMITTED', beacon: null, winners: [], commitment: { beaconRound: 99999999, batchSize: 3 } })
-  publicApi(() => ({ version: 7, index: index(7, [counting]), results: [counting] }), false)
+  publicApi(() => ({ version: 7, index: index(7, [counting]), results: [counting] }))
   open()
   await screen.findByText(/^Drawing in/)
   await vi.waitFor(() => expect(heard).toContainEqual({ type: 'status', online: true, showing: null, more: false }))
+  // Nothing to press during a countdown: the bar stays away.
+  await act(async () => fireEvent.mouseMove(window))
+  expect(screen.getByRole('toolbar', { hidden: true }).classList.contains('present-bar--off')).toBe(true)
 })
 
 test('a lost connection says so, keeps trying, and catches up with what happened meanwhile', { timeout: 20000 }, async () => {
   const first = result(1, { status: 'COMMITTED', beacon: null, winners: [], commitment: { beaconRound: 99999999, batchSize: 3 } })
   let state: Public = { version: 1, index: index(1, [first]), results: [first] }
-  publicApi(() => state, false)
+  publicApi(() => state)
   open()
   await screen.findByText('Locked in · random number 99,999,999')
   expect(screen.getByText(/^Drawing in/)).toBeDefined()
@@ -353,14 +390,14 @@ test('a lost connection says so, keeps trying, and catches up with what happened
 
   const revealed = result(2)
   state = { version: 2, index: index(2, [revealed]), results: [revealed] }
-  await screen.findByText('E-0002', undefined, { timeout: 8000 })
+  await screen.findByText('GB-0002', undefined, { timeout: 8000 })
   expect(screen.getByRole('status').textContent).toBe('Live')
   expect(screen.getByText('Round 1 · Door prizes · Batch 1 of 1 · 3 winners')).toBeDefined()
 })
 
 test('a void says what happened and what comes next', async () => {
   const voided = result(5, { status: 'VOIDED', beacon: null, winners: [], voidReason: 'BeaconUnavailable' })
-  publicApi(() => ({ version: 5, index: index(5, [voided]), results: [voided] }), false)
+  publicApi(() => ({ version: 5, index: index(5, [voided]), results: [voided] }))
   open()
   await screen.findByText('Batch 1 is void')
   expect(screen.getByText('The random number didn’t arrive in time. We’ll lock in batch 1 again and draw in a moment.')).toBeDefined()
@@ -368,23 +405,182 @@ test('a void says what happened and what comes next', async () => {
 })
 
 test('a wrong link says so', async () => {
-  publicApi(() => 'down', false, { 'GET /public/events/e1/version': { status: 404 } })
+  publicApi(() => 'down', { 'GET /public/events/e1/version': { status: 404 } })
   open()
   await screen.findByText(/doesn’t match an event/)
 })
 
 test('the Free plan shows “Powered by Glassbowl”; a paid plan shows the organiser’s logo instead', async () => {
   const about = { name: 'Spring Fair', date: null, timeZone: null, organiser: null, entries: null }
-  publicApi(() => TWELVE, false, { 'GET /public/events/e1': ok({ ...about, logo: null, badge: true }) })
+  publicApi(() => TWELVE, { 'GET /public/events/e1': ok({ ...about, logo: null, badge: true }) })
   open()
   await screen.findByText('Powered by Glassbowl')
   cleanup()
 
-  publicApi(() => TWELVE, false, {
+  publicApi(() => TWELVE, {
     'GET /public/events/e1': ok({ ...about, logo: '/public/events/e1/logo/ab12', badge: false }),
   })
   open()
   await waitFor(() => expect(document.querySelector('img.present__logo')).not.toBeNull())
   expect(document.querySelector('img.present__logo')?.getAttribute('src')).toBe(`${API_URL}/public/events/e1/logo/ab12`)
   expect(screen.queryByText('Powered by Glassbowl')).toBeNull()
+})
+
+// --- drawing from the projector ------------------------------------------------------------
+
+const firstOfTwo = result(8)
+const FIRST_OF_TWO = {
+  version: 8,
+  index: index(8, [firstOfTwo], [{ round: 1, prize: 'Door prizes', winners: 6, batchSize: 3, priorWinners: 'EXCLUDE', liveView: true }]),
+  results: [firstOfTwo],
+}
+const revealedBatch = (batch: number, winners: string[]) => ({
+  round: 1,
+  batch,
+  status: 'REVEALED',
+  batch_size: 3,
+  beacon_round: 12483281,
+  reveal_at: '',
+  commitment_hash: '',
+  winners: winners.map((id) => ({ id, label: id })),
+  replacements: [],
+  void_reason: null,
+})
+
+const posts = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === 'POST')
+
+test('the bar offers the next batch once it’s all shown; only Draw now draws, naming the batch', async () => {
+  const calls = publicApi(() => FIRST_OF_TWO, {
+    'GET /events/e1/rounds/1': ok({ ...ROUND, winners: 6, drawn: 3, eligible: 9, batches: [revealedBatch(1, ids(3))] }),
+    'POST /events/e1/rounds/1/batches': ok({ ...revealedBatch(2, []), status: 'COMMITTED' }),
+  })
+  open()
+  await screen.findByText('Round 1 · Door prizes · Batch 1 of 2 · 3 winners')
+  await act(async () => fireEvent.mouseMove(window))
+  const bar = screen.getByRole('toolbar')
+  expect(bar.classList.contains('present-bar--off')).toBe(false)
+  expect(within(bar).getByText('Screen 1 of 1 · all 3 shown')).toBeDefined()
+
+  // Keys and clicks on the stage never draw.
+  await key(' ')
+  await key('Enter')
+  await act(async () => fireEvent.click(document.querySelector('.present') as Element))
+  expect(posts(calls)).toEqual([])
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Draw batch 2' }))
+  const card = screen.getByRole('dialog', { name: 'Draw batch 2 of round 1?' })
+  expect(within(card).getByText('3 winners, shown together')).toBeDefined()
+  expect(within(card).getByText('From 9 entries: this round’s 3 winners are left out')).toBeDefined()
+  expect(within(card).getByText('Locks in when you press Draw now, then a countdown')).toBeDefined()
+  await key('Escape')
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Draw batch 2' }))
+  const draw = await screen.findByRole('button', { name: 'Draw now' })
+  await vi.waitFor(() => expect((draw as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+  await act(async () => fireEvent.click(draw))
+  await vi.waitFor(() => expect(posts(calls)).toEqual([expect.objectContaining({ path: '/events/e1/rounds/1/batches', body: { batch: 2 } })]))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('a draw the server refuses says why, and draws nothing else', async () => {
+  publicApi(() => FIRST_OF_TWO, {
+    'GET /events/e1/rounds/1': ok({ ...ROUND, winners: 6, drawn: 3, batches: [revealedBatch(1, ids(3))] }),
+    'POST /events/e1/rounds/1/batches': {
+      status: 409,
+      body: { error: { code: 'conflict', message: 'round 1’s next batch is 3, not 2: another screen drew meanwhile, so nothing was drawn' } },
+    },
+  })
+  open()
+  await screen.findByText('Round 1 · Door prizes · Batch 1 of 2 · 3 winners')
+  await act(async () => fireEvent.mouseMove(window))
+  fireEvent.click(await screen.findByRole('button', { name: 'Draw batch 2' }))
+  const draw = await screen.findByRole('button', { name: 'Draw now' })
+  await vi.waitFor(() => expect((draw as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+  await act(async () => fireEvent.click(draw))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/another screen drew meanwhile/)
+})
+
+test('a draw another screen beat closes the card without an error: that batch stands', async () => {
+  const calls = publicApi(() => FIRST_OF_TWO, {
+    'GET /events/e1/rounds/1': ok({ ...ROUND, winners: 6, drawn: 3, batches: [revealedBatch(1, ids(3))] }),
+    'POST /events/e1/rounds/1/batches': {
+      status: 409,
+      body: { error: { code: 'batch_already_drawn', message: 'another screen drew meanwhile' } },
+    },
+  })
+  open()
+  await screen.findByText('Round 1 · Door prizes · Batch 1 of 2 · 3 winners')
+  await act(async () => fireEvent.mouseMove(window))
+  fireEvent.click(await screen.findByRole('button', { name: 'Draw batch 2' }))
+  const draw = await screen.findByRole('button', { name: 'Draw now' })
+  await vi.waitFor(() => expect((draw as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+  await act(async () => fireEvent.click(draw))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(posts(calls)).toHaveLength(1)
+})
+
+test('Tab brings up the bar for the keyboard, and the confirm card takes focus', async () => {
+  publicApi(() => FIRST_OF_TWO, {
+    'GET /events/e1/rounds/1': ok({ ...ROUND, winners: 6, drawn: 3, batches: [revealedBatch(1, ids(3))] }),
+  })
+  open()
+  await screen.findByText('Round 1 · Door prizes · Batch 1 of 2 · 3 winners')
+  await key('Tab')
+  const bar = screen.getByRole('toolbar')
+  expect(bar.classList.contains('present-bar--off')).toBe(false)
+  fireEvent.click(await screen.findByRole('button', { name: 'Draw batch 2' }))
+  const card = screen.getByRole('dialog', { name: 'Draw batch 2 of round 1?' })
+  expect(card.getAttribute('aria-modal')).toBe('true')
+  expect(document.activeElement).toBe(card)
+})
+
+test('once every round is drawn, Finish the draw puts up the thank-you screen; Back returns', async () => {
+  publicApi(() => TWELVE, {
+    'GET /events/e1/rounds/1': ok({ ...ROUND, winners: 12, batch_size: 12, drawn: 12, batches: [{ ...revealedBatch(1, ids(12)), batch_size: 12 }] }),
+  })
+  open()
+  await screen.findByText('GB-0001')
+  await key('ArrowRight')
+  await act(async () => fireEvent.mouseMove(window))
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish the draw' }))
+  const card = screen.getByRole('dialog', { name: 'Finish the draw?' })
+  expect(within(card).getByText('The projector shows the thank-you screen')).toBeDefined()
+  await act(async () => fireEvent.click(within(card).getByRole('button', { name: 'Finish the draw' })))
+  expect(screen.getByRole('heading', { name: 'That’s the draw.' })).toBeDefined()
+  expect(within(screen.getByRole('toolbar')).getByText('All rounds done')).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByText('GB-0011')).toBeDefined()
+})
+
+describe('the next step and its confirm card', () => {
+  const state = (overrides: Partial<RoundState>): RoundState => ({ ...ROUND, drawn: 0, eligible: 12, ...overrides })
+
+  test('the first round still short of winners: start it, or draw its next batch; then finish', () => {
+    expect(nextAction([])).toBeNull()
+    const start = nextAction([state({ number: 1, prize: 'Raffle prizes' })])
+    expect(start && actionLabel(start)).toBe('Start round 1 · Raffle prizes')
+    const later = nextAction([state({ drawn: 3, batches: [revealedBatch(1, ids(3)) as RoundState['batches'][number]], winners: 6 })])
+    expect(later && actionLabel(later)).toBe('Draw batch 2')
+    expect(nextAction([state({ drawn: 3 })])).toEqual({ kind: 'finish' })
+  })
+
+  test('nothing is offered while a batch counts down', () => {
+    const counting = { ...revealedBatch(1, []), status: 'COMMITTED' } as RoundState['batches'][number]
+    expect(nextAction([state({ batches: [counting] })])).toBeNull()
+  })
+
+  test('the card says how many, how they’re shown and who can win', () => {
+    const round2 = state({ number: 2, prize: 'Grand prize', winners: 1, batch_size: 1, eligible: 1260, prior_winners: 'EXCLUDE' })
+    const confirm = confirmOf({ kind: 'start', round: round2, batch: 1 }, 'one', 1284)
+    expect(confirm.title).toBe('Start round 2 · Grand prize?')
+    expect(confirm.lines).toEqual([
+      '1 winner, revealed one at a time',
+      'From 1,260 entries: the 24 winners so far are left out',
+      'Locks in when you press Draw now, then a countdown',
+    ])
+    const again = confirmOf({ kind: 'draw', round: state({ number: 2, winners: 24, batch_size: 24, prior_winners: 'INCLUDE', eligible: 1284 }), batch: 2 }, 'batch', 1284)
+    expect(again.lines.slice(0, 2)).toEqual(['24 winners, shown 10 at a time', 'From all 1,284 entries: earlier winners can win again, as set for this round'])
+  })
 })

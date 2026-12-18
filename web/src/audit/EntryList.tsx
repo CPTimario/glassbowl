@@ -99,7 +99,7 @@ export function EntryList({ eventId, entries, timeZone, record }: {
             setQuery(event.target.value)
             setAnswer(null)
           }}
-          placeholder="E-0412"
+          placeholder="GB-0412"
           autoComplete="off"
           enterKeyHint="search"
         />

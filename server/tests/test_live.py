@@ -297,8 +297,8 @@ def test_the_event_details_are_public_and_briefly_cached(
     assert entries["poolRoot"] == root
     assert entries["frozenAt"].endswith("Z")
     assert [e["id"] for e in client.get(f"/public/events/{event_id}/entries").json()] == [
-        "E-0001",
-        "E-0002",
-        "E-0003",
+        "GB-0001",
+        "GB-0002",
+        "GB-0003",
     ]
     assert client.get(f"/public/events/{uuid.uuid4()}").status_code == 404

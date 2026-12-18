@@ -57,14 +57,14 @@ def test_a_paste_becomes_entries_with_assigned_ids(sign_in: SignIn) -> None:
     assert _entries(ada, event_id) == [
         {
             "position": 0,
-            "id": "E-0001",
+            "id": "GB-0001",
             "label": "Ada",
             "row": 1,
             "private_hash": private_columns_hash({"label": "Ada"}),
         },
         {
             "position": 1,
-            "id": "E-0002",
+            "id": "GB-0002",
             "label": "Bob",
             "row": 3,
             "private_hash": private_columns_hash({"label": "Bob"}),
@@ -135,7 +135,7 @@ def test_an_excel_upload_is_inspected_then_imported_from_the_chosen_sheet(sign_i
     }
     summary = _upload(ada, event_id, "list.xlsx", data, sheet="Entrants", label_column="Name")
     assert summary == {"format": "xlsx", "count": 3, "auto_ids": True}
-    assert [(e["id"], e["label"]) for e in _entries(ada, event_id)][-1] == ("E-0003", "Cy")
+    assert [(e["id"], e["label"]) for e in _entries(ada, event_id)][-1] == ("GB-0003", "Cy")
 
 
 def test_a_txt_upload(sign_in: SignIn) -> None:
@@ -163,8 +163,8 @@ def test_entries_can_be_searched_by_id_or_label(sign_in: SignIn) -> None:
         return page["total"], [e["label"] for e in page["entries"]]
 
     assert search("reyes") == (1, ["Ana Reyes"])
-    assert search("E-0002") == (1, ["Ben Cruz"])
-    assert search("e-000") == (3, ["Ana Reyes", "Ben Cruz", "50%_off"])
+    assert search("GB-0002") == (1, ["Ben Cruz"])
+    assert search("gb-000") == (3, ["Ana Reyes", "Ben Cruz", "50%_off"])
     assert search("%") == (1, ["50%_off"])  # wildcards are matched literally
     assert search("_") == (1, ["50%_off"])
     assert search("  ") == (3, ["Ana Reyes", "Ben Cruz", "50%_off"])  # blank is no filter
@@ -179,8 +179,8 @@ def test_the_id_to_row_export_is_spreadsheet_safe(sign_in: SignIn) -> None:
     assert response.headers["content-type"].startswith("text/csv")
     assert list(csv.reader(io.StringIO(response.text))) == [
         ["id", "row", "label"],
-        ["E-0001", "2", "Ada"],
-        ["E-0002", "3", "'=HYPERLINK(1)"],
+        ["GB-0001", "2", "Ada"],
+        ["GB-0002", "3", "'=HYPERLINK(1)"],
     ]
 
 

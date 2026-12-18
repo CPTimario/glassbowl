@@ -35,13 +35,13 @@ export const routes: RouteObject[] = [
     element: <Root />,
     children: [
       { path: '/sign-in', element: <SignIn /> },
-      // The projector: public views, plus the operator's labels when signed in (see #21).
-      { path: '/events/:eventId/present', element: <PresenterPage /> },
       // The public record, for anyone: the presenter's QR code and proof strip link here (#22).
       { path: '/v/:eventId', element: <AuditPage /> },
       {
         element: <RequireAccount />,
         children: [
+          // The projector, for an owner or operator: full screen, outside the app's frame (#21).
+          { path: '/events/:eventId/present', element: <PresenterPage /> },
           {
             element: <AppLayout />,
             children: [
@@ -66,7 +66,8 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      { path: '*', element: <NotFound /> },
     ],
   },
+  // Static too: an address that matches no page never wakes the API.
+  { path: '*', element: <NotFound /> },
 ]

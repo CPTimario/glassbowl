@@ -19,7 +19,7 @@ flowchart TD
 - **Services** (`services/`) do one use case each: check the caller's role (`services/permissions.py`), apply the rules, append to the audit log and commit.
 - **Repositories** (`repositories/`) hold the SQL. `EventRepository` is built for one account and joins every query on its memberships, which is what keeps tenants apart. `event_rows.py` holds the unscoped event-row lock that serialises draws and audit appends.
 - **Rules** (`rules/`) are pure functions the services apply; **integrations** (`integrations/`) wrap outside services behind small interfaces that tests replace with fakes.
-- **Errors:** services raise the domain errors in `errors.py`, and `STATUS_CODES` there is the only place they become HTTP status codes.
+- **Errors:** services raise the domain errors in `errors.py`, and `STATUS_CODES` there is the only place they become HTTP status codes. Anything else is a bug: `report_unexpected_errors` logs it with a short reference (`7f3a-21c0`) and answers 500 `internal_error` with `details.reference`, which the app shows for support.
 
 ## Code map
 
@@ -59,10 +59,11 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 
 | Route | Who | Does |
 |---|---|---|
-| `POST /events`, `GET /events` | signed in | Create an event; list yours. Each event carries its `entry_count` and `round_count`, here and in `GET /events/{id}` |
+| `POST /events`, `GET /events` | signed in | Create an event; list yours. Each event carries its `entry_count` and `round_count`, here and in `GET /events/{id}`, which also work out `finished` (every round has all its winners revealed) |
 | `GET /events/{id}`, `PATCH /events/{id}` | member; owner | Read; update details |
 | `GET /events/{id}/members` | member | Owner and operators |
-| `POST /events/{id}/operators` | owner | Invite an operator (paid plans) |
+| `POST /events/{id}/operators` | owner | Invite an operator (paid plans, up to 3) |
+| `POST /events/{id}/operators/{account_id}/invite` | owner | Send an operator's invite email again, only after it failed (409 otherwise) |
 | `DELETE /events/{id}/operators/{account_id}` | owner | Remove an operator: 204, or 404 if that account isn't one. Logs `member.removed` |
 | `GET /events/{id}/audit/head` | member | The latest audit `seq` and hash |
 | `POST /events/{id}/entries/inspect` | owner | An upload's sheets, columns and first rows |
@@ -81,7 +82,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /events/{id}/rounds`, `POST /events/{id}/rounds` | member; owner | List rounds; add one |
 | `GET /events/{id}/rounds/{n}`, `PUT /events/{id}/rounds/{n}` | member; owner | Read a round with its batches; change its settings before the first batch |
 | `GET /events/{id}/draw-check` | member | The pre-draw check's server side: can the server reach drand right now |
-| `POST /events/{id}/rounds/{n}/batches` | owner, operator | Commit the next batch |
+| `POST /events/{id}/rounds/{n}/batches` | owner, operator | Commit the next batch; with `{"batch": k}`, 409 `batch_already_drawn` unless k is the next batch |
 | `POST /events/{id}/rounds/{n}/batches/{b}/redraws` | owner, operator | Redraw one winner |
 | `POST /events/{id}/rounds/{n}/batches/{b}/void` | owner | Void the latest batch |
 | `POST /events/{id}/rounds/{n}/void` | owner | Void the latest round |

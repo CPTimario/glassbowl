@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Navigate, Outlet, useParams } from 'react-router'
+import { useContext, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, Navigate, Outlet, useParams } from 'react-router'
 
 import { type EventSummary, getEvent } from '../api'
-import { PageLoadFailed, PageLoading } from '../components/PageStatus'
-import { useCrumb } from '../layouts/crumb'
+import { EventLoadFailed, PageLoading } from '../components/PageStatus'
+import { buttonClass } from '../components/ui/buttonClass'
+import { TopbarActionsContext, useCrumb } from '../layouts/crumb'
 import { eventPath } from '../paths'
-import { messageOf } from '../lib/errorMessages'
 
 import { type Setup, SetupContext, type Upload } from './context'
 
@@ -19,16 +20,17 @@ export function SetupLayout() {
 
 function EventSetup({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventSummary | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
+  const [failure, setFailure] = useState<unknown>(null)
   const [upload, setUpload] = useState<Upload | null>(null)
   const [autoIds, setAutoIds] = useState<boolean | null>(null)
   useCrumb(event?.name)
+  const actionsSlot = useContext(TopbarActionsContext)
 
   useEffect(() => {
     let current = true
     getEvent(eventId)
       .then((found) => current && setEvent(found))
-      .catch((error: unknown) => current && setFailure(messageOf(error)))
+      .catch((error: unknown) => current && setFailure(error ?? new Error('unknown')))
     return () => {
       current = false
     }
@@ -39,13 +41,22 @@ function EventSetup({ eventId }: { eventId: string }) {
     [event, upload, autoIds],
   )
 
-  if (failure) return <PageLoadFailed>This event didn’t load. {failure}</PageLoadFailed>
+  if (failure) return <EventLoadFailed error={failure} />
   if (!setup) return <PageLoading>Loading the event…</PageLoading>
   if (setup.event.frozen_at !== null || setup.event.role !== 'owner') {
     return <Navigate to={eventPath(eventId)} replace />
   }
   return (
     <SetupContext value={setup}>
+      {/* People can be invited while the event is still being set up, on a plan with operators. */}
+      {actionsSlot &&
+        setup.event.limits.max_operators > 0 &&
+        createPortal(
+          <Link to={`${eventPath(eventId)}?tab=people`} className={buttonClass('ghost', 'small')}>
+            People
+          </Link>,
+          actionsSlot,
+        )}
       <Outlet />
     </SetupContext>
   )

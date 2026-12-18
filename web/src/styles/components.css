@@ -9,7 +9,7 @@
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 22px;
+  font-size: 24px; /* the public nav's lockup (Penpot 7.1, 8.1) */
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
@@ -203,7 +203,7 @@
   padding: var(--space-4);
   border: var(--border-default) solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--track);
 }
 
 .segmented__option {
@@ -418,9 +418,9 @@
 
 /* Ink in light; in dark an outline, so it doesn't outshine the page (gold is for winners only). */
 .badge--pass {
-  border: var(--border-default) solid light-dark(transparent, var(--border-strong));
-  background: light-dark(var(--text), transparent);
-  color: light-dark(var(--bg), var(--text));
+  border: var(--border-default) solid var(--badge-pass-border);
+  background: var(--badge-pass-bg);
+  color: var(--badge-pass-fg);
   font-weight: 700;
 }
 
@@ -564,69 +564,6 @@
 
 .projector--light {
   color-scheme: light;
-}
-
-/* Gold text on white is unreadable: in light each winner sits on a gold tile, in ink. */
-.projector--light .projector-winner {
-  padding: calc(28 * var(--px)) calc(44 * var(--px));
-  border-radius: var(--radius-lg);
-  background: var(--winner-tile);
-  color: var(--on-accent);
-}
-
-.projector--light .projector-winner__id {
-  color: var(--on-accent);
-}
-
-.projector--light .projector-grid .projector-winner {
-  align-self: stretch;
-  align-content: start;
-  padding: calc(16 * var(--px)) calc(24 * var(--px));
-  border-radius: var(--radius-md);
-}
-
-.projector-winner {
-  display: grid;
-  gap: calc(16 * var(--px));
-}
-
-.projector-winner__id {
-  color: var(--accent);
-  font-size: calc(200 * var(--px));
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: calc(-4 * var(--px));
-}
-
-.projector-winner__label {
-  font-size: calc(64 * var(--px));
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-/* Whole-batch reveal: up to 10 winners in a 5 × 2 grid. */
-.projector-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: calc(56 * var(--px)) calc(32 * var(--px));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.projector-grid .projector-winner {
-  gap: calc(8 * var(--px));
-}
-
-.projector-grid .projector-winner__id {
-  font-size: calc(72 * var(--px));
-  line-height: 1.1;
-  letter-spacing: calc(-1.44 * var(--px));
-}
-
-.projector-grid .projector-winner__label {
-  font-size: calc(32 * var(--px));
-  overflow-wrap: anywhere;
 }
 
 .projector-pool__rings {
@@ -1083,4 +1020,60 @@
 .callout__strong {
   color: var(--text);
   font-weight: 600;
+}
+
+/* Skeletons: blocks in the shape of what loads (Penpot 2.5, 4.8, 6.5, 10.9). */
+.skeleton {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--skeleton);
+}
+
+.skeleton--round {
+  border-radius: var(--radius-full);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Error pages (Penpot 2.7–2.9, 6.6): the page heading, then one centred panel with one way on. */
+.error-page {
+  display: grid;
+  gap: var(--space-32);
+}
+
+.error-page__heading {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.error-page__panel {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-12);
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-48) var(--space-32);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  text-align: center;
+}
+
+.error-page__action {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
 }

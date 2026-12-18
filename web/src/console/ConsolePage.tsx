@@ -1,10 +1,10 @@
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useParams } from 'react-router'
 
-import { auditHead, type Batch, drawBatch, type EventSummary, getEvent, getRoundState, listRounds, type RoundState } from '../api'
+import { ApiError, auditHead, type Batch, drawBatch, type EventSummary, getEvent, getRoundState, listRounds, type RoundState } from '../api'
 import { LockIcon, PlusIcon, ProjectorIcon, VerifiedIcon } from '../components/icons'
-import { PageLoadFailed, PageLoading } from '../components/PageStatus'
+import { EventLoadFailed, Skeleton } from '../components/PageStatus'
 import { Button } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
 import { TopbarActionsContext, useCrumb } from '../layouts/crumb'
@@ -17,7 +17,7 @@ import { PlanBadge } from '../setup/PlanBadge'
 import { RoundEditor } from '../setup/RoundEditor'
 
 import { RedrawDialog, VoidDialog } from './dialogs'
-import { currentRound, latestBatch, progressOf } from './progress'
+import { counting, currentRound, latestBatch, progressOf } from './progress'
 import { RoundPanel } from './RoundPanel'
 import { type StreamRecord, useEventStream } from './useEventStream'
 import { usePresenterLink } from './usePresenterLink'
@@ -26,6 +26,9 @@ import './console.css'
 
 /** After a batch's random number is due, how long to wait for the stream before asking. */
 const LATE_RESULT_MS = 5000
+
+/** Why the server sets a batch aside when its random number never came (see docs/draws.md). */
+const LATE_NUMBER_REASONS = new Set(['BeaconUnavailable', 'BeaconSignatureInvalid'])
 
 type Loaded = { event: EventSummary; rounds: RoundState[]; head: number }
 
@@ -42,8 +45,8 @@ export function ConsolePage() {
   const { value: loaded, failed, error } = useLoaded(load)
   useCrumb(loaded?.event.name)
 
-  if (failed) return <PageLoadFailed>The console didn’t load. {messageOf(error)}</PageLoadFailed>
-  if (!loaded) return <PageLoading>Loading the console…</PageLoading>
+  if (failed) return <EventLoadFailed error={error} />
+  if (!loaded) return <ConsoleLoading />
   if (loaded.event.frozen_at === null) return <Navigate to={eventPath(eventId)} replace />
   return <Console eventId={eventId} initial={loaded} />
 }
@@ -91,15 +94,21 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
   const late = waiting && latest ? now - Date.parse(latest.reveal_at) > LATE_RESULT_MS : false
   useLateResultPoll(late ? shown?.number : undefined, reloadRound)
 
-  const draw = async (round: RoundState) => {
+  /** Locks in the round's next batch, naming it so a screen that drew it first wins (409
+   * ``batch_already_drawn``: that batch stands, so it's shown, not an error). True when this
+   * console locked it in. */
+  const draw = async (round: RoundState): Promise<boolean> => {
     setDrawing(true)
     setFailure(null)
     try {
-      const batch = await drawBatch(eventId, round.number)
+      const batch = await drawBatch(eventId, round.number, counting(round).length + 1)
       setLockedAt((all) => ({ ...all, [`${batch.round}/${batch.batch}`]: Date.now() }))
       await reloadRound(round.number)
+      return true
     } catch (error) {
-      setFailure(messageOf(error))
+      if (error instanceof ApiError && error.code === 'batch_already_drawn') await reloadRound(round.number)
+      else setFailure(messageOf(error))
+      return false
     } finally {
       setDrawing(false)
     }
@@ -109,6 +118,8 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
   // the one before stands.
   const newest = rounds.flatMap((round) => round.batches).at(-1)
   const amendable = latest !== undefined && newest !== undefined && latest.round === newest.round && latest.batch === newest.batch
+
+  const relocked = useRelockAfterLateNumber(latest, amendable, () => (shown ? draw(shown) : Promise.resolve(false)))
 
   const voids = rounds.reduce((sum, round) => sum + round.batches.filter((b) => b.status === 'VOIDED').length, 0)
   const nextNumber = (rounds.at(-1)?.number ?? 0) + 1
@@ -160,11 +171,6 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
         <p className="visually-hidden" role="status">
           {announcement(connected, latest)}
         </p>
-        {!connected && (
-          <p className="console__offline">
-            Connection lost. Reconnecting… The result of any batch the server finishes meanwhile shows when it’s back.
-          </p>
-        )}
         {shown ? (
           <RoundPanel
             eventId={eventId}
@@ -187,6 +193,8 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
             onNext={(number) => setSelected(number)}
             nextRound={rounds.find((round) => round.number > shown.number)?.number}
             amendable={amendable}
+            offline={!connected}
+            relocked={latest !== undefined && relocked === `${latest.round}/${latest.batch}`}
           />
         ) : (
           <div className="console__empty">
@@ -287,4 +295,48 @@ function useLateResultPoll(round: number | undefined, reloadRound: (number: numb
       clearInterval(timer)
     }
   }, [round, reloadRound])
+}
+
+/** Screen 4.6: when a batch's random number never came, the server sets the batch aside (voids
+ * it, nothing revealed), and the console locks it in again at once. Only for a batch this
+ * console saw waiting (never an old one found on opening the page), and once per batch, so a
+ * long drand outage can't loop it. Returns the batch ("round/batch") locked in again, once that
+ * lock-in succeeded, for the note that says so. */
+function useRelockAfterLateNumber(
+  latest: Batch | undefined,
+  amendable: boolean,
+  relock: () => Promise<boolean>,
+): string | null {
+  const [relocked, setRelocked] = useState<string | null>(null)
+  const seenWaiting = useRef(new Set<string>())
+  const tried = useRef(new Set<string>())
+  const key = latest ? `${latest.round}/${latest.batch}` : ''
+  const late = latest?.status === 'VOIDED' && amendable && LATE_NUMBER_REASONS.has(latest.void_reason ?? '')
+  useEffect(() => {
+    if (latest?.status === 'COMMITTED') seenWaiting.current.add(key)
+    if (!late || !seenWaiting.current.has(key) || tried.current.has(key)) return
+    tried.current.add(key)
+    void relock().then((locked) => locked && setRelocked(key))
+  }, [latest, late, key, relock])
+  return relocked
+}
+
+/** Screen 4.8: the console's shape, with placeholders where the rounds and the panel will be. */
+function ConsoleLoading() {
+  return (
+    <div className="console" aria-busy="true" aria-label="Loading the console">
+      <nav className="console__rounds">
+        <Skeleton width={64} height={12} />
+        {[0, 1, 2].map((row) => (
+          <Skeleton key={row} width="100%" height={73} />
+        ))}
+      </nav>
+      <main className="console__main">
+        <Skeleton width={420} height={36} />
+        <Skeleton width={560} height={16} />
+        <Skeleton width="100%" height={117} />
+        <Skeleton width="100%" height={240} />
+      </main>
+    </div>
+  )
 }

@@ -2,8 +2,9 @@
 drift apart. The design is the Penpot file "Glassbowl", page Emails (1.1 to 1.4).
 
 The HTML follows the usual rules for mail clients: one column at most 600 wide, tables and inline
-styles, light mode only, and live text everywhere but the logo, so it still reads with images
-blocked. Everything that comes from users (addresses, event names) is escaped."""
+styles, light by default with a dark version for clients that support it, and live text everywhere
+but the logo, so it still reads with images blocked. Everything that comes from users (addresses,
+event names) is escaped."""
 
 from dataclasses import dataclass
 from html import escape
@@ -13,7 +14,8 @@ from glassbowl_server.integrations.email import EmailMessage
 CONTACT = "hello@glassbowl.app"
 TAGLINE = "Random draws anyone can check"
 
-# The brand's light tokens. Gold appears only in the logo's ball, so it isn't here.
+# The brand's light tokens; DARK_CSS below swaps in the dark ones. Gold appears only in the logo's
+# ball, so it isn't here.
 TEXT = "#0b1d2a"
 MUTED = "#4a5d6b"
 BORDER = "#d5dee5"
@@ -23,6 +25,19 @@ WHITE = "#ffffff"
 
 PREVIEW_FILLER = "&#847;&zwnj;&nbsp;" * 60
 """After the preheader, so inbox previews don't run on into the email's first lines."""
+
+# The dark tokens, for clients that honour prefers-color-scheme (Apple Mail, iOS, Outlook for Mac).
+# Others keep the light version: the inline styles stay light, and these override them.
+DARK_CSS = """@media (prefers-color-scheme: dark) {
+  .gb-bg { background: #0b1d2a !important; }
+  .card { background: #132a3a !important; border-color: #2a4253 !important; }
+  .gb-text { color: #eef3f6 !important; }
+  .gb-muted { color: #9db0bd !important; }
+  .gb-link { color: #3fd1c4 !important; }
+  .gb-border { border-color: #2a4253 !important; }
+  .gb-button { background: #3fd1c4 !important; }
+  .gb-on-primary { color: #0b1d2a !important; }
+}"""
 
 SANS = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace"
@@ -126,21 +141,22 @@ def _bold(value: str) -> str:
 
 def _heading(html: str) -> str:
     return (
-        f'<h1 class="heading" style="margin:0 0 16px;font-family:{SANS};font-size:32px;'
+        f'<h1 class="heading gb-text" style="margin:0 0 16px;font-family:{SANS};font-size:32px;'
         f'line-height:1.2;font-weight:700;color:{TEXT};">{html}</h1>'
     )
 
 
 def _paragraph(html: str) -> str:
     return (
-        f'<p style="margin:0 0 24px;font-family:{SANS};font-size:16px;line-height:1.5;'
-        f'color:{TEXT};">{html}</p>'
+        f'<p class="gb-text" style="margin:0 0 24px;font-family:{SANS};font-size:16px;'
+        f'line-height:1.5;color:{TEXT};">{html}</p>'
     )
 
 
 def _note(html: str, bottom: int = 0) -> str:
     return (
-        f'<p style="margin:0 0 {bottom}px;font-family:{SANS};font-size:14px;line-height:1.5;'
+        f'<p class="gb-muted" style="margin:0 0 {bottom}px;font-family:{SANS};font-size:14px;'
+        f"line-height:1.5;"
         f'font-weight:500;color:{MUTED};">{html}</p>'
     )
 
@@ -150,8 +166,9 @@ def _button(label: str, href: str) -> str:
     return (
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0"'
         ' style="margin:0 0 16px;border-collapse:separate;">'
-        f'<tr><td bgcolor="{PRIMARY}" style="border-radius:8px;background:{PRIMARY};">'
-        f'<a href="{escape(href)}" style="display:inline-block;padding:12px 24px;'
+        f'<tr><td class="gb-button" bgcolor="{PRIMARY}" style="border-radius:8px;'
+        f'background:{PRIMARY};"><a class="gb-on-primary" href="{escape(href)}"'
+        ' style="display:inline-block;padding:12px 24px;'
         f"font-family:{SANS};font-size:16px;line-height:24px;font-weight:600;color:{WHITE};"
         f'text-decoration:none;border-radius:8px;">{escape(label)}</a>'
         "</td></tr></table>"
@@ -160,7 +177,8 @@ def _button(label: str, href: str) -> str:
 
 def _fallback(lead: str, href: str) -> str:
     link = (
-        f'<a href="{escape(href)}" style="font-family:{MONO};font-size:13px;font-weight:500;'
+        f'<a class="gb-link" href="{escape(href)}" style="font-family:{MONO};font-size:13px;'
+        "font-weight:500;"
         f'color:{PRIMARY};text-decoration:none;word-break:break-all;">{escape(href)}</a>'
     )
     return _note(f"{escape(lead)}<br>{link}", bottom=24)
@@ -170,7 +188,8 @@ def _divider() -> str:
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
         ' style="margin:0 0 24px;"><tr>'
-        f'<td style="border-top:1px solid {BORDER};font-size:0;line-height:0;">&nbsp;</td>'
+        f'<td class="gb-border" style="border-top:1px solid {BORDER};font-size:0;'
+        'line-height:0;">&nbsp;</td>'
         "</tr></table>"
     )
 
@@ -182,7 +201,8 @@ def _lockup(app_url: str) -> str:
         f'<td style="padding:0 10px 0 0;vertical-align:middle;">'
         f'<img src="{escape(app_url)}/email/logo@2x.png" width="28" height="28" alt="Glassbowl"'
         ' style="display:block;border:0;outline:none;"></td>'
-        f'<td style="vertical-align:middle;font-family:{SANS};font-size:19px;font-weight:600;'
+        f'<td class="gb-text" style="vertical-align:middle;font-family:{SANS};font-size:19px;'
+        f"font-weight:600;"
         f'color:{TEXT};">glassbowl</td>'
         "</tr></table>"
     )
@@ -193,10 +213,10 @@ def _footer(app_url: str) -> str:
     link = f"color:{MUTED};text-decoration:underline;"
     site = escape(app_url.removeprefix("https://").removeprefix("http://"))
     return (
-        f'<p style="{style}color:{MUTED};">Glassbowl · {TAGLINE} ·'
-        f' <a href="{escape(app_url)}" style="{link}">{site}</a></p>'
-        f'<p style="{style}color:{MUTED};">Questions?'
-        f' <a href="mailto:{CONTACT}" style="{link}">{CONTACT}</a></p>'
+        f'<p class="gb-muted" style="{style}color:{MUTED};">Glassbowl · {TAGLINE} ·'
+        f' <a class="gb-muted" href="{escape(app_url)}" style="{link}">{site}</a></p>'
+        f'<p class="gb-muted" style="{style}color:{MUTED};">Questions?'
+        f' <a class="gb-muted" href="mailto:{CONTACT}" style="{link}">{CONTACT}</a></p>'
     )
 
 
@@ -206,22 +226,23 @@ def _page(preheader: str, card: str, app_url: str) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
-<meta name="supported-color-schemes" content="light">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Glassbowl</title>
 <style>
-:root {{ color-scheme: light; supported-color-schemes: light; }}
+:root {{ color-scheme: light dark; supported-color-schemes: light dark; }}
 @media (max-width: 480px) {{
   .card {{ padding: 24px !important; }}
   .heading {{ font-size: 24px !important; }}
 }}
+{DARK_CSS}
 </style>
 </head>
-<body style="margin:0;padding:0;background:{SURFACE};">
+<body class="gb-bg" style="margin:0;padding:0;background:{SURFACE};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;\
 mso-hide:all;">{escape(preheader)}{PREVIEW_FILLER}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
- bgcolor="{SURFACE}" style="background:{SURFACE};">
+ class="gb-bg" bgcolor="{SURFACE}" style="background:{SURFACE};">
 <tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
  style="max-width:600px;">

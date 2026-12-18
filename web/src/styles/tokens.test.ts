@@ -96,6 +96,8 @@ const PAIRS: [fg: string, bg: string, min: number, where: string][] = [
   ['primary', 'surface', BODY, 'the selected round in the sidebar, the theme toggle'],
   ['muted', 'primary-tint', BODY, 'the selected round in the sidebar'],
   ['text', 'primary-tint', BODY, 'the proof band on the home page'],
+  ['text', 'track', BODY, 'segmented control options'],
+  ['text', 'well', BODY, 'the presenter note in the batch result'],
 ]
 
 /** The presenter is dark by default, with a light option for a bright room (gold text on white

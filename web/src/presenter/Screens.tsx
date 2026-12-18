@@ -9,6 +9,7 @@ import { clock } from '../lib/time'
 import type { Theme } from '../theme/theme'
 import { projectorClass } from './channel'
 import { QrCode } from './QrCode'
+import { plural, type WinnerLayout } from './view'
 
 /** The presenter window's screens, 5.1–5.7 on the "5 · Presenter window" boards: a 1920 × 1080
  * stage scaled to the window (``.projector``), dark by default or light for a bright room, as
@@ -23,6 +24,8 @@ export function Stage(props: {
   pool: PoolAt
   /** Between draws, the gold balls rest in the pool. */
   resting?: boolean
+  /** The last seconds of a countdown: the pool trembles. */
+  jiggle?: boolean
   strip?: { kind: ProofKind; fingerprint?: string }
   checkUrl: string
   /** The organiser's logo, a full URL, in place of the Glassbowl mark (paid plans). */
@@ -55,7 +58,10 @@ export function Stage(props: {
           </span>
         </header>
         <main className="present__main">{props.children}</main>
-        <ProjectorPool className={`present-pool present-pool--${props.pool}`} resting={props.resting} />
+        <ProjectorPool
+          className={`present-pool present-pool--${props.pool}${props.jiggle ? ' present-pool--jiggle' : ''}`}
+          resting={props.resting}
+        />
         {props.strip && <ProofStrip checkUrl={props.checkUrl} {...props.strip} />}
       </div>
     </div>
@@ -79,15 +85,38 @@ export function BetweenScreen({ eyebrow, headline, checkUrl }: { eyebrow: string
   )
 }
 
-/** 5.2: locked in, counting down to the random number. ``left`` is in seconds. */
-export function CountdownScreen(props: { eyebrow: string; beaconRound: string; left: number; held: boolean; round: number }) {
+/** The thank-you screen, once every round has its winners (or the operator finishes). */
+export function DoneScreen({ winners, rounds, checkUrl }: { winners: number; rounds: number; checkUrl: string }) {
+  return (
+    <div className="present-done">
+      <h1 className="present-headline">That’s the draw.</h1>
+      <p className="present-done__line">
+        {plural(winners, 'winner')} in {plural(rounds, 'round')}. Thank you for coming.
+      </p>
+      <p className="present-done__check">Check every draw: {checkUrl.replace(/^https?:\/\//, '')}</p>
+    </div>
+  )
+}
+
+/** 5.2: locked in, counting down to the random number. ``left`` is in seconds; ``lockedAt`` is
+ * when this window locked the batch in, if it did (otherwise the beacon round says which). */
+export function CountdownScreen(props: {
+  eyebrow: string
+  beaconRound: string
+  left: number
+  held: boolean
+  round: number
+  lockedAt?: number
+}) {
   const due = props.left <= 0
   return (
     <>
       <p className="present-eyebrow">{props.eyebrow}</p>
       <p className="present-locked">
         <LockIcon />
-        Locked in · random number {props.beaconRound}
+        {props.lockedAt
+          ? `Locked in at ${new Date(props.lockedAt).toLocaleTimeString('en-GB', { hour12: false })}`
+          : `Locked in · random number ${props.beaconRound}`}
       </p>
       {!due && (
         <>
@@ -113,39 +142,29 @@ export function CountdownScreen(props: { eyebrow: string; beaconRound: string; l
   )
 }
 
-/** 5.3–5.5: one screen of a revealed batch. Up to three winners stand large in a row; more go in
- * the 5 × 2 grid; one at a time shows a single winner, bigger. ``replay`` restarts the reveal
- * animation when it changes. */
+/** 5.3–5.5: one screen of a revealed batch, in committed order: one winner alone (one at a
+ * time), up to three large in a row, or the 5 × 2 grid. ``replay`` restarts the reveal when it
+ * changes. */
 export function WinnersScreen(props: {
   eyebrow: string
   winners: Winner[]
-  one: boolean
+  layout: WinnerLayout
   replay: string
   page: { at: number; of: number } | null
   proof: string
 }) {
-  const { winners } = props
+  const { winners, layout } = props
   return (
     <>
       <p className="present-eyebrow">{props.eyebrow}</p>
-      <div className="present-winners" key={props.replay}>
-        {props.one && winners[0] && (
-          <div className="present-one">
-            <span className="present-ball" aria-hidden="true" />
-            <ProjectorWinner winner={winners[0]} />
+      <div className={`present-winners present-winners--${layout}`} key={props.replay}>
+        {layout === 'one' && winners[0] ? (
+          <div className="projector-tiles projector-tiles--one">
+            <ProjectorWinner winner={winners[0]} size="one" />
           </div>
+        ) : (
+          <ProjectorWinnerGrid winners={winners} />
         )}
-        {!props.one && winners.length <= 3 && (
-          <ol className="present-row">
-            {winners.map((winner) => (
-              <li key={winner.id}>
-                <span className="present-ball" aria-hidden="true" />
-                <ProjectorWinner winner={winner} />
-              </li>
-            ))}
-          </ol>
-        )}
-        {!props.one && winners.length > 3 && <ProjectorWinnerGrid winners={winners} />}
       </div>
       <div className="present-meta">
         {props.page && props.page.of > 1 ? (

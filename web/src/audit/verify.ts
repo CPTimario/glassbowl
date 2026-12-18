@@ -77,8 +77,8 @@ export type BatchCheck = {
   redraws: number
 }
 
-/** The first difference, side by side: "3rd winner of the batch · Published E-1277 · Re-run here
- * E-1301". */
+/** The first difference, side by side: "3rd winner of the batch · Published GB-1277 · Re-run here
+ * GB-1301". */
 export type Difference = { label: string; published: string; rerun: string; note: string }
 
 /** Where the check has got to, for the screen. */

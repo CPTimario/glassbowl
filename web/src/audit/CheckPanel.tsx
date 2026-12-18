@@ -106,7 +106,7 @@ function Idle({ eventId, onStart }: { eventId: string; onStart: () => void }) {
         Check every batch on this device
       </Button>
       <p className="muted">
-        Your device fetches the record and drand’s random numbers and re-runs every draw itself. Nothing is sent anywhere.
+        Re-runs each draw here in your browser and compares it with the published winners.
       </p>
       <Button variant="ghost" disabled={saving} onClick={() => void download()}>
         <DownloadIcon />
@@ -120,6 +120,11 @@ function Idle({ eventId, onStart }: { eventId: string; onStart: () => void }) {
 }
 
 // --- running (board 6.2) --------------------------------------------------------------------
+
+/** "phone" on a phone-sized screen (board 6.2), else "device". */
+function deviceWord(): 'phone' | 'device' {
+  return window.matchMedia?.('(max-width: 600px)').matches ? 'phone' : 'device'
+}
 
 type Step = { key: string; state: 'done' | 'now' | 'todo'; text: string }
 
@@ -140,9 +145,11 @@ function Running({ rows, progress }: { rows: Row[]; progress: Progress | null })
   return (
     <>
       <h2 id="verify-heading" tabIndex={-1} className="audit-round__title">
-        Checking on this device
+        Checking on this {deviceWord()}
       </h2>
-      <p className="muted">Nothing is sent anywhere. Your device fetches the record and the random numbers, and re-runs every draw itself.</p>
+      <p className="muted">
+        Nothing is sent anywhere. Your {deviceWord()} fetches the record and the random numbers, and re-runs every draw itself.
+      </p>
       <div className="audit-verify__progress">
         <div className="audit-verify__bar" role="progressbar" aria-label="Batches checked" {...(known ? { 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done } : {})}>
           <span style={{ width: total ? `${(done / total) * 100}%` : '0%' }} />

@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, status
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
-from glassbowl_server.api.deps import EventServiceDep, SettingsDep
+from glassbowl_server.api.deps import DrawServiceDep, EventServiceDep, SettingsDep
 from glassbowl_server.errors import InvalidInputError
 from glassbowl_server.models import Plan, Role
 from glassbowl_server.repositories.events import EventDetails, EventView, Member
@@ -74,6 +74,8 @@ class LimitsOut(BaseModel):
     rounds: int | None
     """``None``: unlimited."""
     operators: bool
+    max_operators: int
+    """Operators allowed, invited ones included; 0 when the plan allows none."""
     logo: bool
 
     @classmethod
@@ -82,6 +84,7 @@ class LimitsOut(BaseModel):
             entries=limits.entries,
             rounds=limits.rounds,
             operators=limits.operators,
+            max_operators=limits.max_operators,
             logo=limits.logo,
         )
 
@@ -111,9 +114,12 @@ class EventOut(BaseModel):
     """How many entries its list has."""
     round_count: int
     """How many rounds it has."""
+    finished: bool
+    """Whether every round has all its winners drawn and revealed. Worked out for
+    ``GET /events`` and ``GET /events/{id}``; other answers say false."""
 
     @classmethod
-    def of(cls, view: EventView) -> "EventOut":
+    def of(cls, view: EventView, *, finished: bool = False) -> "EventOut":
         event = view.event
         root = event.pool_root.hex() if event.pool_root else None
         return cls(
@@ -141,6 +147,7 @@ class EventOut(BaseModel):
             ),
             entry_count=view.entry_count,
             round_count=view.round_count,
+            finished=finished,
         )
 
 
@@ -152,10 +159,20 @@ class MemberOut(BaseModel):
     account_id: uuid.UUID
     email: str
     role: Role
+    signed_in: bool
+    """Whether they have used a sign-in link yet; an invited operator may not have."""
+    invite_email_failed: bool
+    """Whether the latest invite email to them failed to send (the invite stands)."""
 
     @classmethod
     def of(cls, member: Member) -> "MemberOut":
-        return cls(account_id=member.account_id, email=member.email, role=member.role)
+        return cls(
+            account_id=member.account_id,
+            email=member.email,
+            role=member.role,
+            signed_in=member.signed_in,
+            invite_email_failed=member.invite_email_failed,
+        )
 
 
 @router.post("/events", status_code=status.HTTP_201_CREATED)
@@ -167,13 +184,18 @@ async def create_event(body: EventIn, events: EventServiceDep, settings: Setting
 
 
 @router.get("/events")
-async def list_events(events: EventServiceDep) -> list[EventOut]:
-    return [EventOut.of(view) for view in await events.list_mine()]
+async def list_events(events: EventServiceDep, draws: DrawServiceDep) -> list[EventOut]:
+    return [
+        EventOut.of(view, finished=await draws.finished(view)) for view in await events.list_mine()
+    ]
 
 
 @router.get("/events/{event_id}")
-async def get_event(event_id: uuid.UUID, events: EventServiceDep) -> EventOut:
-    return EventOut.of(await events.get(event_id))
+async def get_event(
+    event_id: uuid.UUID, events: EventServiceDep, draws: DrawServiceDep
+) -> EventOut:
+    view = await events.get(event_id)
+    return EventOut.of(view, finished=await draws.finished(view))
 
 
 @router.patch("/events/{event_id}")
@@ -199,6 +221,14 @@ async def invite_operator(
     event_id: uuid.UUID, body: InviteIn, events: EventServiceDep
 ) -> MemberOut:
     return MemberOut.of(await events.invite_operator(event_id, body.email))
+
+
+@router.post("/events/{event_id}/operators/{account_id}/invite")
+async def resend_invite(
+    event_id: uuid.UUID, account_id: uuid.UUID, events: EventServiceDep
+) -> MemberOut:
+    """Send the invite email again; the answer says whether it went this time."""
+    return MemberOut.of(await events.resend_invite(event_id, account_id))
 
 
 @router.delete("/events/{event_id}/operators/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
