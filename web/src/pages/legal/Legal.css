@@ -1,5 +1,5 @@
-/* The privacy notice, terms and data processing terms: a reading column on the public pages'
-   frame, like the FAQ (screen 11). */
+/* The privacy notice, terms and data processing terms (Penpot 13.1–13.3): a reading column on
+   the public pages' frame, like the FAQ (screen 12). */
 .legal {
   display: grid;
   grid-template-rows: auto 1fr auto auto;

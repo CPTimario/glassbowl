@@ -39,7 +39,7 @@ function SectionLinks({ onFollow }: { onFollow?: () => void }) {
 }
 
 /** The top of the public pages: the lockup, their sections, the theme toggle and the way in. On
- * phones (Penpot 10.2, 10.3) the sections and the way in fold behind a round menu button. */
+ * phones (Penpot 11.2, 11.3) the sections and the way in fold behind a round menu button. */
 export function PublicNav() {
   const [open, setOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -102,20 +102,22 @@ export function PublicNav() {
 export function PublicFooter() {
   return (
     <footer className="public-footer">
-      <p className="public-footer__brand">
-        <Lockup small />
-        <span className="public-footer__tagline">· Draws everyone can check</span>
-      </p>
-      <ul className="public-footer__links">
-        {[...SECTIONS, ...LEGAL].map(({ label, to }) => (
-          <li key={to}>
-            <Link to={to}>{label}</Link>
+      <div className="public-footer__inner">
+        <p className="public-footer__brand">
+          <Lockup small />
+          <span className="public-footer__tagline">· Draws everyone can check</span>
+        </p>
+        <ul className="public-footer__links">
+          {[...SECTIONS, ...LEGAL].map(({ label, to }) => (
+            <li key={to}>
+              <Link to={to}>{label}</Link>
+            </li>
+          ))}
+          <li>
+            <a href={`mailto:${CONTACT}`}>Contact</a>
           </li>
-        ))}
-        <li>
-          <a href={`mailto:${CONTACT}`}>Contact</a>
-        </li>
-      </ul>
+        </ul>
+      </div>
     </footer>
   )
 }

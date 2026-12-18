@@ -48,13 +48,20 @@
 }
 
 .public-footer {
+  padding: 0 var(--space-64);
+  background: var(--bg);
+}
+
+/* A hairline across the content width (inside the side padding), then the lockup and links:
+   36 px from the top of the footer to the content, and 36 px below it. */
+.public-footer__inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-16) var(--space-32);
-  padding: var(--space-32) var(--space-64);
-  background: var(--bg);
+  border-top: var(--border-default) solid var(--border);
+  padding: calc(36px - var(--border-default)) 0 36px;
 }
 
 .public-footer__brand {
@@ -62,6 +69,11 @@
   align-items: center;
   gap: var(--space-8);
   margin: 0;
+}
+
+/* The footer's lockup: the mark and the 18 px wordmark 8 px apart. */
+.public-footer .lockup--small {
+  gap: var(--space-8);
 }
 
 .public-footer__tagline {
@@ -79,7 +91,8 @@
   list-style: none;
 }
 
-/* The phone menu (Penpot 10.3), below the bar: the sections between hairlines, then the way in. */
+/* The phone menu (Penpot 11.3, "menu panel · public · phone"), below the bar: the sections
+   between hairlines, then the way in. */
 .public-nav__menu-button {
   display: none;
 }
@@ -91,7 +104,7 @@
   left: 0;
   display: grid;
   gap: var(--space-12);
-  padding: 0 var(--space-24) var(--space-24);
+  padding: var(--space-8) var(--space-24) 40px;
   border-bottom: var(--border-default) solid var(--border);
   background: var(--bg);
 }
@@ -114,9 +127,10 @@
   display: flex;
   align-items: center;
   min-height: var(--target-min);
-  padding: var(--space-8) 0;
+  padding: 14px 0;
   color: var(--muted);
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
   font-weight: 500;
   text-decoration: none;
 }
@@ -145,14 +159,14 @@
     display: inline-grid;
   }
 
-  /* The menu button and the theme toggle beside it: the same 44 px round buttons (Penpot 10.2). */
+  /* The menu button and the theme toggle beside it: the same 44 px round buttons (Penpot 11.2). */
   .public-nav__cta .theme-toggle {
     width: var(--target-min);
     height: var(--target-min);
   }
 
   .public-footer {
-    padding: var(--space-32) var(--space-24);
+    padding: 0 var(--space-24);
   }
 }
 

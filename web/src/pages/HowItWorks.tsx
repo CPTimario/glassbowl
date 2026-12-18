@@ -81,7 +81,7 @@ const DETAIL_LINKS = [
   { label: 'drand', href: SOURCES.drand },
 ]
 
-/** Screens 10.1 and 10.2: how the draw picks its winners, in five plain steps, with the method
+/** Screens 11.1 and 11.2: how the draw picks its winners, in five plain steps, with the method
  * itself folded away for anyone who wants it. Public, and needs no server. */
 export function HowItWorks() {
   return (
