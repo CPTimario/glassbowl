@@ -70,12 +70,12 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-test('a new event is created from its details, then asks for the entries', async () => {
+test('a new event is created from its details, then asks for the rounds', async () => {
   const calls = fakeApi({
     ...SIGNED_IN,
     'POST /events': ok(EVENT),
     'GET /events/e1': ok(EVENT),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   const router = open('/events/new')
   await heading('Name your event')
@@ -92,8 +92,8 @@ test('a new event is created from its details, then asks for the entries', async
   expect(screen.getByLabelText('Keep names and other private columns')).toHaveProperty('value', '30')
   type('Keep names and other private columns', '7')
   await press('Continue')
-  await heading('Add your entries')
-  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
+  await heading('Set up the rounds')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
     name: 'Spring Fair',
     date: '2027-04-12',
@@ -133,14 +133,14 @@ test('changing the details sends only what changed', async () => {
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'PATCH /events/e1': ok({ ...EVENT, organiser: null }),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   open('/events/e1/setup/details')
   await heading('Name your event')
   expect(screen.getByLabelText('Event name')).toHaveProperty('value', 'Spring Fair')
   type('Organiser shown publicly', '')
   await press('Continue')
-  await heading('Add your entries')
+  await heading('Set up the rounds')
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ organiser: null })
 })
 
@@ -341,8 +341,8 @@ test('rounds are added and edited, with the API’s field errors shown', async (
   await screen.findByText(/earlier winners can win again/)
 
   await press('Continue')
-  await heading('Lock in the list')
-  expect(router.state.location.pathname).toBe('/events/e1/setup/lock')
+  await heading('Add your entries')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
 })
 
 test('locking in needs the box ticked, then the list is read-only', async () => {
@@ -385,20 +385,69 @@ test('locking in needs the box ticked, then the list is read-only', async () => 
   expect(again.state.location.pathname).toBe('/events/e1')
 })
 
-test('an operator sees the list read-only, without the download or the setup steps', async () => {
+const OPERATING = { ...PASS, role: 'operator' }
+
+test('an operator sets the event up too, from the step to do next', async () => {
   fakeApi({
     ...SIGNED_IN,
-    'GET /events/e1': ok({ ...EVENT, role: 'operator' }),
+    'GET /events/e1': ok(OPERATING),
     'GET /events/e1/rounds': ok([ROUND]),
     'GET /events/e1/entries': ok(ENTRIES),
   })
-  const router = open('/events/e1/setup/rounds')
-  await screen.findByText(/still setting this event up/)
-  expect(router.state.location.pathname).toBe('/events/e1')
-  fireEvent.click(screen.getByRole('link', { name: 'Rounds' }))
-  const rounds = await screen.findByRole('region', { name: 'Rounds' })
-  expect(within(rounds).getByText('Round 1 · Raffle prizes')).toBeDefined()
-  expect(screen.queryByRole('link', { name: 'Download the ID list' })).toBeNull()
+  const router = open('/events/e1')
+  await heading('Lock in the list')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/lock')
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toBeDefined()
+  for (const step of ['rounds', 'entries', 'check'] as const) {
+    cleanup()
+    const at = open(`/events/e1/setup/${step}`)
+    await screen.findByRole('navigation', { name: 'Setup steps' })
+    expect(at.state.location.pathname).toBe(`/events/e1/setup/${step}`)
+  }
+  expect(screen.getByRole('link', { name: 'Download the ID list' })).toBeDefined()
+})
+
+test('your events offer Continue setup on an event you operate, as on one you own', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events': ok([EVENT, { ...OPERATING, id: 'e2', name: 'Autumn Fair' }]),
+  })
+  open('/events')
+  await heading('Your events')
+  const links = await screen.findAllByRole('link', { name: 'Continue setup' })
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['/events/e1', '/events/e2'])
+})
+
+test('an operator sees the event’s details read-only, and Continue goes on to the rounds', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(OPERATING),
+    'GET /events/e1/rounds': ok([ROUND]),
+  })
+  const router = open('/events/e1/setup/details')
+  await heading('The event')
+  expect(screen.getByText('Only the event’s owner can change these details. You can set up the rounds and the list.')).toBeDefined()
+  expect(screen.getByText('Parish Council')).toBeDefined()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByText(/logo/i)).toBeNull()
+  await press('Continue')
+  await heading('Set up the rounds')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+})
+
+test('an operator over the plan is told only the owner can buy the Event Pass', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...EVENT, role: 'operator' }), // a pass refunded back to Free keeps its operators
+    'GET /events/e1/entries': ok(listOf(1500)),
+  })
+  open('/events/e1/setup/check')
+  const callout = await screen.findByRole('region', { name: /This list has 1,500 entries/ })
+  expect(within(callout).getByText('Only the event’s owner can buy an Event Pass.')).toBeDefined()
+  expect(within(callout).queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
+  expect(screen.getByText('Ask the owner for an Event Pass, or use a smaller list to continue.')).toBeDefined()
+  expect(calls.some((c) => c.path.endsWith('/checkout'))).toBe(false)
 })
 
 test('an owner opening an event still being set up goes to the next step to do', async () => {
@@ -411,6 +460,29 @@ test('an owner opening an event still being set up goes to the next step to do',
   const router = open('/events/e1')
   await heading('Set up the rounds')
   expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
+})
+
+test('Continue setup resumes at the entries once there are rounds, then at the lock once there are entries', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  const router = open('/events/e1')
+  await heading('Add your entries')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
+  cleanup()
+
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  const second = open('/events/e1')
+  await heading('Lock in the list')
+  expect(second.state.location.pathname).toBe('/events/e1/setup/lock')
 })
 
 test('the event page says when private columns are deleted, and when they were', async () => {
@@ -498,7 +570,7 @@ test('a shorter retention that deletes the names at once has to be confirmed', a
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'PATCH /events/e1': ok({ ...EVENT, retention_days: 7 }),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   open('/events/e1/setup/details')
   await heading('Name your event')
@@ -507,7 +579,7 @@ test('a shorter retention that deletes the names at once has to be confirmed', a
   expect(screen.getByText(/will be deleted within the hour, for good/)).toBeDefined()
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
   await press('Continue')
-  await heading('Add your entries')
+  await heading('Set up the rounds')
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ retention_days: 14 })
 })
 
@@ -518,14 +590,14 @@ test('a shorter retention still in the future saves at once', async () => {
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'PATCH /events/e1': ok({ ...EVENT, retention_days: 14 }),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   open('/events/e1/setup/details')
   await heading('Name your event')
   type('Keep names and other private columns', '7')
   await press('Continue')
   expect(screen.queryByText(/within the hour/)).toBeNull()
-  await heading('Add your entries')
+  await heading('Set up the rounds')
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ retention_days: 7 })
 })
 

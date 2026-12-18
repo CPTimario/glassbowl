@@ -371,7 +371,7 @@ def _round_configurations(url: str, event_id: str) -> list[dict[str, Any]]:
     return [p for t, p in asyncio.run(audit_records(url, event_id)) if t == "round.configured"]
 
 
-def test_operators_draw_but_only_the_owner_configures_rounds(
+def test_operators_configure_rounds_and_draw_and_the_log_names_them(
     sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
@@ -380,12 +380,18 @@ def test_operators_draw_but_only_the_owner_configures_rounds(
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
     body = {"prize": "x", "winners": 1, "batch_size": 1}
-    assert cy.post(f"/events/{event_id}/rounds", json=body).status_code == 403
-    assert cy.put(f"/events/{event_id}/rounds/1", json=body).status_code == 403
+    assert cy.post(f"/events/{event_id}/rounds", json=body).status_code == 201
+    assert cy.put(f"/events/{event_id}/rounds/1", json={**body, "prize": "y"}).status_code == 200
     assert cy.post(f"/events/{event_id}/rounds/1/batches").status_code == 201
+    assert cy.put(f"/events/{event_id}/rounds/1", json=body).status_code == 409  # started
     assert cy.get(f"/events/{event_id}/rounds/1").status_code == 200
+    assert bob.post(f"/events/{event_id}/rounds", json=body).status_code == 404
     assert bob.post(f"/events/{event_id}/rounds/1/batches").status_code == 404
     assert bob.get(f"/events/{event_id}/rounds").status_code == 404
+    # Each round.configured record names who configured it, by account ID.
+    ada_id, cy_id = ada.get("/me").json()["id"], cy.get("/me").json()["id"]
+    configured = _round_configurations(database_url, event_id)
+    assert [(p["round"], p["by"]) for p in configured] == [(1, ada_id), (2, cy_id), (1, cy_id)]
 
 
 # --- redraws and voids ----------------------------------------------------------------------
@@ -477,21 +483,20 @@ def test_committing_the_next_batch_closes_redraws_on_the_previous_one(
     assert ada.post(url.format(9), json={"entry_id": loser, "reason": "x"}).status_code == 404
 
 
-def test_only_the_owner_voids_and_the_voided_result_stays_in_the_log(
+def test_an_operator_voids_and_the_voided_result_stays_in_the_log(
     sign_in: SignIn, clock: FakeClock, beacons: FakeBeacons, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
     event_id = frozen_event(ada, paid_event(ada, database_url))
     add_round(ada, event_id, winners=2, batch_size=2)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
-    cy = sign_in("cy@example.com")
+    cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
     batch = revealed(ada, clock, beacons, event_id)
 
     url = f"/events/{event_id}/rounds/1/batches/1/void"
-    assert cy.post(url, json={"reason": "wrong list"}).status_code == 403
-    assert cy.post(f"/events/{event_id}/rounds/1/void", json={"reason": "x"}).status_code == 403
-    assert ada.post(url, json={"reason": ""}).status_code == 422
-    voided = ada.post(url, json={"reason": "wrong list"}).json()["batches"][0]
+    assert bob.post(url, json={"reason": "wrong list"}).status_code == 404
+    assert cy.post(url, json={"reason": ""}).status_code == 422
+    voided = cy.post(url, json={"reason": "wrong list"}).json()["batches"][0]
     assert (voided["status"], voided["void_reason"]) == ("VOIDED", "wrong list")
     assert voided["winners"] == batch["winners"]  # nothing is overwritten
     assert voided["commitment_hash"] == batch["commitment_hash"]
@@ -502,8 +507,13 @@ def test_only_the_owner_voids_and_the_voided_result_stays_in_the_log(
     assert redo["batch"] == 1 and redo["beacon_round"] > batch["beacon_round"]
     state = ada.get(f"/events/{event_id}/rounds/1").json()
     assert [b["status"] for b in state["batches"]] == ["VOIDED", "COMMITTED"]
-    types = [t for t, _ in asyncio.run(audit_records(database_url, event_id))]
-    assert types.count("draw.void") == 1
+    voids = [p for t, p in asyncio.run(audit_records(database_url, event_id)) if t == "draw.void"]
+    assert [v["by"] for v in voids] == [cy.get("/me").json()["id"]]  # who voided, by ID
+
+    # The whole round, too.
+    cy_round = cy.post(f"/events/{event_id}/rounds/1/void", json={"reason": "wrong prize"})
+    assert cy_round.status_code == 200
+    assert [b["status"] for b in cy_round.json()["batches"]] == ["VOIDED", "VOIDED"]
 
 
 def test_voiding_a_pending_batch_stops_the_resolver_revealing_it(

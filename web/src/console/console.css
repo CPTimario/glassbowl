@@ -23,6 +23,44 @@
   list-style: none;
 }
 
+/* A round in the list, with Edit beside it while it hasn't started (#90). */
+.round-item {
+  position: relative;
+}
+
+.round-item__edit {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.round-item__edit:hover {
+  background: var(--bg);
+  text-decoration: underline;
+}
+
+@media (width < 640px) {
+  .round-item__edit {
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: var(--target-min);
+    min-height: var(--target-min);
+  }
+}
+
+.round-item:has(.round-item__edit) .round-link {
+  padding-right: 56px; /* room for Edit */
+}
+
 .round-link {
   display: grid;
   gap: var(--space-4);
@@ -356,7 +394,7 @@
   }
 }
 
-/* The round editor inside the "Add a round" dialog: the dialog is the card. */
+/* The round editor inside the round dialogs (Add, Edit): the dialog is the card. */
 .dialog .round-editor {
   margin-top: var(--space-24);
   padding: 0;

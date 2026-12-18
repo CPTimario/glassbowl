@@ -2,10 +2,10 @@ import { eventPath } from '../paths'
 
 export const STEPS = [
   { path: 'details', name: 'Event' },
+  { path: 'rounds', name: 'Rounds' },
   { path: 'entries', name: 'Entries' },
   { path: 'columns', name: 'Columns' },
   { path: 'check', name: 'Check IDs' },
-  { path: 'rounds', name: 'Rounds' },
   { path: 'lock', name: 'Lock in' },
 ] as const
 

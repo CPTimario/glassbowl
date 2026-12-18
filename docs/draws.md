@@ -62,7 +62,7 @@ If the venue loses its connection mid-batch, nothing is voided: the server fetch
 
 ## Voids
 
-Owner only, with a mandatory `reason`, which goes into the public audit log (so it shouldn't name people).
+Owner or operator, with a mandatory `reason`, which goes into the public audit log (so it shouldn't name people). A void from the console names who voided in its `draw.void` record (`by`, an account ID), as a redraw does in `draw.redraw`; the server's own voids (`BeaconUnavailable`, `BeaconSignatureInvalid`) carry no `by`.
 
 - `POST /events/{id}/rounds/{n}/batches/{b}/void` voids the latest batch.
 - `POST /events/{id}/rounds/{n}/void` voids every batch of the latest round, newest first.

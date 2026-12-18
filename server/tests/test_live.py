@@ -302,3 +302,25 @@ def test_the_event_details_are_public_and_briefly_cached(
         "GB-0003",
     ]
     assert client.get(f"/public/events/{uuid.uuid4()}").status_code == 404
+
+
+def test_the_public_index_shows_round_settings_only_not_who_set_them(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id)
+    (shown,) = _public(ada, event_id)["rounds"]
+    assert set(shown) == {
+        "round",
+        "prize",
+        "winners",
+        "batchSize",
+        "alternates",
+        "priorWinners",
+        "liveView",
+    }
+    # The downloadable bundle keeps the whole record, who configured it included.
+    audit = ada.get(f"/public/events/{event_id}/bundle").json()["audit"]
+    (configured,) = [r for r in audit if r["type"] == "round.configured"]
+    assert configured["payload"]["by"] == ada.get("/me").json()["id"]

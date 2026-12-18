@@ -14,7 +14,7 @@ import { StepPage } from './StepPage'
 
 const ACCEPT = '.csv,.xlsx,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-/** Screen 3.2: upload a file, or paste a short list. */
+/** Screen 3.3: upload a file, or paste a short list. */
 export function EntriesStep() {
   const { event, setUpload, setAutoIds } = useSetup()
   const navigate = useNavigate()
@@ -84,7 +84,7 @@ export function EntriesStep() {
       intro="One row per person or ticket. Each row can win once per round."
       error={failure}
       busy={busy}
-      back={setupPath(event.id, 'details')}
+      back={setupPath(event.id, 'rounds')}
       onContinue={() => void proceed()}
     >
       {loaded ? (

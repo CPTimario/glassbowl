@@ -163,15 +163,39 @@ class EventRepository:
             select(Account.id).where(Account.id == self.account_id).with_for_update(key_share=True)
         )
 
+    def _owner_of(self, event_id: uuid.UUID) -> ScalarSelect[uuid.UUID]:
+        """The owner's account of one of this account's events (this account, or the owner it
+        operates for)."""
+        return (
+            select(EventMember.account_id)
+            .where(
+                EventMember.event_id == event_id,
+                EventMember.role == Role.OWNER,
+                EventMember.event_id.in_(self._my_event_ids()),
+            )
+            .correlate(None)
+            .scalar_subquery()
+        )
+
+    async def lock_owner(self, event_id: uuid.UUID) -> None:
+        """``lock_account`` for the owner of one of this account's events, which an operator
+        locking its list takes too. Nothing is locked for an event this account can't see."""
+        await self.session.execute(
+            select(Account.id)
+            .where(Account.id == self._owner_of(event_id))
+            .with_for_update(key_share=True)
+        )
+
     async def live_free_events(self, other_than: uuid.UUID, now: datetime) -> list[plans.LiveEvent]:
-        """This account's own free events but ``other_than`` that are live at ``now``, soonest to
-        end first. Call ``lock_account`` first when the answer decides a freeze, so two of its
-        freezes check this one at a time."""
+        """The free events but ``other_than`` that ``other_than``'s owner owns and that are live
+        at ``now``, soonest to end first; none if this account can't see ``other_than``. Call
+        ``lock_owner`` first when the answer decides a freeze, so two of the owner's freezes
+        check this one at a time."""
         query = (
             select(Event.name, Event.live_until)
             .join(EventMember, EventMember.event_id == Event.id)
             .where(
-                EventMember.account_id == self.account_id,
+                EventMember.account_id == self._owner_of(other_than),
                 EventMember.role == Role.OWNER,
                 Event.plan == Plan.FREE,
                 Event.live_until > now,

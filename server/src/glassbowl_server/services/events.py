@@ -93,6 +93,12 @@ class EventService:
         await lock_event(self.session, event_id)
         return await self.authorize(event_id, action)
 
+    @property
+    def actor_id(self) -> str:
+        """The acting account's ID as audit records name it (``by``): an ID, never an email,
+        since the log becomes public."""
+        return str(self.account.id)
+
     def audit(self, event_id: uuid.UUID) -> AuditRepository:
         """The event's audit chain. Call only after ``authorize``."""
         return AuditRepository(self.session, event_id)
@@ -170,7 +176,7 @@ class EventService:
         payload = {
             "account": str(invitee.id),
             "role": Role.OPERATOR.value,
-            "by": str(self.account.id),
+            "by": self.actor_id,
         }
         await self.audit(event_id).append("member.added", payload, self.clock())
         await self.session.commit()
@@ -228,7 +234,7 @@ class EventService:
         payload: dict[str, CanonicalValue] = {
             "account": str(account_id),
             "role": Role.OPERATOR.value,
-            "by": str(self.account.id),
+            "by": self.actor_id,
         }
         await self.audit(event_id).append(MEMBER_REMOVED, payload, self.clock())
         return True
@@ -243,9 +249,11 @@ class EventService:
     async def other_live_free_events(
         self, event_id: uuid.UUID, now: datetime
     ) -> list[plans.LiveEvent]:
-        """The account's other free events that are live, for Free's live event limit. Locks the
-        account until the transaction ends, so two of its events can't both pass."""
-        await self.events.lock_account()
+        """The event owner's other free events that are live, for Free's live event limit. Locks
+        the owner's account until the transaction ends, so two of its events can't both pass:
+        the owner's, not the caller's, since an operator may lock the list too. Call after
+        ``authorize`` and before locking the event, keeping the account-then-event order."""
+        await self.events.lock_owner(event_id)
         return await self.events.live_free_events(event_id, now)
 
     async def live_events(self, view: EventView) -> LiveEvents | None:

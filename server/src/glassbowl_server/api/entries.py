@@ -43,7 +43,7 @@ class InspectionOut(BaseModel):
     rows: int
     headers: list[str]
     preview: list[list[str]]
-    """The first rows, private columns included: only the event's owner can inspect."""
+    """The first rows, private columns included: only the owner and operators can inspect."""
     sheets: list[str]
     sheet: str | None
 

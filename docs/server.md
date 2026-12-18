@@ -67,11 +67,11 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `POST /events/{id}/operators/{account_id}/invite` | owner | Send an operator's invite email again, only after it failed (409 otherwise) |
 | `DELETE /events/{id}/operators/{account_id}` | owner | Remove an operator: 204, or 404 if that account isn't one. Logs `member.removed` |
 | `GET /events/{id}/audit/head` | member | The latest audit `seq` and hash |
-| `POST /events/{id}/entries/inspect` | owner | An upload's sheets, columns and first rows |
-| `POST /events/{id}/entries/import`, `…/paste` | owner | Import a file, or pasted lines |
+| `POST /events/{id}/entries/inspect` | owner, operator | An upload's sheets, columns and first rows |
+| `POST /events/{id}/entries/import`, `…/paste` | owner, operator | Import a file, or pasted lines |
 | `GET /events/{id}/entries` | member | The list, with each entry's private hash |
-| `GET /events/{id}/entries/export.csv` | owner | The ID-to-row export |
-| `POST /events/{id}/entries/freeze` | owner | Lock the list in |
+| `GET /events/{id}/entries/export.csv` | owner, operator | The ID-to-row export |
+| `POST /events/{id}/entries/freeze` | owner, operator | Lock the list in (counting the owner's live free events, whoever locks) |
 | `DELETE /events/{id}/entries/private` | owner | Delete the list's private columns now: `{entries}`, or 409 if already deleted or there's no list. Logs `entries.private_deleted` |
 | `PUT /events/{id}/logo`, `DELETE /events/{id}/logo` | owner | Organiser logo (paid plans) |
 | `POST /events/{id}/checkout` | owner | Start an Event Pass checkout |
@@ -81,13 +81,13 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /events/{id}/rounds`, `POST /events/{id}/rounds` | member; owner | List rounds; add one |
-| `GET /events/{id}/rounds/{n}`, `PUT /events/{id}/rounds/{n}` | member; owner | Read a round with its batches; change its settings before the first batch |
+| `GET /events/{id}/rounds`, `POST /events/{id}/rounds` | member; owner, operator | List rounds; add one |
+| `GET /events/{id}/rounds/{n}`, `PUT /events/{id}/rounds/{n}` | member; owner, operator | Read a round with its batches; change its settings before the first batch |
 | `GET /events/{id}/draw-check` | member | The pre-draw check's server side: can the server reach drand right now |
 | `POST /events/{id}/rounds/{n}/batches` | owner, operator | Commit the next batch; with `{"batch": k}`, 409 `batch_already_drawn` unless k is the next batch |
 | `POST /events/{id}/rounds/{n}/batches/{b}/redraws` | owner, operator | Redraw one winner |
-| `POST /events/{id}/rounds/{n}/batches/{b}/void` | owner | Void the latest batch |
-| `POST /events/{id}/rounds/{n}/void` | owner | Void the latest round |
+| `POST /events/{id}/rounds/{n}/batches/{b}/void` | owner, operator | Void the latest batch |
+| `POST /events/{id}/rounds/{n}/void` | owner, operator | Void the latest round |
 | `GET /events/{id}/stream` | member | Server-Sent Events: every audit record as it's committed |
 
 ### Public

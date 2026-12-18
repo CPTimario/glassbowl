@@ -49,6 +49,19 @@ def index_url(event_id: uuid.UUID, version: int) -> str:
     return f"{PUBLIC_PREFIX}/{event_id}/versions/{version}"
 
 
+ROUND_SETTINGS = (
+    "round",
+    "prize",
+    "winners",
+    "batchSize",
+    "alternates",
+    "priorWinners",
+    "liveView",
+)
+"""What the public index shows of a ``round.configured`` record: the settings only. Anything
+else the record holds (who configured it, ``by``) stays in the downloadable bundle."""
+
+
 def result_url(event_id: uuid.UUID, seq: int) -> str:
     return f"{PUBLIC_PREFIX}/{event_id}/results/{seq}"
 
@@ -156,7 +169,8 @@ class LiveService:
         rounds: dict[int, dict[str, Any]] = {}
         for seq, number in publication.rounds.items():
             if publication.is_public(seq, version):
-                rounds[number] = _payload(log.records[seq])
+                settings = _payload(log.records[seq])
+                rounds[number] = {k: settings[k] for k in ROUND_SETTINGS if k in settings}
         batches = []
         for commitment in publication.commitments:
             latest = publication.latest_public(commitment, version)

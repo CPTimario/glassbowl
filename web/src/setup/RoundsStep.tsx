@@ -17,7 +17,7 @@ import { paying, useCheckoutReturn } from './useCheckoutReturn'
 /** Which round is open for editing: its number, or ``'new'`` for one being added. */
 type Editing = number | 'new' | null
 
-/** Screen 3.5: one card per round (prize category); one open for editing at a time. */
+/** Screen 3.2: one card per round (prize category); one open for editing at a time. */
 export function RoundsStep() {
   const { event, setEvent } = useSetup()
   const checkout = useCheckoutReturn(event, setEvent)
@@ -52,7 +52,7 @@ export function RoundsStep() {
   const proceed = () => {
     if (editing !== null) setFailure('Save or cancel the round you’re editing first.')
     else if (!rounds?.length) setFailure('Add at least one round.')
-    else navigate(setupPath(event.id, 'lock'))
+    else navigate(setupPath(event.id, 'entries'))
   }
 
   const nextNumber = (rounds?.at(-1)?.number ?? 0) + 1
@@ -65,7 +65,7 @@ export function RoundsStep() {
       intro="A round is one prize category. Its winners are drawn in batches, each locked in before its random number exists."
       error={failure}
       continueDisabled={rounds === null}
-      back={setupPath(event.id, 'check')}
+      back={setupPath(event.id, 'details')}
       onContinue={proceed}
     >
       <CheckoutNote status={checkout} />

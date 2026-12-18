@@ -103,16 +103,14 @@ export function RedrawDialog({ eventId, batch, onDone, onClose }: Props) {
   )
 }
 
-/** Screen 4.5: void the latest batch (owner only). It stays in the record, marked void. */
+/** Screen 4.5: void the latest batch (the owner or an operator). It stays in the record, marked void. */
 export function VoidDialog({ eventId, batch, voids, onDone, onClose }: Props & { voids: number }) {
   const form = useReasonForm((reason) => voidBatch(eventId, batch.round, batch.batch, reason), onDone)
 
   return (
     <Dialog title={`Void batch ${batch.batch}?`} icon={<VoidIcon size={24} />} tone="danger" onClose={onClose}>
       <form className="dialog__form" noValidate onSubmit={form.onSubmit}>
-        <p>
-          Only the event owner can void. Use it when a batch can’t stand, for example the wrong round was drawn.
-        </p>
+        <p>Use it when a batch can’t stand, for example the wrong round was drawn.</p>
         <TextField
           label="Reason (required)"
           value={form.reason}

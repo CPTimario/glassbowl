@@ -11,7 +11,8 @@ import { eventPath } from '../paths'
 import { type Setup, SetupContext, type Upload } from './context'
 
 /** The setup steps of one event. Holds what the steps share (the event, a file being mapped) and
- * sends anyone who can't set it up (an operator, or the list is locked in) to the event's page.
+ * sends everyone to the event's page once the list is locked in. The owner and operators both set
+ * events up; only the owner changes the event's details (``DetailsStep``) or buys a pass (#90).
  * Keyed by event, so nothing held for one event (a chosen file) carries over to another. */
 export function SetupLayout() {
   const { eventId = '' } = useParams()
@@ -43,7 +44,7 @@ function EventSetup({ eventId }: { eventId: string }) {
 
   if (failure) return <EventLoadFailed error={failure} />
   if (!setup) return <PageLoading>Loading the event…</PageLoading>
-  if (setup.event.frozen_at !== null || setup.event.role !== 'owner') {
+  if (setup.event.frozen_at !== null) {
     return <Navigate to={eventPath(eventId)} replace />
   }
   return (

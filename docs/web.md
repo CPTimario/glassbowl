@@ -10,10 +10,10 @@ Related: [Architecture](architecture.md) · [Live updates](live-updates.md) · [
 |---|---|---|
 | `/` | Home: what Glassbowl does, how a draw works, checking a draw | anyone |
 | `/sign-in` | Sign in by email link | anyone |
-| `/events` | Your events, with each event's date, entry and round counts; a finished event (every round drawn) shows "Finished · all checked" and links to its record | signed in |
+| `/events` | Your events, with each event's date, entry and round counts, and Continue setup on one not locked in yet, owned or operated; a finished event (every round drawn) shows "Finished · all checked" and links to its record | signed in |
 | `/events/new` | New event | signed in |
-| `/events/:id` | The event, in tabs: Overview (status, the console), Entries, Rounds and People (`?tab=entries`, `rounds`, `people`). People shows only on a plan with operators, and it's the one tab an owner can open while still setting the event up | member |
-| `/events/:id/setup/{details,entries,columns,check,rounds,lock}` | The setup steps: details, upload, columns, check the list, rounds, lock in (with the upgrade prompt where a limit applies) | owner |
+| `/events/:id` | The event, in tabs: Overview (status, the console), Entries, Rounds and People (`?tab=entries`, `rounds`, `people`). People shows only on a plan with operators, and it's the one tab the owner or an operator can open while still setting the event up; otherwise the page sends them to the setup step to do next | member |
+| `/events/:id/setup/{details,rounds,entries,columns,check,lock}` | The setup steps: details, rounds, upload, columns, check the list, lock in (with the upgrade prompt where a limit applies). An operator gets every step, but sees the event's details read-only (Continue goes on to the rounds, saving nothing, and there's no logo), and where the Event Pass is offered, is told only the owner can buy it instead of a Buy button | owner, operator |
 | `/events/:id/console` | Operator console: pre-draw check, draw batches, redraw, void, open the presenter | owner, operator |
 | `/events/:id/present` | Presenter window for the projector, full screen outside the app's frame: shows the public results with entry labels, steps through them, and can draw the next batch | owner, operator |
 | `/v/:id` | Public audit page with the Verify button; the projector's QR code points here | anyone |
@@ -30,7 +30,7 @@ One folder per feature under `web/src/`:
 | Folder | Holds |
 |---|---|
 | `setup/` | The setup steps, round configuration (`RoundEditor`, `rounds.ts`, `reveal.ts`, also used by the console) and the plan and checkout prompts |
-| `events/` | The event page and its tabs, its entry table and People: the owner invites operators (up to the plan's limit, invited ones included), sends a failed invite again and removes them; an invite not yet used shows as Invited, and one whose email didn't send says so. An operator sees the list read-only. The Entries tab says when the private columns go, and the owner can delete them now (`PrivateColumns.tsx`) |
+| `events/` | The event page and its tabs, its entry table and People: the owner invites operators (up to the plan's limit, invited ones included), sends a failed invite again and removes them; an invite not yet used shows as Invited, and one whose email didn't send says so. Once the list is locked in, its owner and operators see it read-only and can download the ID list. The Entries tab says when the private columns go, and only the owner can delete them now (`PrivateColumns.tsx`) |
 | `console/` | The operator console: its state hooks (`useRoundStates`, `usePresenterLink`, `useEventStream`), the round panel, dialogs and the pre-draw check |
 | `presenter/` | The presenter window: the link to the console (`channel.ts`, `useConsoleLink`), the controls (keys, clicker, full screen, the control bar and confirm card in `Controls.tsx`), the next step (`nextAction.ts`) and the screens |
 | `audit/` | The public record and its check (`verify.ts`, the browser verifier) |
@@ -57,6 +57,7 @@ One folder per feature under `web/src/`:
 - **Public nav:** How it works, Pricing, Check a draw (a section of the home page) and FAQ, the current page in the text colour; the footer repeats them. Below 1000 px they fold, with Sign in and Start free, behind a round menu button next to the theme toggle; following a link or pressing Esc closes it.
 - **Waking up:** on load the app pings `/health` until it answers, then every 10 minutes while the tab is visible. The home, pricing, how it works, FAQ, legal and not-found pages are static and never wake the API.
 - **Loading and errors:** pages that load keep their shape with skeletons (`Skeleton` in `components/PageStatus.tsx`), never a spinner. An event that fails to load shows "Event unavailable" on a 404 (tenancy, so it never says whether the event exists) and "Something went wrong" on a 5xx, with the server's support reference (`details.reference`) to quote. An address that matches no page shows "Page not found".
+- **Rounds after the lock:** setup closes once the list is locked in, so the console is where the owner or an operator changes rounds. Add round opens the `RoundEditor` for a new round, up to the plan's limit. A round that hasn't started (no batch committed, not even a voided one) shows Edit beside it, which opens the editor with its settings. Edit goes away once the round's first batch is committed; a save that races a draw gets the server's 409 in the dialog, and the stream reloads the round. Void batch is there for both roles too.
 - **Late random number:** when the server sets a batch aside because its random number never came (void reason `BeaconUnavailable` or `BeaconSignatureInvalid`), an open console locks the batch in again at once, naming the batch it expects (`{"batch": k}`), so two consoles can't both draw it; the one that loses gets a 409 and just shows the new lock-in.
 
 ## Design system
