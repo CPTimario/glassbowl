@@ -1,19 +1,34 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { type Account, currentAccount, setSessionEndedHandler, signOut as apiSignOut } from '../api'
 import { Button } from '../components/ui/Button'
 import { AuthContext } from './context'
+import { setSignedInHint } from './signedInHint'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [account, setAccount] = useState<Account | null | undefined>(undefined)
+  const [account, setAccountState] = useState<Account | null | undefined>(undefined)
+  // Every change goes through here, so the public pages' hint stays in step: sign-in sets it;
+  // sign-out, deletion and a 401 clear it. Written now, not in an effect, because the page can
+  // unmount with the change (account deletion lands on the home page).
+  const changed = useRef(false)
+  const setAccount = useCallback((next: Account | null) => {
+    changed.current = true
+    setSignedInHint(next !== null)
+    setAccountState(next)
+  }, [])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let current = true
     currentAccount()
-      // A sign-in that completes first wins over this (older) answer.
-      .then((found) => current && setAccount((now) => (now === undefined ? found : now)))
+      .then((found) => {
+        if (!current) return
+        // A sign-in (or out) that happens first wins over this (older) answer.
+        if (changed.current) return
+        setAccountState(found)
+        setSignedInHint(found !== null)
+      })
       // Not a 401 (that's ``null``) but the server or network failing: don't pretend the
       // visitor is signed out, offer to try again.
       .catch(() => current && setFailed(true))
@@ -25,12 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSessionEndedHandler(() => setAccount(null))
     return () => setSessionEndedHandler(() => {})
-  }, [])
+  }, [setAccount])
 
   const signOut = useCallback(async () => {
     await apiSignOut()
     setAccount(null)
-  }, [])
+  }, [setAccount])
 
   if (failed && account === undefined) {
     return (
