@@ -75,7 +75,7 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
       const saved = event ? await saveChanges(event, fields) : await createEvent(fields)
       onSaved?.(saved)
       // Replacing the blank form in history, so Back can't create the event twice.
-      navigate(setupPath(saved.id, 'entries'), { replace: !event })
+      navigate(setupPath(saved.id, 'rounds'), { replace: !event })
     } catch (error) {
       setFailure(error)
       setBusy(false)

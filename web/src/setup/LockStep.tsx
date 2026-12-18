@@ -106,7 +106,7 @@ export function LockStep() {
       continueLabel="Lock in the list"
       continueIcon={<LockIcon />}
       continueDisabled={!ready || !checked || liveLimit !== null}
-      back={setupPath(event.id, 'rounds')}
+      back={setupPath(event.id, 'check')}
       footnote={liveLimit && 'Lock opens when a slot frees up, or with an Event Pass.'}
       onContinue={() => void lock()}
     >

@@ -16,7 +16,7 @@ import { CheckoutNote, UpgradeCallout } from './UpgradeCallout'
 import { paying as payingNow, useCheckoutReturn } from './useCheckoutReturn'
 
 
-/** Screen 3.4: the list the draw will use, with the ID-to-row download. */
+/** Screen 3.5: the list the draw will use, with the ID-to-row download. */
 export function CheckStep() {
   const { event, setEvent, upload, autoIds } = useSetup()
   const navigate = useNavigate()
@@ -46,7 +46,7 @@ export function CheckStep() {
           ? 'Buy an Event Pass or use a smaller list to continue.'
           : 'Use a smaller list to continue.')
       }
-      onContinue={() => navigate(setupPath(event.id, 'rounds'))}
+      onContinue={() => navigate(setupPath(event.id, 'lock'))}
     >
       <CheckoutNote status={checkout} />
       {over && !paying && <UpgradeCallout event={event} limit={{ kind: 'entries', total: summary.total }} step="check" />}

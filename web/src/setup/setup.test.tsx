@@ -70,12 +70,12 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-test('a new event is created from its details, then asks for the entries', async () => {
+test('a new event is created from its details, then asks for the rounds', async () => {
   const calls = fakeApi({
     ...SIGNED_IN,
     'POST /events': ok(EVENT),
     'GET /events/e1': ok(EVENT),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   const router = open('/events/new')
   await heading('Name your event')
@@ -92,8 +92,8 @@ test('a new event is created from its details, then asks for the entries', async
   expect(screen.getByLabelText('Keep names and other private columns')).toHaveProperty('value', '30')
   type('Keep names and other private columns', '7')
   await press('Continue')
-  await heading('Add your entries')
-  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
+  await heading('Set up the rounds')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
     name: 'Spring Fair',
     date: '2027-04-12',
@@ -133,14 +133,14 @@ test('changing the details sends only what changed', async () => {
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'PATCH /events/e1': ok({ ...EVENT, organiser: null }),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   open('/events/e1/setup/details')
   await heading('Name your event')
   expect(screen.getByLabelText('Event name')).toHaveProperty('value', 'Spring Fair')
   type('Organiser shown publicly', '')
   await press('Continue')
-  await heading('Add your entries')
+  await heading('Set up the rounds')
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ organiser: null })
 })
 
@@ -341,8 +341,8 @@ test('rounds are added and edited, with the API’s field errors shown', async (
   await screen.findByText(/earlier winners can win again/)
 
   await press('Continue')
-  await heading('Lock in the list')
-  expect(router.state.location.pathname).toBe('/events/e1/setup/lock')
+  await heading('Add your entries')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
 })
 
 test('locking in needs the box ticked, then the list is read-only', async () => {
@@ -411,6 +411,29 @@ test('an owner opening an event still being set up goes to the next step to do',
   const router = open('/events/e1')
   await heading('Set up the rounds')
   expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
+})
+
+test('Continue setup resumes at the entries once there are rounds, then at the lock once there are entries', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(NO_ENTRIES),
+  })
+  const router = open('/events/e1')
+  await heading('Add your entries')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/entries')
+  cleanup()
+
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(EVENT),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/entries': ok(ENTRIES),
+  })
+  const second = open('/events/e1')
+  await heading('Lock in the list')
+  expect(second.state.location.pathname).toBe('/events/e1/setup/lock')
 })
 
 test('the event page says when private columns are deleted, and when they were', async () => {
@@ -498,7 +521,7 @@ test('a shorter retention that deletes the names at once has to be confirmed', a
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'PATCH /events/e1': ok({ ...EVENT, retention_days: 7 }),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   open('/events/e1/setup/details')
   await heading('Name your event')
@@ -507,7 +530,7 @@ test('a shorter retention that deletes the names at once has to be confirmed', a
   expect(screen.getByText(/will be deleted within the hour, for good/)).toBeDefined()
   expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
   await press('Continue')
-  await heading('Add your entries')
+  await heading('Set up the rounds')
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ retention_days: 14 })
 })
 
@@ -518,14 +541,14 @@ test('a shorter retention still in the future saves at once', async () => {
     ...SIGNED_IN,
     'GET /events/e1': ok(EVENT),
     'PATCH /events/e1': ok({ ...EVENT, retention_days: 14 }),
-    'GET /events/e1/entries': ok(NO_ENTRIES),
+    'GET /events/e1/rounds': ok([]),
   })
   open('/events/e1/setup/details')
   await heading('Name your event')
   type('Keep names and other private columns', '7')
   await press('Continue')
   expect(screen.queryByText(/within the hour/)).toBeNull()
-  await heading('Add your entries')
+  await heading('Set up the rounds')
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ retention_days: 7 })
 })
 

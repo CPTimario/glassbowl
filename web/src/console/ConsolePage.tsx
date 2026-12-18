@@ -62,6 +62,8 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
   )
   const [lockedAt, setLockedAt] = useState<Record<string, number>>({})
   const [dialog, setDialog] = useState<'redraw' | 'void' | 'add' | null>(null)
+  // The round whose settings the owner is changing; only a round with no batch yet (#90).
+  const [editing, setEditing] = useState<RoundState | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
   const presenterLink = usePresenterLink(eventId)
@@ -143,7 +145,7 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
         </h2>
         <ul>
           {rounds.map((round) => (
-            <li key={round.number}>
+            <li key={round.number} className="round-item">
               <button
                 type="button"
                 className="round-link"
@@ -155,6 +157,16 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
                 </span>
                 <RoundProgressLine round={round} current={current} />
               </button>
+              {owner && round.batches.length === 0 && (
+                <button
+                  type="button"
+                  className="round-item__edit"
+                  aria-label={`Edit round ${round.number}`}
+                  onClick={() => setEditing(round)}
+                >
+                  Edit
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -226,6 +238,22 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
           }}
           onClose={() => setDialog(null)}
         />
+      )}
+      {editing && (
+        <Dialog title={`Edit round ${editing.number}`} onClose={() => setEditing(null)}>
+          {/* A draw started meanwhile makes the server refuse (409); the editor shows why, and
+              the stream reloads the round, which drops its Edit. */}
+          <RoundEditor
+            eventId={eventId}
+            number={editing.number}
+            initial={editing}
+            onSaved={() => {
+              setEditing(null)
+              void reloadAll()
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        </Dialog>
       )}
       {dialog === 'add' && (
         <Dialog title="Add a round" icon={<PlusIcon size={24} />} onClose={() => setDialog(null)}>

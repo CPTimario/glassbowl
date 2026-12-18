@@ -69,7 +69,7 @@ export function EventPage() {
   const tab = tabs.some((t) => t.id === asked) ? asked : 'overview'
   // During setup the owner works in the setup steps; People is the one tab they can open here.
   if (owner && !frozen && tab !== 'people') {
-    const step = entries === 0 ? 'entries' : rounds.length === 0 ? 'rounds' : 'lock'
+    const step = rounds.length === 0 ? 'rounds' : entries === 0 ? 'entries' : 'lock'
     return <Navigate to={setupPath(event.id, step)} replace />
   }
 

@@ -276,6 +276,73 @@ test('an operator draws but can’t void or add rounds', async () => {
   expect(screen.queryByRole('button', { name: 'Add round' })).toBeNull()
 })
 
+test('the owner edits a round that hasn’t started, from the round list', async () => {
+  let round: RoundState = ROUND
+  const calls = consoleApi(() => round, {
+    'PUT /events/e1/rounds/1': (call: { body: Partial<RoundState> }) => {
+      round = { ...ROUND, ...call.body }
+      return ok(round)
+    },
+  })
+  open()
+  await screen.findByRole('button', { name: 'Edit round 1' })
+  await press('Edit round 1')
+  const dialog = screen.getByRole('dialog', { name: 'Edit round 1' })
+  expect((within(dialog).getByLabelText('Prize') as HTMLInputElement).value).toBe('Door prizes')
+  fireEvent.change(within(dialog).getByLabelText('Prize'), { target: { value: 'Hampers' } })
+  await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save round' })))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ prize: 'Hampers', winners: 3, batch_size: 3 })
+  await screen.findByRole('button', { name: /Round 1 · Hampers/ })
+  expect(screen.queryByRole('dialog', { name: 'Edit round 1' })).toBeNull()
+})
+
+test('Edit goes away as soon as the round’s first batch is locked in', async () => {
+  let round: RoundState = ROUND
+  consoleApi(() => round)
+  open()
+  await screen.findByRole('button', { name: 'Edit round 1' })
+  await streamOpened()
+  round = { ...ROUND, batches: [batch()] }
+  await act(async () => stream().send(8, 'draw.commit', { event: { type: 'commit', round: 1, batch: 1 } }))
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Edit round 1' })).toBeNull())
+})
+
+test('a round with a batch, even a voided one, can’t be edited', async () => {
+  consoleApi(() => ({ ...ROUND, batches: [batch({ status: 'VOIDED', void_reason: 'Wrong table' })] }))
+  open()
+  await screen.findByRole('button', { name: /Round 1 · Door prizes/ })
+  expect(screen.queryByRole('button', { name: 'Edit round 1' })).toBeNull()
+})
+
+test('an edit that races a draw shows why it was refused', async () => {
+  consoleApi(() => ROUND, {
+    'PUT /events/e1/rounds/1': {
+      status: 409,
+      body: { error: { code: 'conflict', message: 'round 1 has started; its settings are fixed', details: {} } },
+    },
+  })
+  open()
+  await screen.findByRole('button', { name: 'Edit round 1' })
+  await press('Edit round 1')
+  const dialog = screen.getByRole('dialog', { name: 'Edit round 1' })
+  await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save round' })))
+  expect(within(dialog).getByRole('alert').textContent).toMatch(/has started/)
+})
+
+test('an operator gets no Edit, even on a round that hasn’t started', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...EVENT, role: 'operator' }),
+    'GET /events/e1/audit/head': ok({ seq: 1, hash: '00' }),
+    'GET /events/e1/rounds': ok([ROUND]),
+    'GET /events/e1/rounds/1': ok(ROUND),
+    'GET /events/e1/draw-check': ok({ beacon_reachable: true, latest_round: 1, latest_at: inSeconds(-2) }),
+  })
+  open()
+  await screen.findByRole('button', { name: /Round 1 · Door prizes/ })
+  expect(screen.queryByRole('button', { name: 'Edit round 1' })).toBeNull()
+})
+
 test('an event still being set up has no console yet', async () => {
   fakeApi({
     ...SIGNED_IN,

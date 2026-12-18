@@ -20,7 +20,7 @@ const NAME_HEADER = /name/i
 /** A first guess at the ID and name columns, from their headers. */
 const guess = (headers: string[], pattern: RegExp) => headers.find((header) => pattern.test(header)) ?? NONE
 
-/** Screen 3.3: pick the ID and name columns of an uploaded CSV or Excel file. */
+/** Screen 3.4: pick the ID and name columns of an uploaded CSV or Excel file. */
 export function ColumnsStep() {
   const { event, upload, setUpload, setAutoIds } = useSetup()
   const navigate = useNavigate()
