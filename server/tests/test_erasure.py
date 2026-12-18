@@ -1,0 +1,197 @@
+"""Erasure: an owner deleting a list's private columns early, a person deleting their account, and
+the sweep purging sign-in links and sessions that can no longer be used."""
+
+import asyncio
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from drawing import add_round, audit_records, frozen_event, revealed, vector_csv
+from fakes import FakeBeacons, FakeClock, Outbox, SignIn
+from fastapi.testclient import TestClient
+from paid import paid_event
+from sqlalchemy import func, select
+
+from glassbowl_server.db import create_engine, create_sessionmaker
+from glassbowl_server.models import Account, Session, SignInToken
+from glassbowl_server.services.retention import RetentionSweep
+
+pytestmark = pytest.mark.db
+
+
+def _import(client: TestClient, event_id: str) -> None:
+    response = client.post(
+        f"/events/{event_id}/entries/import",
+        files={"file": ("list.csv", vector_csv())},
+        data={"id_column": "id", "label_column": "name"},
+    )
+    assert response.status_code == 200, response.text
+
+
+def _labels(client: TestClient, event_id: str) -> list[str]:
+    return [e["label"] for e in client.get(f"/events/{event_id}/entries").json()["entries"]]
+
+
+async def _count(url: str, model: Any) -> int:
+    engine = create_engine(url)
+    async with create_sessionmaker(engine)() as session:
+        count = int(await session.scalar(select(func.count()).select_from(model)) or 0)
+    await engine.dispose()
+    return count
+
+
+def _with_operator(client: TestClient, url: str, sign_in: SignIn) -> tuple[str, TestClient]:
+    event_id = paid_event(client, url)
+    invited = client.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    assert invited.status_code == 201, invited.text
+    return event_id, sign_in("cy@example.com")
+
+
+# Deleting a list's private columns now.
+
+
+def test_the_owner_deletes_the_private_columns_now_and_the_draws_still_verify(
+    sign_in: SignIn, database_url: str, clock: FakeClock, beacons: FakeBeacons
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = frozen_event(ada)
+    add_round(ada, event_id, winners=2, batch_size=2)
+    revealed(ada, clock, beacons, event_id)
+    ids = [e["id"] for e in ada.get(f"/events/{event_id}/entries").json()["entries"]]
+
+    response = ada.delete(f"/events/{event_id}/entries/private")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"entries": len(ids)}
+    assert _labels(ada, event_id) == ids  # IDs shown where names were
+    assert ada.get(f"/events/{event_id}").json()["private_deleted_at"] is not None
+    type_, payload = asyncio.run(audit_records(database_url, event_id))[-1]
+    me = ada.get("/me").json()["id"]
+    assert (type_, payload) == (
+        "entries.private_deleted",
+        {"count": len(ids), "by": me, "reason": "owner"},
+    )
+    assert ada.get(f"/public/events/{event_id}/bundle").status_code == 200
+
+    again = ada.delete(f"/events/{event_id}/entries/private")
+    assert again.status_code == 409
+
+
+def test_there_is_nothing_to_delete_without_a_list(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = ada.post("/events", json={"name": "Gala"}).json()["id"]
+    assert ada.delete(f"/events/{event_id}/entries/private").status_code == 409
+
+
+def test_only_the_owner_can_delete_the_private_columns(sign_in: SignIn, database_url: str) -> None:
+    ada = sign_in("ada@example.com")
+    event_id, cy = _with_operator(ada, database_url, sign_in)
+    _import(ada, event_id)
+    assert cy.delete(f"/events/{event_id}/entries/private").status_code == 403
+    assert (
+        sign_in("bob@example.com").delete(f"/events/{event_id}/entries/private").status_code == 404
+    )
+    assert ada.get(f"/events/{event_id}").json()["private_deleted_at"] is None
+
+
+# Deleting an account.
+
+
+def test_deleting_an_account_needs_its_email_typed_again(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    refused = ada.request("DELETE", "/me", json={"confirm": "someone@example.com"})
+    assert refused.status_code == 422
+    assert ada.get("/me").status_code == 200
+
+
+def test_an_owner_deleting_their_account_leaves_each_event_as_a_public_record(
+    sign_in: SignIn, database_url: str, outbox: Outbox
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id, cy = _with_operator(ada, database_url, sign_in)
+    frozen_event(ada, event_id)
+    ada_id = ada.get("/me").json()["id"]
+    cy_id = cy.get("/me").json()["id"]
+
+    deleted = ada.request("DELETE", "/me", json={"confirm": " Ada@Example.com "})
+    assert deleted.status_code == 204, deleted.text
+    assert "glassbowl_session" in deleted.headers["set-cookie"]  # the cookie is cleared
+    assert ada.get("/me").status_code == 401
+
+    # The record stays, for anyone; the operator's access ends with it.
+    assert cy.get(f"/public/events/{event_id}").status_code == 200
+    assert cy.get(f"/public/events/{event_id}/bundle").status_code == 200
+    assert cy.get(f"/events/{event_id}").status_code == 404
+    records = asyncio.run(audit_records(database_url, event_id))
+    assert records[-2][0] == "entries.private_deleted"
+    assert records[-2][1]["reason"] == "account deleted"
+    assert records[-1] == (
+        "member.removed",
+        {"account": cy_id, "role": "operator", "by": ada_id},
+    )
+    assert all("ada@example.com" not in str(payload) for _, payload in records)
+    assert asyncio.run(_count(database_url, Account)) == 1  # only Cy's
+
+    # Signing in again makes a new, empty account.
+    assert sign_in("ada@example.com").get("/events").json() == []
+
+
+def test_an_operator_deleting_their_account_leaves_the_event_alone(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id, cy = _with_operator(ada, database_url, sign_in)
+    _import(ada, event_id)
+    cy_id = cy.get("/me").json()["id"]
+    assert cy.request("DELETE", "/me", json={"confirm": "cy@example.com"}).status_code == 204
+    assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
+    assert ada.get(f"/events/{event_id}").json()["private_deleted_at"] is None
+    # Their leaving is on the record, which also ends their open streams of it.
+    records = asyncio.run(audit_records(database_url, event_id))
+    assert records[-1] == ("member.removed", {"account": cy_id, "role": "operator", "by": cy_id})
+
+
+def test_an_owner_deleting_their_account_deletes_operators_who_never_signed_in(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = paid_event(ada, database_url)
+    invited = ada.post(f"/events/{event_id}/operators", json={"email": "dee@example.com"})
+    assert invited.status_code == 201, invited.text
+
+    assert ada.request("DELETE", "/me", json={"confirm": "ada@example.com"}).status_code == 204
+    # Dee was only ever invited, to an event nobody runs any more: nothing of theirs is kept.
+    assert asyncio.run(_count(database_url, Account)) == 0
+    assert asyncio.run(_count(database_url, SignInToken)) == 0
+
+
+# Purging sign-in links and sessions.
+
+
+def test_the_sweep_purges_used_and_expired_links_and_expired_sessions(
+    sign_in: SignIn, database_url: str, clock: FakeClock
+) -> None:
+    ada = sign_in("ada@example.com")  # one link, used; one session
+    assert ada.post("/auth/sign-in", json={"email": "bob@example.com"}).status_code == 202
+    assert ada.portal is not None
+    sweep = RetentionSweep(ada.app.state.sessionmaker, clock, timedelta(hours=1))  # type: ignore[attr-defined]
+
+    assert ada.portal.call(sweep.purge_sign_ins, clock.now) == (1, 0)  # Bob's is still usable
+    assert asyncio.run(_count(database_url, SignInToken)) == 1
+
+    clock.advance(timedelta(days=31))  # past the link's 15 minutes and the session's 30 days
+    assert ada.portal.call(sweep.purge_sign_ins, clock.now) == (1, 1)
+    assert asyncio.run(_count(database_url, SignInToken)) == 0
+    assert asyncio.run(_count(database_url, Session)) == 0
+
+
+def test_a_sweep_purges_the_links_and_sessions_too(
+    sign_in: SignIn, database_url: str, clock: FakeClock
+) -> None:
+    ada = sign_in("ada@example.com")
+    assert ada.portal is not None
+    sweep = RetentionSweep(ada.app.state.sessionmaker, clock, timedelta(hours=1))  # type: ignore[attr-defined]
+
+    clock.advance(timedelta(days=31))
+    ada.portal.call(sweep.sweep)
+    assert asyncio.run(_count(database_url, SignInToken)) == 0
+    assert asyncio.run(_count(database_url, Session)) == 0

@@ -10,6 +10,7 @@ import { ThemeToggle } from '../theme/ThemeToggle'
 import { initials } from './initials'
 
 import { CrumbContext, TopbarActionsContext } from './crumb'
+import { DeleteAccountDialog } from './DeleteAccountDialog'
 import './AppLayout.css'
 
 /** Signed-in pages: the top bar (lockup, the open event's name, the theme toggle, the page's
@@ -20,6 +21,7 @@ export function AppLayout() {
   const [crumb, setCrumb] = useState<string | null>(null)
   const [actions, setActions] = useState<HTMLElement | null>(null)
   const [signOutFailed, setSignOutFailed] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const email = account?.email ?? ''
   const accountRef = useRef<HTMLDivElement>(null)
 
@@ -89,11 +91,23 @@ export function AppLayout() {
                     Signing out didn’t work. Try again in a moment.
                   </p>
                 )}
+                <Button
+                  variant="ghost"
+                  size="small"
+                  className="account-menu__delete"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setDeleting(true)
+                  }}
+                >
+                  Delete account
+                </Button>
               </div>
             )}
           </div>
         </div>
       </header>
+      {deleting && <DeleteAccountDialog email={email} onClose={() => setDeleting(false)} />}
       <CrumbContext value={setCrumb}>
         <TopbarActionsContext value={actions}>
           <Outlet />

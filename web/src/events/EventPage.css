@@ -185,3 +185,13 @@
 .toast__title {
   font-weight: 600;
 }
+
+/* The retention note and, for the owner, deleting the private columns now. */
+.private-columns {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.private-columns p {
+  margin: 0;
+}

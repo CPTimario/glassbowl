@@ -8,3 +8,16 @@ export function autoId(n: number, count: number): string {
 export const idRange = (first: string, last: string) => (first === last ? first : `${first} to ${last}`)
 
 export const autoIdRange = (count: number) => idRange(autoId(1, count), autoId(count, count))
+
+const PERSONAL_HEADER = /name|e-?mail|phone|mobile|tel\b|address|birth/i
+const EMAIL = /\S+@\S+/
+// International (+63 917 …), or written with separators: US style (555-123-4567) or a Philippine
+// local mobile (0917-123-4567). A bare run of digits is more likely a ticket number.
+const PHONE = /^(\+\d[\d\s().-]{6,}|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{3,4}|0\d{3}[\s.-]\d{3}[\s.-]\d{4})$/
+
+/** Whether a column looks like it holds people's names, emails or phone numbers, from its header
+ * or the values shown: a public ID like that would publish them. */
+export function looksPersonal(header: string, values: string[]): boolean {
+  if (PERSONAL_HEADER.test(header)) return true
+  return values.some((value) => EMAIL.test(value) || PHONE.test(value.trim()))
+}

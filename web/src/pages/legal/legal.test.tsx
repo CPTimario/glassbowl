@@ -1,0 +1,93 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+
+import { routes } from '../../routes'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function open(path: string) {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+  return fetch
+}
+
+const sections = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+
+test('the privacy notice names the operator, the roles, retention and rights, and needs no server', async () => {
+  const fetch = open('/privacy')
+
+  await screen.findByRole('heading', { name: 'Privacy notice', level: 1 })
+  expect(screen.getByText('Last updated 18 December 2026')).toBeDefined()
+  expect(sections()).toEqual([
+    'Who we are',
+    'Who decides what happens to your data',
+    'What we keep and why',
+    'If you are on an entry list',
+    'How long we keep it',
+    'Who else sees it',
+    'Where your data goes',
+    'Cookies and storage',
+    'Your rights',
+    'How we protect it',
+    'Children',
+    'Changes',
+  ])
+  expect(screen.getByText(/Glassbowl is run by Christopher Timario, an individual based in Pasig City, the Philippines/)).toBeDefined()
+  expect(screen.getByText(/Data Privacy Act of 2012/)).toBeDefined()
+  const who = within(screen.getByRole('region', { name: 'Who else sees it' }))
+  for (const name of ['Neon', 'Render', 'Cloudflare', 'Resend']) expect(who.getByText(name)).toBeDefined()
+  expect(screen.getByRole('link', { name: 'data processing terms' }).getAttribute('href')).toBe('/dpa')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('the terms put the draw’s legality on the organiser, name Philippine law, and need no server', async () => {
+  const fetch = open('/terms')
+
+  await screen.findByRole('heading', { name: 'Terms of use', level: 1 })
+  expect(sections()).toContain('If you run a draw')
+  expect(sections()).toContain('Law and disputes')
+  expect(screen.getByText(/Getting any licence, permit or approval your draw needs/)).toBeDefined()
+  expect(screen.getByText(/governed by the laws of the Philippines/)).toBeDefined()
+  expect(screen.getByText(/\$9 per event, paid once, for up to 3,000/)).toBeDefined()
+  expect(screen.getByRole('link', { name: 'data processing terms' }).getAttribute('href')).toBe('/dpa')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('the data processing terms cover Article 28 and list the sub-processors, and need no server', async () => {
+  const fetch = open('/dpa')
+
+  await screen.findByRole('heading', { name: 'Data processing terms', level: 1 })
+  expect(sections()).toEqual([
+    'Who is who',
+    'What we process, and why',
+    'Your instructions',
+    'What we commit to',
+    'Sub-processors',
+    'Transfers outside the EU',
+    'Questions',
+  ])
+  const subs = within(screen.getByRole('region', { name: 'Sub-processors' }))
+  expect(subs.getAllByRole('row')).toHaveLength(5)
+  expect(screen.getByRole('link', { name: 'terms of use' }).getAttribute('href')).toBe('/terms')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('the public footer links the privacy notice and the terms before contact, after the lockup', async () => {
+  open('/faq')
+
+  const footer = within(await screen.findByRole('contentinfo'))
+  expect(footer.getAllByRole('link').slice(1).map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['How it works', '/how-it-works'],
+    ['Pricing', '/pricing'],
+    ['Check a draw', '/#check-a-draw'],
+    ['FAQ', '/faq'],
+    ['Privacy', '/privacy'],
+    ['Terms', '/terms'],
+    ['Contact', 'mailto:hello@glassbowl.app'],
+  ])
+})

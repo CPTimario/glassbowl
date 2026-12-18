@@ -136,7 +136,8 @@ class Event(Base):
 
 
 class EventMember(Base):
-    """An account's role on one event. Every event has exactly one owner."""
+    """An account's role on one event. Every event has at most one owner (none once the owner
+    deletes their account)."""
 
     __tablename__ = "event_members"
     __table_args__ = (

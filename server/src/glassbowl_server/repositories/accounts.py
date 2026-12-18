@@ -3,11 +3,11 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server.models import Account, Session, SignInToken
+from glassbowl_server.models import Account, EventMember, Session, SignInToken
 
 
 class AccountRepository:
@@ -20,6 +20,31 @@ class AccountRepository:
             insert(Account).values(id=uuid.uuid4(), email=email).on_conflict_do_nothing()
         )
         return (await self.session.scalars(select(Account).where(Account.email == email))).one()
+
+    async def lock(self, account_id: uuid.UUID) -> None:
+        """Lock the account's row (``FOR UPDATE``) before deleting it. Taken before any event's
+        lock, the same order a freeze takes them, so the two never deadlock."""
+        await self.session.execute(
+            select(Account.id).where(Account.id == account_id).with_for_update()
+        )
+
+    async def delete_unused_invite(self, account_id: uuid.UUID) -> str | None:
+        """Delete an account that was only ever invited: never signed in and on no event any
+        more. Returns its email if it was deleted, so its sign-in links can go too."""
+        unused = (
+            delete(Account)
+            .where(
+                Account.id == account_id,
+                Account.verified_at.is_(None),
+                ~exists().where(EventMember.account_id == account_id),
+            )
+            .returning(Account.email)
+        )
+        return (await self.session.execute(unused)).scalar_one_or_none()
+
+    async def delete(self, account_id: uuid.UUID) -> None:
+        """Delete the account: its sessions and event memberships go with it (ON DELETE CASCADE)."""
+        await self.session.execute(delete(Account).where(Account.id == account_id))
 
     async def mark_verified(self, account_id: uuid.UUID, now: datetime) -> None:
         """Record that the account used a sign-in link, the first time it does."""
@@ -55,6 +80,19 @@ class SignInTokenRepository:
         )
         return result.scalar_one_or_none()
 
+    async def purge(self, now: datetime) -> int:
+        """Delete the links used or expired by ``now``: they hold an email address in plain text
+        and can't sign anyone in any more. Returns how many."""
+        result = await self.session.execute(
+            delete(SignInToken).where(
+                or_(SignInToken.expires_at <= now, SignInToken.used_at.is_not(None))
+            )
+        )
+        return result.rowcount  # type: ignore[attr-defined, no-any-return]
+
+    async def remove_for(self, email: str) -> None:
+        await self.session.execute(delete(SignInToken).where(SignInToken.email == email))
+
 
 class SessionRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -76,3 +114,8 @@ class SessionRepository:
 
     async def remove(self, token_hash: bytes) -> None:
         await self.session.execute(delete(Session).where(Session.token_hash == token_hash))
+
+    async def purge(self, now: datetime) -> int:
+        """Delete the sessions expired by ``now``. Returns how many."""
+        result = await self.session.execute(delete(Session).where(Session.expires_at <= now))
+        return result.rowcount  # type: ignore[attr-defined, no-any-return]

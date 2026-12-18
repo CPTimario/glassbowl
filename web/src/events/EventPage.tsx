@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 
 import { entriesExportUrl, type EventSummary, getEvent, listEntries, listRounds, type Round } from '../api'
@@ -16,6 +16,7 @@ import { roundSummary } from '../setup/rounds'
 import { setupPath } from '../setup/steps'
 
 import { EntryTable } from './EntryTable'
+import { PrivateColumns } from './PrivateColumns'
 import { PeopleSection } from './PeopleSection'
 import '../setup/setup.css'
 import './EventPage.css'
@@ -43,14 +44,17 @@ const hasPeople = (event: EventSummary) => event.limits.max_operators > 0
 export function EventPage() {
   const { eventId = '' } = useParams()
   const [params] = useSearchParams()
+  // Bumped to load the event again, after its private columns are deleted.
+  const [version, setVersion] = useState(0)
   const load = useCallback(async (): Promise<Loaded> => {
+    void version
     const [event, rounds, page] = await Promise.all([
       getEvent(eventId),
       listRounds(eventId),
       listEntries(eventId, { limit: 1 }),
     ])
     return { event, rounds, entries: page.total }
-  }, [eventId])
+  }, [eventId, version])
   const { value: loaded, failed, error } = useLoaded(load)
   useCrumb(loaded?.event.name)
 
@@ -100,7 +104,9 @@ export function EventPage() {
           <h2 id="entries-heading" className="heading-3">
             Entries
           </h2>
+          {/* Keyed by version, so deleting the private columns reloads the table without their labels. */}
           <EntryTable
+            key={version}
             eventId={event.id}
             actions={
               owner && (
@@ -111,7 +117,7 @@ export function EventPage() {
               )
             }
           />
-          <p className="muted">{retentionNote(event)}</p>
+          <PrivateColumns event={event} entries={entries} onDeleted={() => setVersion((v) => v + 1)} />
         </section>
       )}
       {tab === 'rounds' && <Rounds rounds={rounds} />}
@@ -172,17 +178,4 @@ function Rounds({ rounds }: { rounds: Round[] }) {
       )}
     </section>
   )
-}
-
-/** What happens to the list's private columns, or what happened to them. */
-function retentionNote(event: EventSummary): string {
-  const day = (iso: string) =>
-    new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: event.time_zone ?? 'UTC' }).format(new Date(iso))
-  if (event.private_deleted_at) {
-    return `Names and other private columns were deleted on ${day(event.private_deleted_at)}. Entries show their IDs.`
-  }
-  if (!event.private_deletion_due) return 'Names and other private columns are kept until the event has a date.'
-  return `Names and other private columns are deleted on ${day(event.private_deletion_due)}, ${
-    event.retention_days === 1 ? '1 day' : `${event.retention_days} days`
-  } after the event. IDs, fingerprints and the record stay.`
 }

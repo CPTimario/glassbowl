@@ -270,7 +270,7 @@ def test_a_list_whose_names_are_gone_cant_be_frozen_until_imported_again(
     assert _sweep(ada, clock) == 1
     refused = ada.post(f"/events/{event_id}/entries/freeze")
     assert refused.status_code == 409, refused.text
-    assert "import it again" in refused.json()["error"]["message"]
+    assert "import the list again" in refused.json()["error"]["message"]
     _import(ada, event_id)
     assert ada.post(f"/events/{event_id}/entries/freeze").status_code == 200
 

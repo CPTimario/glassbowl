@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr
 
 from glassbowl_server.api.deps import (
     SESSION_COOKIE,
+    AccountServiceDep,
     AuthServiceDep,
     ClientIp,
     CurrentAccount,
@@ -66,3 +67,18 @@ async def sign_out(
 @router.get("/me")
 async def me(account: CurrentAccount) -> AccountOut:
     return AccountOut(id=account.id, email=account.email)
+
+
+class AccountDeletion(BaseModel):
+    confirm: str
+    """The account's email address, typed again."""
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    body: AccountDeletion, accounts: AccountServiceDep, response: Response
+) -> None:
+    """Delete the signed-in account. Events it owns stay as public records, without their
+    private columns or operators. 422 unless ``confirm`` is the account's email address."""
+    await accounts.delete(body.confirm)
+    response.delete_cookie(SESSION_COOKIE)

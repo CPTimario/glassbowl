@@ -14,4 +14,4 @@ ENV PATH="/app/.venv/bin:$PATH"
 WORKDIR /app/server
 EXPOSE 8000
 # Migrate, then serve. Render sets PORT; locally it defaults to 8000.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn --factory glassbowl_server.app:create_app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn --factory glassbowl_server.app:create_app --no-access-log --host 0.0.0.0 --port ${PORT:-8000}"]

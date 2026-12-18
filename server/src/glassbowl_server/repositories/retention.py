@@ -1,4 +1,6 @@
-"""What the retention sweep reads and changes, across all events: only the sweep builds this."""
+"""What the retention sweep reads and changes, across all events. Besides the sweep, only an
+owner deleting a list's private columns early (``services/entries.py``) uses ``delete_private``,
+for an event it has already been authorised for."""
 
 import uuid
 from datetime import datetime

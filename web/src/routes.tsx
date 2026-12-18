@@ -22,6 +22,9 @@ import { SetupLayout } from './setup/SetupLayout'
 import { Pricing } from './pages/Pricing'
 import { Faq } from './pages/Faq'
 import { HowItWorks } from './pages/HowItWorks'
+import { Dpa } from './pages/legal/Dpa'
+import { Privacy } from './pages/legal/Privacy'
+import { Terms } from './pages/legal/Terms'
 
 export const routes: RouteObject[] = [
   // Internal: needs no account or server, so it sits outside the wake gate; rarely opened, so
@@ -35,6 +38,9 @@ export const routes: RouteObject[] = [
   { path: '/pricing', element: <Pricing /> },
   { path: '/how-it-works', element: <HowItWorks /> },
   { path: '/faq', element: <Faq /> },
+  { path: '/privacy', element: <Privacy /> },
+  { path: '/terms', element: <Terms /> },
+  { path: '/dpa', element: <Dpa /> },
   {
     element: <Root />,
     children: [

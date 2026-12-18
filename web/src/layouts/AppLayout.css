@@ -119,3 +119,9 @@
     padding: var(--space-32) var(--space-16);
   }
 }
+
+/* Set apart from signing out: deleting the account can't be undone. */
+.account-menu__delete {
+  margin-top: var(--space-8);
+  color: var(--void);
+}

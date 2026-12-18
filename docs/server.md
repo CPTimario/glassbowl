@@ -54,6 +54,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `POST /auth/sign-in/complete` | anyone | Redeem a link, set the session cookie |
 | `POST /auth/sign-out` | signed in | End the session |
 | `GET /me` | signed in | The signed-in account |
+| `DELETE /me` | signed in | Delete the account, confirmed with `{"confirm": email}` (422 otherwise); events it owns lose their private columns and operators and stay as public records. 204, and the cookie is cleared |
 
 ### Events and lists
 
@@ -71,6 +72,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 | `GET /events/{id}/entries` | member | The list, with each entry's private hash |
 | `GET /events/{id}/entries/export.csv` | owner | The ID-to-row export |
 | `POST /events/{id}/entries/freeze` | owner | Lock the list in |
+| `DELETE /events/{id}/entries/private` | owner | Delete the list's private columns now: `{entries}`, or 409 if already deleted or there's no list. Logs `entries.private_deleted` |
 | `PUT /events/{id}/logo`, `DELETE /events/{id}/logo` | owner | Organiser logo (paid plans) |
 | `POST /events/{id}/checkout` | owner | Start an Event Pass checkout |
 | `POST /polar/webhook` | Polar | Payment events (signed) |

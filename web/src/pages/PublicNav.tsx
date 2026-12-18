@@ -15,6 +15,12 @@ const SECTIONS = [
   { label: 'FAQ', to: '/faq' },
 ] as const
 
+/** The legal pages, in the footer only; the data processing terms are linked from both. */
+const LEGAL = [
+  { label: 'Privacy', to: '/privacy' },
+  { label: 'Terms', to: '/terms' },
+] as const
+
 function SectionLinks({ onFollow }: { onFollow?: () => void }) {
   return SECTIONS.map(({ label, to }) => (
     <li key={to}>
@@ -92,7 +98,7 @@ export function PublicNav() {
   )
 }
 
-/** The foot of the public pages. Privacy and terms join it with the GDPR work (#30). */
+/** The foot of the public pages: their sections, then the privacy notice, the terms and contact. */
 export function PublicFooter() {
   return (
     <footer className="public-footer">
@@ -101,7 +107,7 @@ export function PublicFooter() {
         <span className="public-footer__tagline">· Draws everyone can check</span>
       </p>
       <ul className="public-footer__links">
-        {SECTIONS.map(({ label, to }) => (
+        {[...SECTIONS, ...LEGAL].map(({ label, to }) => (
           <li key={to}>
             <Link to={to}>{label}</Link>
           </li>

@@ -111,6 +111,34 @@ test('the link signs in once and lands on the start page, then signing out works
   await signInHeading()
 })
 
+test('deleting your account needs your email typed, then signs you out onto the home page', async () => {
+  const calls = fakeApi({
+    'GET /health': HEALTHY,
+    'GET /me': { status: 200, body: ACCOUNT },
+    'GET /events': EVENTS,
+    'DELETE /me': { status: 204 },
+  })
+  const router = open('/events')
+  await screen.findByRole('heading', { name: 'Your events' })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Account: jo.smith@example.com' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+  const confirm = screen.getByRole('button', { name: 'Delete my account' }) as HTMLButtonElement
+  expect(confirm.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Type jo.smith@example.com to confirm'), {
+    target: { value: 'someone@example.com' },
+  })
+  expect(confirm.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Type jo.smith@example.com to confirm'), {
+    target: { value: 'Jo.Smith@example.com' },
+  })
+  await act(async () => fireEvent.click(confirm))
+
+  expect(calls.find((c) => c.method === 'DELETE')).toMatchObject({ path: '/me', body: { confirm: 'Jo.Smith@example.com' } })
+  await screen.findByRole('heading', { name: 'Draw winners everyone can check.', level: 1 })
+  expect(router.state.location.pathname).toBe('/')
+})
+
 test('a used or expired link says so', async () => {
   fakeApi({
     'GET /health': HEALTHY,

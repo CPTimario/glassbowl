@@ -13,6 +13,7 @@ from glassbowl_server.draws.resolver import Resolver
 from glassbowl_server.integrations.email import EmailSender
 from glassbowl_server.models import Account
 from glassbowl_server.rate_limits import RateLimits, ip_key
+from glassbowl_server.services.accounts import AccountService
 from glassbowl_server.services.auth import AuthService
 from glassbowl_server.services.draws import Drand, DrawService
 from glassbowl_server.services.events import EventService
@@ -129,3 +130,12 @@ def get_draw_service(
 
 
 DrawServiceDep = Annotated[DrawService, Depends(get_draw_service)]
+
+
+def get_account_service(
+    session: SessionDep, events: EventServiceDep, clock: ClockDep
+) -> AccountService:
+    return AccountService(session, events, clock)
+
+
+AccountServiceDep = Annotated[AccountService, Depends(get_account_service)]
