@@ -258,3 +258,54 @@ export function DrawIcon({ size }: IconProps) {
     </Icon>
   )
 }
+
+/** The theme toggle's icons (Brand → Iconography): a sun in dark, a moon in light. */
+export function SunIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={32} strokeWidth={2}>
+      <circle cx="16" cy="16" r="5.333" />
+      <path d="M16 2.667V5.333M16 26.667V29.333M6.573 6.573L8.453 8.453M23.547 23.547L25.427 25.427M2.667 16H5.333M26.667 16H29.333M8.453 23.547L6.573 25.427M25.427 6.573L23.547 8.453" />
+    </Icon>
+  )
+}
+
+export function MoonIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={32} strokeWidth={2}>
+      <path d="M16 4C12.687 7.314 12.687 12.686 16 16C19.313 19.314 24.687 19.314 28 16C28 22.627 22.627 28 16 28C9.373 28 4 22.627 4 16C4 9.373 9.373 4 16 4Z" />
+    </Icon>
+  )
+}
+
+/** The public random number: a hash sign in a ring. */
+export function RandomNumberIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={32} strokeWidth={2}>
+      <circle cx="16" cy="16" r="12" />
+      <path d="M14 10L12.667 22M19.333 10L18 22M10 14H22M10 18H22" />
+    </Icon>
+  )
+}
+
+/** A batch: winners drawn together, as balls in a capsule. */
+export function BatchIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={32} strokeWidth={2}>
+      <rect x="3.333" y="9.333" width="25.333" height="13.333" rx="6.667" />
+      <circle cx="10" cy="16" r="2.4" />
+      <circle cx="16" cy="16" r="2.4" />
+      <circle cx="22" cy="16" r="2.4" />
+    </Icon>
+  )
+}
+
+export function QrIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={32} strokeWidth={2}>
+      <rect x="5.333" y="5.333" width="8" height="8" rx="1.333" />
+      <rect x="18.667" y="5.333" width="8" height="8" rx="1.333" />
+      <rect x="5.333" y="18.667" width="8" height="8" rx="1.333" />
+      <path d="M18.667 18.667H21.333V21.333M26.667 18.667V21.333M18.667 26.667H21.333M24.667 24.667H26.667V26.667" />
+    </Icon>
+  )
+}

@@ -56,7 +56,7 @@ afterEach(() => {
 
 test('a signed-out visitor is sent to sign in and can ask for a link', async () => {
   const calls = fakeApi({ 'GET /health': HEALTHY, 'GET /me': SIGNED_OUT, 'POST /auth/sign-in': { status: 202 } })
-  const router = open('/')
+  const router = open('/events')
   await signInHeading()
   expect(router.state.location.pathname).toBe('/sign-in')
 
@@ -102,7 +102,7 @@ test('the link signs in once and lands on the start page, then signing out works
   })
   const router = open('/sign-in?token=abc')
   await screen.findByRole('heading', { name: 'Your events' })
-  expect(router.state.location.pathname).toBe('/')
+  expect(router.state.location.pathname).toBe('/events')
   expect(router.state.location.search).toBe('') // the token is out of the address bar
   expect(calls.filter((c) => c.path === '/auth/sign-in/complete')).toHaveLength(1)
 
@@ -142,7 +142,7 @@ test('nothing shows until the server is awake', async () => {
 
 test('the start page lists the events with their plan, role and status', async () => {
   fakeApi({ 'GET /health': HEALTHY, 'GET /me': { status: 200, body: ACCOUNT }, 'GET /events': EVENTS })
-  open('/')
+  open('/events')
   const spring = (await screen.findByText('Spring Fair Raffle 2027')).closest('li')
   const bazaar = screen.getByText('Parish Bazaar Draw').closest('li')
   expect(spring?.querySelector('.badge--pass')?.textContent).toBe('Event Pass')
@@ -158,7 +158,7 @@ test('the start page lists the events with their plan, role and status', async (
 
 test('a start page with no events says so', async () => {
   fakeApi({ 'GET /health': HEALTHY, 'GET /me': { status: 200, body: ACCOUNT }, 'GET /events': { status: 200, body: [] } })
-  open('/')
+  open('/events')
   await screen.findByText('No events yet')
 })
 
@@ -168,7 +168,7 @@ test('a session that ends while signed in goes back to sign-in', async () => {
     'GET /me': { status: 200, body: ACCOUNT },
     'GET /events': { status: 401, body: { error: { code: 'unauthenticated', message: 'expired' } } },
   })
-  const router = open('/')
+  const router = open('/events')
   await signInHeading()
   expect(router.state.location.pathname).toBe('/sign-in')
 })

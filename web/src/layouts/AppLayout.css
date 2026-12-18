@@ -4,7 +4,7 @@
   justify-content: space-between;
   gap: var(--space-16);
   min-height: 56px;
-  padding: var(--space-12) var(--space-32);
+  padding: var(--space-8) var(--space-32);
   background: var(--surface);
 }
 
@@ -43,6 +43,17 @@
   display: none;
 }
 
+.topbar__help {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.topbar__help:hover {
+  color: var(--text);
+}
+
 .topbar__account {
   position: relative;
 }
@@ -74,7 +85,7 @@
   padding: var(--space-16);
   border: var(--border-default) solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--bg);
+  background: var(--surface-raised);
   box-shadow: var(--elevation-2);
 }
 

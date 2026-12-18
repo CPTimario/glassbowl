@@ -19,6 +19,8 @@ const EVENT = {
   limits: { entries: 3000, rounds: null, operators: true, logo: true },
   retention_days: 30,
   private_deleted_at: null,
+  entry_count: 0,
+  round_count: 0,
   private_deletion_due: null,
   logo: null,
 }

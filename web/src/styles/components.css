@@ -20,15 +20,86 @@
   font-size: 18px;
 }
 
+/* Symbol: the mark's colours follow the theme; the gold ball's hairline is dropped on dark. */
+.symbol {
+  flex: none;
+}
+
+.symbol__glass {
+  fill: var(--primary-tint);
+}
+
+.symbol__marbles {
+  fill: var(--bg);
+  stroke: var(--primary);
+}
+
+.symbol__shine {
+  stroke: light-dark(var(--slate-0), transparent);
+}
+
+.symbol__bowl {
+  stroke: var(--primary);
+}
+
+.symbol__ball {
+  fill: var(--accent);
+  stroke: light-dark(var(--gold-hairline), transparent);
+}
+
+/* Theme toggle: a round icon button at the end of every top bar, 44 px on phones. */
+.theme-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: var(--border-default) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.theme-toggle:hover {
+  background: var(--primary-tint);
+}
+
+.theme-toggle:focus-visible {
+  outline: var(--border-focus) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (width < 640px) {
+  .theme-toggle {
+    width: var(--target-min);
+    height: var(--target-min);
+  }
+}
+
 /* Pool motif: entries as rings, the winner as the gold ball. */
 .pool__rings {
   fill: none;
-  stroke: var(--border);
+  stroke: var(--pool-ring);
   stroke-width: 2.8;
 }
 
+.pool-band {
+  position: relative;
+  overflow: hidden;
+}
+
+.pool-band > svg {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .pool__dot {
-  fill: var(--border);
+  fill: var(--pool-ring);
 }
 
 .pool__ball {
@@ -62,6 +133,11 @@
   min-height: 0;
   padding: 5px 13px;
   font-size: 14px;
+}
+
+.button--large {
+  padding: 13px 23px; /* 55 px with the border, as on the home page */
+  font-size: 18px;
 }
 
 .button--primary {
@@ -115,7 +191,7 @@
 .button:disabled,
 .button[aria-disabled='true'] {
   background: var(--disabled-bg);
-  border-color: transparent;
+  border-color: var(--border);
   color: var(--disabled-text);
   cursor: not-allowed;
 }
@@ -150,8 +226,9 @@
 }
 
 .segmented__option:has(input:checked) {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--primary-tint);
+  box-shadow: inset 0 0 0 var(--border-default) var(--primary);
+  color: var(--primary);
 }
 
 .segmented__option:has(input:focus-visible) {
@@ -339,9 +416,11 @@
   padding: 3px 9px;
 }
 
+/* Ink in light; in dark an outline, so it doesn't outshine the page (gold is for winners only). */
 .badge--pass {
-  background: var(--text);
-  color: var(--bg);
+  border: var(--border-default) solid light-dark(transparent, var(--border-strong));
+  background: light-dark(var(--text), transparent);
+  color: light-dark(var(--bg), var(--text));
   font-weight: 700;
 }
 
@@ -364,7 +443,7 @@
 }
 
 .chip__value {
-  color: var(--primary);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 500;
@@ -462,7 +541,7 @@
   grid-template-columns: auto 1fr;
   gap: 0 var(--space-12);
   margin: 0;
-  color: var(--primary);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
@@ -474,12 +553,36 @@
 
 /* Large display (the presenter window, #21): sized for a projector at 1920 × 1080 and scaled
    with the viewport, so the same layout fills any screen (4K included) and fits one that isn't
-   16:9. Always dark, as the room is. */
+   16:9. Dark by default, as most rooms are; light (.projector--light) for a bright one, whatever
+   the operator's own theme. */
 .projector {
   color-scheme: dark;
   --px: min(100vw / 1920, 100vh / 1080);
   color: var(--text);
   background: var(--bg);
+}
+
+.projector--light {
+  color-scheme: light;
+}
+
+/* Gold text on white is unreadable: in light each winner sits on a gold tile, in ink. */
+.projector--light .projector-winner {
+  padding: calc(28 * var(--px)) calc(44 * var(--px));
+  border-radius: var(--radius-lg);
+  background: var(--winner-tile);
+  color: var(--on-accent);
+}
+
+.projector--light .projector-winner__id {
+  color: var(--on-accent);
+}
+
+.projector--light .projector-grid .projector-winner {
+  align-self: stretch;
+  align-content: start;
+  padding: calc(16 * var(--px)) calc(24 * var(--px));
+  border-radius: var(--radius-md);
 }
 
 .projector-winner {
@@ -528,7 +631,7 @@
 
 .projector-pool__rings {
   fill: none;
-  stroke: var(--border);
+  stroke: var(--pool-ring);
   stroke-width: 3.2;
 }
 
@@ -909,9 +1012,9 @@
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: var(--space-32);
-  border: 0;
+  border: var(--border-default) solid light-dark(transparent, var(--border-strong));
   border-radius: var(--radius-md);
-  background: var(--bg);
+  background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--elevation-2);
 }

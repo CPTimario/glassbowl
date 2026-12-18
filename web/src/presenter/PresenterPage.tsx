@@ -7,6 +7,7 @@ import { auditPath } from '../paths'
 import { type PublicIndex, publicEvent } from '../public/publicApi'
 import { usePublicState } from '../public/usePublicState'
 
+import { projectorClass, savedProjectorTheme } from './channel'
 import { BetweenScreen, CountdownScreen, Message, Stage, VoidScreen, WinnersScreen } from './Screens'
 import { initialShow, showReducer } from './show'
 import { useConsoleLink } from './useConsoleLink'
@@ -31,6 +32,7 @@ export function PresenterPage() {
   const rounds = useMemo(() => live.index?.rounds.map((r) => r.round) ?? [], [live.index])
   const operator = useOperatorView(eventId, live.index?.version ?? null, rounds)
   const [overrides, setOverrides] = useState<Record<number, RevealMode>>({})
+  const [theme, setTheme] = useState(() => savedProjectorTheme(eventId))
 
   // A new public version goes on screen once its labels are in (signed in), so winners don't
   // appear as bare IDs and then change; if they're slow, after LABEL_WAIT_MS without them.
@@ -77,14 +79,14 @@ export function PresenterPage() {
   useConsoleLink(
     eventId,
     { online: live.online, showing: shown.showing, more: shown.more },
-    { onModes: setOverrides, onNext: next, onNudge: poke },
+    { onModes: setOverrides, onTheme: setTheme, onNext: next, onNudge: poke },
   )
   const onClick = usePresenterControls(next, previous)
 
   const hint = useHint()
   const checkUrl = `${window.location.origin}${auditPath(eventId)}`
   const brand = useBrand(eventId)
-  const stage = { name: operator.name, online: live.online, checkUrl, ...brand }
+  const stage = { name: operator.name, online: live.online, checkUrl, theme, ...brand }
 
   return (
     // The keyboard does the same (usePresenterControls).
@@ -92,7 +94,7 @@ export function PresenterPage() {
     <div className="present-root" onClick={onClick}>
       <Screen missing={live.missing} view={shown.view} stage={stage} now={now} />
       {hint && (
-        <p className="present-hint projector">
+        <p className={`present-hint ${projectorClass(theme)}`}>
           Press F for full screen · Space or → for the next winners · ← to go back
         </p>
       )}

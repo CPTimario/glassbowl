@@ -8,6 +8,7 @@ import { AppLayout } from './layouts/AppLayout'
 import { RequireAccount } from './layouts/RequireAccount'
 import { Root } from './layouts/Root'
 import { Events } from './pages/Events'
+import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { PresenterPage } from './presenter/PresenterPage'
 import { SignIn } from './pages/SignIn'
@@ -27,7 +28,8 @@ export const routes: RouteObject[] = [
     path: '/design',
     lazy: async () => ({ Component: (await import('./pages/DesignPreview')).DesignPreview }),
   },
-  // Public and static: needs no account or server.
+  // Public and static: need no account or server, so a visitor never wakes the API or database.
+  { path: '/', element: <Home /> },
   { path: '/pricing', element: <Pricing /> },
   {
     element: <Root />,
@@ -43,7 +45,7 @@ export const routes: RouteObject[] = [
           {
             element: <AppLayout />,
             children: [
-              { path: '/', element: <Events /> },
+              { path: '/events', element: <Events /> },
               { path: '/events/new', element: <NewEvent /> },
               { path: '/events/:eventId', element: <EventPage /> },
               { path: '/events/:eventId/console', element: <ConsolePage /> },

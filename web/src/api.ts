@@ -157,6 +157,9 @@ export type EventSummary = {
   private_deletion_due: string | null
   /** The presenter's logo, a path on the API (see ``apiUrl``); shown only while ``limits.logo``. */
   logo: string | null
+  /** How many entries its list has, and how many rounds it has. */
+  entry_count: number
+  round_count: number
 }
 
 export type EventFields = {

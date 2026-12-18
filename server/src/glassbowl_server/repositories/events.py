@@ -10,11 +10,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, delete, func, select, update
+from sqlalchemy import ScalarSelect, Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from glassbowl_server.models import Account, Event, EventMember, Plan, Role
+from glassbowl_server.models import Account, Entry, Event, EventMember, Plan, Role, Round
 from glassbowl_server.repositories.logos import logo_digest
 from glassbowl_server.repositories.retention import last_record_at
 from glassbowl_server.rules import retention
@@ -39,6 +39,23 @@ class EventView:
     """When its last audit record was logged, for when its private columns fall due."""
     logo_digest: bytes | None = None
     """Its logo's digest, if it has one."""
+    entry_count: int = 0
+    """How many entries its list has (the events list shows it)."""
+    round_count: int = 0
+    """How many rounds it has."""
+
+
+def _entry_count() -> ScalarSelect[int]:
+    """The event's entries, per event row: a count over the entries' primary key."""
+    return (
+        select(func.count()).select_from(Entry).where(Entry.event_id == Event.id).scalar_subquery()
+    )
+
+
+def _round_count() -> ScalarSelect[int]:
+    return (
+        select(func.count()).select_from(Round).where(Round.event_id == Event.id).scalar_subquery()
+    )
 
 
 @dataclass(frozen=True)
@@ -53,9 +70,16 @@ class EventRepository:
         self.session = session
         self.account_id = account_id
 
-    def _mine(self) -> Select[Event, Role, datetime | None, bytes | None]:
+    def _mine(self) -> Select[Event, Role, datetime | None, bytes | None, int, int]:
         return (
-            select(Event, EventMember.role, last_record_at(), logo_digest())
+            select(
+                Event,
+                EventMember.role,
+                last_record_at(),
+                logo_digest(),
+                _entry_count(),
+                _round_count(),
+            )
             .join(EventMember, EventMember.event_id == Event.id)
             .where(EventMember.account_id == self.account_id)
         )

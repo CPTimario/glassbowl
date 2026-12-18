@@ -22,6 +22,7 @@
   --gold-600: #9a6200;
   --gold-700: #7a4d00;
   --gold-900: #3a2d10;
+  --gold-hairline: #a86a00; /* the gold ball's edge in the mark, light only */
   --slate-0: #ffffff;
   --slate-50: #f4f7f9;
   --slate-100: #eef3f6;
@@ -67,8 +68,10 @@
   --duration-slow: 400ms;
 
   /* Themes: each semantic colour is light-dark(light, dark). It follows the system setting, live,
-     because :root's color-scheme is "light dark"; .theme-dark (the presenter, previews) forces
-     dark for its subtree. */
+     because :root's color-scheme is "light dark", until the person picks one with the theme toggle:
+     then <html data-theme> pins it (public/theme.js sets it before first paint). .theme-dark and
+     .theme-light force a theme for a subtree (the sign-in brand panel, the home page's projector preview,
+     the design preview). The projector sets its own scheme (.projector, .projector--light). */
   color-scheme: light dark;
   --bg: light-dark(var(--slate-0), var(--slate-900));
   --surface: light-dark(var(--slate-50), var(--slate-800));
@@ -92,16 +95,30 @@
   --verified-tint: light-dark(#e3f5e9, #123828);
   --void: light-dark(#b42318, #ff8a80);
   --void-tint: light-dark(#fde8e6, #3d1a1a);
-  --pending: light-dark(#9a5b00, #f7c35c);
+  --pending: light-dark(#9a5b00, #ffa95c); /* orange in dark, so pending never reads as winner gold */
   --pending-tint: light-dark(#fff3d6, #3a2d10);
   --info: light-dark(#1f5fbf, #7db3ff);
   --info-tint: light-dark(#e3edfb, #15294a);
   --on-void: light-dark(var(--slate-0), var(--slate-900));
   --danger-hover: light-dark(#a0221a, #fd978e); /* void, 12% toward text */
   --card: light-dark(var(--bg), var(--surface));
+  /* Dialogs, and cards that sit on a surface band, with a --border-strong edge. */
+  --surface-raised: light-dark(var(--slate-0), #1b3446);
+  /* The pool motif's rings: light teal on light, the border colour on dark. */
+  --pool-ring: light-dark(var(--teal-100), var(--slate-700));
+  /* Winner tiles on the light projector: gold text on white is unreadable, so ink on gold. */
+  --winner-tile: var(--gold-400);
 }
 
 /* Set color as well: the inherited text colour was resolved for the parent's theme. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 .theme-dark {
   color-scheme: dark;
   color: var(--text);

@@ -173,6 +173,8 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
             owner={owner}
             mode={presenterLink.modes[shown.number] ?? shown.reveal_mode}
             onMode={(mode) => presenterLink.changeMode(shown.number, mode)}
+            projectorTheme={presenterLink.projectorTheme}
+            onProjectorTheme={presenterLink.changeProjectorTheme}
             lockedAt={latest ? lockedAt[`${latest.round}/${latest.batch}`] : undefined}
             now={now}
             presenter={presenterLink.presenter}

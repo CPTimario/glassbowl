@@ -48,8 +48,21 @@ def test_the_creator_owns_the_event(sign_in: SignIn) -> None:
         "private_deleted_at": None,
         "logo": None,
         "private_deletion_due": None,
+        "entry_count": 0,
+        "round_count": 0,
     }
     assert [m["role"] for m in ada.get(f"/events/{event_id}/members").json()] == ["owner"]
+
+
+def test_the_events_list_counts_each_events_entries_and_rounds(sign_in: SignIn) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = _create_event(ada)
+    pasted = ada.post(f"/events/{event_id}/entries/paste", json={"text": "Ana\nBen\nCy"})
+    assert pasted.status_code == 200
+    prize = {"prize": "Hamper", "winners": 1, "batch_size": 1, "alternates": None}
+    assert ada.post(f"/events/{event_id}/rounds", json=prize).status_code == 201
+    [event] = ada.get("/events").json()
+    assert (event["entry_count"], event["round_count"]) == (3, 1)
 
 
 def test_each_account_lists_only_its_own_events(sign_in: SignIn) -> None:

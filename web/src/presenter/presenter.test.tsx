@@ -294,6 +294,25 @@ test('signed in: the event name and display labels, and the console can switch t
   await screen.findByText('Round 1 · Door prizes · Batch 1 · Winners 11–12 of 12')
 })
 
+test('the projector is dark until the console picks light, and keeps the pick when reopened', async () => {
+  localStorage.clear()
+  publicApi(() => TWELVE, false)
+  open()
+  await screen.findByText('E-0001')
+  const stage = () => document.querySelector('.present.projector')
+  expect(stage()?.classList.contains('projector--light')).toBe(false)
+
+  listener.postMessage({ type: 'projector-theme', theme: 'light' } satisfies PresenterMessage)
+  await vi.waitFor(() => expect(stage()?.classList.contains('projector--light')).toBe(true))
+  // The console saves the pick (savedProjectorTheme); a window opened later starts with it.
+  localStorage.setItem('glassbowl-projector-theme-e1', 'light')
+  cleanup()
+  open()
+  await screen.findByText('E-0001')
+  expect(stage()?.classList.contains('projector--light')).toBe(true)
+  localStorage.clear()
+})
+
 test('a redraw says who replaced whom', async () => {
   const redrawn = result(6, { winners: ['E-0001', 'E-0009', 'E-0003'], replacements: [{ entryId: 'E-0002', replacedBy: 'E-0009', reason: 'no-show' }] })
   publicApi(() => ({ version: 6, index: index(6, [redrawn]), results: [redrawn] }), false)

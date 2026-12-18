@@ -59,7 +59,7 @@ Unsafe requests need the `X-Glassbowl-Client` header (except the payment webhook
 
 | Route | Who | Does |
 |---|---|---|
-| `POST /events`, `GET /events` | signed in | Create an event; list yours |
+| `POST /events`, `GET /events` | signed in | Create an event; list yours. Each event carries its `entry_count` and `round_count`, here and in `GET /events/{id}` |
 | `GET /events/{id}`, `PATCH /events/{id}` | member; owner | Read; update details |
 | `GET /events/{id}/members` | member | Owner and operators |
 | `POST /events/{id}/operators` | owner | Invite an operator (paid plans) |

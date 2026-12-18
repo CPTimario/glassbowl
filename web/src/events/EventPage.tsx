@@ -8,7 +8,7 @@ import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
 import { FingerprintChip } from '../components/ui/FingerprintChip'
 import { useCrumb } from '../layouts/crumb'
-import { formatDay } from '../lib/dates'
+import { formatShortDay } from '../lib/dates'
 import { messageOf } from '../lib/errorMessages'
 import { useLoaded } from '../lib/useLoaded'
 import { consolePath } from '../paths'
@@ -48,7 +48,7 @@ export function EventPage() {
     return <Navigate to={setupPath(event.id, step)} replace />
   }
 
-  const about = [event.date && formatDay(event.date), event.organiser && `Run by ${event.organiser}`].filter(Boolean)
+  const about = [event.date && formatShortDay(event.date), event.organiser && `Run by ${event.organiser}`].filter(Boolean)
   return (
     <main className="page event-page">
       <div className="event-page__heading">

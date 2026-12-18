@@ -4,13 +4,26 @@ import { type EventSummary, listEvents } from '../api'
 import { PlusIcon } from '../components/icons'
 import { Badge } from '../components/ui/Badge'
 import { buttonClass } from '../components/ui/buttonClass'
-import { formatDay } from '../lib/dates'
+import { formatShortDay } from '../lib/dates'
 import { useLoaded } from '../lib/useLoaded'
 import { consolePath, eventPath } from '../paths'
 import { PlanBadge } from '../setup/PlanBadge'
 import './Events.css'
 
 const ROLE_LABEL = { owner: 'Owner', operator: 'Operator' } as const
+
+const counted = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+
+/** "Sat 17 Apr 2027 · 412 entries · 3 rounds", leaving out what isn't set up yet. */
+function about(event: EventSummary): string {
+  return [
+    event.date && formatShortDay(event.date),
+    event.entry_count > 0 && counted(event.entry_count, 'entry', 'entries'),
+    event.round_count > 0 && counted(event.round_count, 'round', 'rounds'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 /** Screen 2.3, the signed-in start page: the events this account owns or helps run. */
 export function Events() {
@@ -64,7 +77,7 @@ function EventCard({ event }: { event: EventSummary }) {
           <h2 className="heading-3">{event.name}</h2>
           <PlanBadge event={event} />
         </div>
-        {event.date && <p className="small muted">{formatDay(event.date)}</p>}
+        {about(event) && <p className="small muted">{about(event)}</p>}
       </div>
       <div className="event-card__status">
         <span className="small muted">{ROLE_LABEL[event.role]}</span>

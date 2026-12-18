@@ -22,6 +22,8 @@ const EVENT = {
   limits: { entries: 1000, rounds: 3, operators: false, logo: false },
   retention_days: 30,
   private_deleted_at: null,
+  entry_count: 0,
+  round_count: 0,
   private_deletion_due: '2027-05-12T16:00:00Z',
 }
 const PASS = { ...EVENT, plan: 'PASS', limits: { entries: 3000, rounds: null, operators: true, logo: true } }
@@ -117,6 +119,13 @@ test('a field the API refuses shows its message on that field', async () => {
   const zone = screen.getByLabelText('Time zone')
   expect(zone.getAttribute('aria-invalid')).toBe('true')
   expect(screen.getByText('unknown time zone')).toBeDefined()
+})
+
+test('cancelling a new event goes back to your events', async () => {
+  fakeApi({ ...SIGNED_IN })
+  open('/events/new')
+  await heading('Name your event')
+  expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/events')
 })
 
 test('changing the details sends only what changed', async () => {
@@ -318,7 +327,7 @@ test('locking in needs the box ticked, then the list is read-only', async () => 
   const router = open('/events/e1/setup/lock')
   await heading('Lock in the list')
   await screen.findByText('3 · IDs E-0001 to E-0003 · no duplicates')
-  expect(screen.getByText('Spring Fair · 12 April 2027')).toBeDefined()
+  expect(screen.getByText('Spring Fair · Mon 12 Apr 2027')).toBeDefined()
   expect(screen.getByText('Raffle prizes · 10 winners')).toBeDefined()
 
   const lock = screen.getByRole('button', { name: 'Lock in the list' })

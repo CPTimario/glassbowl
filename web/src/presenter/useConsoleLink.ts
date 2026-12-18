@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 
 import type { RevealMode } from '../api'
+import type { Theme } from '../theme/theme'
 import { type PresenterMessage, type PresenterStatus, presenterChannel } from './channel'
 
 type ConsoleHandlers = {
   onModes: (modes: Record<number, RevealMode>) => void
+  onTheme: (theme: Theme) => void
   onNext: () => void
   onNudge: () => void
 }
@@ -14,7 +16,7 @@ type ConsoleHandlers = {
 export function useConsoleLink(
   eventId: string,
   status: Omit<PresenterStatus, 'type'>,
-  { onModes, onNext, onNudge }: ConsoleHandlers,
+  { onModes, onTheme, onNext, onNudge }: ConsoleHandlers,
 ) {
   // Compared as JSON, so a status that says the same thing isn't sent again.
   const statusJson = JSON.stringify({ type: 'status', ...status } satisfies PresenterStatus)
@@ -29,6 +31,7 @@ export function useConsoleLink(
     opened.onmessage = ({ data }: MessageEvent<PresenterMessage>) => {
       if (data.type === 'ping') say(JSON.parse(sent.current) as PresenterStatus)
       else if (data.type === 'reveal-modes') onModes(data.modes)
+      else if (data.type === 'projector-theme') onTheme(data.theme)
       else if (data.type === 'next') onNext()
       else if (data.type === 'nudge') onNudge()
     }
@@ -40,7 +43,7 @@ export function useConsoleLink(
       opened.close()
       channel.current = null
     }
-  }, [eventId, onModes, onNext, onNudge])
+  }, [eventId, onModes, onTheme, onNext, onNudge])
   // Runs after the channel opens, on mount too: that's the "I'm open" message.
   useEffect(() => {
     sent.current = statusJson

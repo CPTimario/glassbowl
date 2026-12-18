@@ -6,10 +6,13 @@ import { ProjectorWinner, ProjectorWinnerGrid, type ProofKind, ProofStrip } from
 import { ProjectorPool } from '../components/presenter/ProjectorPool'
 import type { Winner } from '../components/ui/cards'
 import { clock } from '../lib/time'
+import type { Theme } from '../theme/theme'
+import { projectorClass } from './channel'
 import { QrCode } from './QrCode'
 
-/** The presenter window's screens, 5.1–5.6 on the "5 · Presenter window" boards: a 1920 × 1080
- * stage scaled to the window (``.projector``), always dark. */
+/** The presenter window's screens, 5.1–5.7 on the "5 · Presenter window" boards: a 1920 × 1080
+ * stage scaled to the window (``.projector``), dark by default or light for a bright room, as
+ * the operator picks in the console. */
 
 /** Where the pool starts on each screen, in the stage's pixels: clear of what's above it. */
 type PoolAt = 'between' | 'countdown' | 'winners' | 'void'
@@ -26,20 +29,22 @@ export function Stage(props: {
   logo?: string | null
   /** "Powered by Glassbowl" beside Live (the Free plan). */
   badge?: boolean
+  /** The projector's colours, apart from the operator's own theme. */
+  theme: Theme
   children: ReactNode
 }) {
   return (
-    <div className="present projector">
+    <div className={`present ${projectorClass(props.theme)}`}>
       <div className="present__stage">
         <header className="present__head">
           <span className="present__event">
-            {props.logo ? <img className="present__logo" src={props.logo} alt="" /> : <Symbol size={56} />}
+            {props.logo ? <img className="present__logo" src={props.logo} alt="" /> : <Symbol size={56} simple />}
             {props.name && <span className="present__name">{props.name}</span>}
           </span>
           <span className="present__side">
             {props.badge && (
               <span className="present__badge">
-                <Symbol size={40} />
+                <Symbol size={40} simple />
                 Powered by Glassbowl
               </span>
             )}

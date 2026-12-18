@@ -149,7 +149,7 @@ test('anyone sees the rounds, batches, proofs, redraws and voids, with the void 
   publicApi()
   open()
   await screen.findByRole('heading', { name: 'Spring Fair Raffle 2027', level: 1 })
-  expect(screen.getByText('14 March 2027 · run by PTA · 1,284 entries · 3 rounds · updated after every batch')).toBeDefined()
+  expect(screen.getByText('Sunday 14 March 2027 · run by PTA · 1,284 entries · 3 rounds · updated after every batch')).toBeDefined()
 
   await screen.findByText('voided batch')
   const stat = (label: string) => screen.getByText(label).closest('div')!.querySelector('dd')!.textContent

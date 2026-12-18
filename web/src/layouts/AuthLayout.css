@@ -11,6 +11,13 @@
   padding: var(--space-64) 120px var(--space-64);
 }
 
+.auth__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 480px;
+}
+
 .auth__content {
   display: flex;
   flex-direction: column;
@@ -29,8 +36,19 @@
   position: relative;
   overflow: hidden;
   padding: 160px 80px 0;
-  border-left: var(--border-default) solid var(--border); /* sets it apart in the dark theme */
   background: var(--bg);
+}
+
+/* On a dark page the panel recolours to the surface, to stand apart from the form side (inside
+   .theme-dark, light-dark() can't tell, so the page's theme is read from <html>). */
+:root[data-theme='dark'] .auth__brand {
+  background: var(--surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .auth__brand {
+    background: var(--surface);
+  }
 }
 
 .auth__headline {

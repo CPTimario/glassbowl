@@ -107,6 +107,10 @@ class EventOut(BaseModel):
     private_deletion_due: datetime | None
     """When they fall due for deletion, while they're kept; ``None`` until the event has a date
     or a frozen list. The sweep deletes them within the hour after."""
+    entry_count: int
+    """How many entries its list has."""
+    round_count: int
+    """How many rounds it has."""
 
     @classmethod
     def of(cls, view: EventView) -> "EventOut":
@@ -135,6 +139,8 @@ class EventOut(BaseModel):
                 if event.private_deleted_at
                 else retention.deletion_due(event, view.last_record_at)
             ),
+            entry_count=view.entry_count,
+            round_count=view.round_count,
         )
 
 

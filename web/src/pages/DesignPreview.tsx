@@ -46,12 +46,12 @@ export function DesignPreview() {
         <h1 className="heading-1">Design system</h1>
         <p className="muted">
           Tokens and base components from the Penpot “1 · Components” board. The left column
-          follows the system theme; the right is always dark.
+          is always light; the right is always dark.
         </p>
       </header>
       <div className="preview__themes">
-        <section className="preview__theme" aria-label="System theme">
-          <Components theme="system" />
+        <section className="preview__theme theme-light" aria-label="Light theme">
+          <Components theme="light" />
         </section>
         <section className="preview__theme theme-dark" aria-label="Dark theme">
           <Components theme="dark" />

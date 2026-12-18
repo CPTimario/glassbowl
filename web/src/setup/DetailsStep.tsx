@@ -5,6 +5,7 @@ import { createEvent, type EventFields, type EventSummary, updateEvent } from '.
 import { Callout } from '../components/ui/controls'
 import { SelectField, TextField } from '../components/ui/TextField'
 import { fieldError, messageOf } from '../lib/errorMessages'
+import { eventsPath } from '../paths'
 
 import { useSetup } from './context'
 import { setupPath } from './steps'
@@ -92,7 +93,7 @@ function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (even
       intro="This is what the audience sees on the projector and on the audit page."
       error={failure && !fieldFailures.some(Boolean) ? messageOf(failure) : null}
       busy={busy}
-      back="/"
+      back={eventsPath}
       backLabel="Cancel"
       onContinue={() => void save()}
     >

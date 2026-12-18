@@ -1,0 +1,95 @@
+/* The public pages' nav and footer (Penpot "8 · Home page" and "7 · Pricing"): 1440 wide boards,
+   64 px side padding. */
+.public-nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-24);
+  min-height: 80px;
+  padding: var(--space-16) var(--space-64);
+}
+
+.public-nav__links {
+  display: flex;
+  gap: var(--space-32);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-nav__links a,
+.public-footer__links a {
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.public-nav__links a:hover,
+.public-footer__links a:hover,
+.public-nav__links a[aria-current='page'] {
+  color: var(--text);
+}
+
+.public-nav__links a[aria-current='page'] {
+  font-weight: 600;
+}
+
+.public-nav__cta {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: var(--space-12);
+}
+
+.public-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16) var(--space-32);
+  padding: var(--space-32) var(--space-64);
+  background: var(--bg);
+}
+
+.public-footer__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.public-footer__tagline {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.public-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12) 28px;
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+  list-style: none;
+}
+
+@media (width < 1000px) {
+  .public-nav {
+    grid-template-columns: 1fr auto;
+    padding: var(--space-16) var(--space-24);
+  }
+
+  .public-nav__links {
+    display: none;
+  }
+
+  .public-footer {
+    padding: var(--space-32) var(--space-24);
+  }
+}
+
+@media (width < 520px) {
+  .public-nav__cta .button--ghost {
+    display: none;
+  }
+}

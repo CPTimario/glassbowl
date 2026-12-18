@@ -10,6 +10,7 @@ import { useNow } from '../lib/time'
 import { beaconUrl } from '../public/drand'
 import { PublicError, type PublicEvent, type PublicResult, publicEvent } from '../public/publicApi'
 import { usePublicState } from '../public/usePublicState'
+import { ThemeToggle } from '../theme/ThemeToggle'
 import { EntryList } from './EntryList'
 import {
   type EventRecord,
@@ -97,6 +98,7 @@ function AuditEvent({ eventId }: { eventId: string }) {
             </>
           )}
         </span>
+        <ThemeToggle />
       </header>
       <main className="audit__content">
         {live.missing || missing ? (

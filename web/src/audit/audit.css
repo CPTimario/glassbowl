@@ -3,6 +3,8 @@
 .audit-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
   min-height: 56px;
   padding: var(--space-12) var(--space-32);
   background: var(--surface);
@@ -452,6 +454,12 @@
 @media (width < 720px) {
   .audit-top {
     padding: var(--space-12) var(--space-24);
+  }
+
+  /* Board 6.2: on a phone the bar holds just the mark and the theme toggle. */
+  .audit-top__slash,
+  .audit-top__event {
+    display: none;
   }
 
   .audit__content {

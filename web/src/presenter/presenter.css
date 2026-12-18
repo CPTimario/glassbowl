@@ -167,6 +167,7 @@
   font-size: calc(32 * var(--u));
   font-weight: 600;
   line-height: 1.4;
+  text-transform: uppercase;
 }
 
 .present-headline {
@@ -229,6 +230,11 @@
   padding: calc(32 * var(--u));
   border-radius: var(--radius-lg);
   background: var(--slate-0);
+}
+
+/* On a light projector the white card needs an edge to stand off the page. */
+.projector--light .present-qr {
+  border: var(--border-focus) solid var(--border);
 }
 
 .qr-code {
@@ -329,6 +335,16 @@
   background: var(--accent);
 }
 
+.projector--light .present-ball {
+  box-shadow: inset 0 0 0 calc(1.2 * var(--u)) var(--gold-hairline);
+}
+
+/* Tiles need a gutter that bare text didn't. */
+.projector--light .present-row {
+  grid-template-columns: repeat(auto-fit, calc(528 * var(--u)));
+  column-gap: calc(32 * var(--u));
+}
+
 .present-one .present-ball {
   width: calc(48 * var(--u));
   height: calc(48 * var(--u));
@@ -337,6 +353,11 @@
 
 .present-winners .projector-grid {
   row-gap: calc(95 * var(--u));
+}
+
+/* Light tiles add their padding to each row, so the rows sit closer to keep the grid clear of the meta line. */
+.projector--light .present-winners .projector-grid {
+  row-gap: calc(40 * var(--u));
 }
 
 .present-meta {

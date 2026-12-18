@@ -65,7 +65,7 @@ export function ProofStrip({ checkUrl, kind = 'verified', fingerprint }: {
         )}
       </span>
       <a className="proof-strip__link" href={checkUrl} target="_blank" rel="noreferrer">
-        <span className="visually-hidden">Check it yourself: </span>
+        Check it yourself:{' '}
         {shown}
       </a>
     </footer>

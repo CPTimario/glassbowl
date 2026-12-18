@@ -4,11 +4,22 @@ import { Button } from '../components/ui/Button'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import type { PresenterStatus } from '../presenter/channel'
 import { REVEAL_OPTIONS } from '../setup/reveal'
+import type { Theme } from '../theme/theme'
 
 import { BatchTable, CountdownCard, ResultCard } from './BatchViews'
 import { canDraw, usePreDrawCheck } from './checks'
 import { PreDrawCheck } from './PreDrawCheck'
 import { batchesIn, counting, isComplete, latestBatch } from './progress'
+
+const PROJECTOR_THEMES: { value: Theme; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+]
+
+const PROJECTOR_THEME_HELP: Record<Theme, string> = {
+  dark: 'Dark suits a dim room. Pick Light if the room is bright.',
+  light: 'Light suits a bright room. Each winner shows on its own bright tile.',
+}
 
 const REVEAL_HELP: Record<RevealMode, string> = {
   batch: 'Up to 10 winners per screen; press Next for more.',
@@ -22,6 +33,9 @@ export type PanelProps = {
   owner: boolean
   mode: RevealMode
   onMode: (mode: RevealMode) => void
+  /** The projector's colours, apart from the operator's own theme. */
+  projectorTheme: Theme
+  onProjectorTheme: (theme: Theme) => void
   lockedAt: number | undefined
   now: number
   presenter: PresenterStatus | null
@@ -76,8 +90,8 @@ export function RoundPanel(props: PanelProps) {
 
 function RevealModePicker({ mode, onMode }: { mode: RevealMode; onMode: (mode: RevealMode) => void }) {
   return (
-    <div className="reveal-mode">
-      <span className="reveal-mode__label" aria-hidden="true">
+    <div className="console-option">
+      <span className="console-option__label" aria-hidden="true">
         Reveal on the projector
       </span>
       <SegmentedControl<RevealMode> label="Reveal on the projector" options={REVEAL_OPTIONS} value={mode} onChange={onMode} />
@@ -86,12 +100,26 @@ function RevealModePicker({ mode, onMode }: { mode: RevealMode; onMode: (mode: R
   )
 }
 
+function ProjectorThemePicker({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
+  return (
+    <div className="console-option">
+      <span className="console-option__label" aria-hidden="true">
+        Projector colours
+      </span>
+      <SegmentedControl<Theme> label="Projector colours" options={PROJECTOR_THEMES} value={theme} onChange={onTheme} />
+      <span className="small muted">{PROJECTOR_THEME_HELP[theme]}</span>
+    </div>
+  )
+}
+
 /** Screen 4.1: the pre-draw check before a round's first batch. */
-function FirstBatch({ eventId, mode, onMode, drawing, failure, onDraw }: PanelProps) {
+function FirstBatch(props: PanelProps) {
+  const { eventId, mode, onMode, projectorTheme, onProjectorTheme, drawing, failure, onDraw } = props
   const { results, running, run } = usePreDrawCheck(eventId)
   return (
     <>
       <PreDrawCheck eventId={eventId} results={results} />
+      <ProjectorThemePicker theme={projectorTheme} onTheme={onProjectorTheme} />
       <RevealModePicker mode={mode} onMode={onMode} />
       {failure && (
         <p role="alert" className="alert">
@@ -112,7 +140,8 @@ function FirstBatch({ eventId, mode, onMode, drawing, failure, onDraw }: PanelPr
   )
 }
 
-/** Screens 4.2 and 4.3: drawing the round's batches, then its results. */
+/** Screens 4.2 and 4.3: drawing the round's batches, then its results: the batch on screen, what
+ * can be done next, then every batch so far. */
 function Drawing(props: PanelProps) {
   const { round, current, owner, lockedAt, now, presenter, drawing, failure } = props
   const latest = latestBatch(round)
@@ -130,6 +159,9 @@ function Drawing(props: PanelProps) {
           {failure}
         </p>
       )}
+      {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} />}
+      {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
+      {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
       <div className="console__actions">
         {blocked ? (
           <p className="muted">Finish round {current.number} first: rounds are drawn in order.</p>
@@ -163,15 +195,12 @@ function Drawing(props: PanelProps) {
           </Button>
         )}
         {owner && latest && latest.status !== 'VOIDED' && props.amendable && !(waiting && now >= Date.parse(latest.reveal_at)) && (
-          <Button variant={waiting ? 'danger' : 'danger-ghost'} onClick={props.onVoid}>
+          <Button variant="danger-ghost" onClick={props.onVoid}>
             <VoidIcon size={20} />
             Void batch {latest.batch}
           </Button>
         )}
       </div>
-      {waiting && latest && <CountdownCard batch={latest} lockedAt={lockedAt} now={now} />}
-      {revealed && <ResultCard batch={revealed} presenter={presenter} onPresenterNext={props.onPresenterNext} />}
-      {latest?.status === 'VOIDED' && <VoidedNote batch={latest} />}
       {round.batches.length > 0 && <BatchTable batches={round.batches} now={now} />}
     </>
   )

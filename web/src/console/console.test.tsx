@@ -148,6 +148,13 @@ test('the pre-draw check runs, then a batch is locked in, counts down and is rev
   expect(screen.getAllByRole('button', { name: 'Open presenter window' })).toHaveLength(2) // top bar and check
   expect(screen.getByText('Event Pass · up to 3,000')).toBeDefined()
   expect(stream().url).toContain('/events/e1/stream?after=7')
+  // The projector's colours: dark by default, light for a bright room, remembered for the event.
+  const colours = screen.getByRole('group', { name: 'Projector colours' })
+  expect((within(colours).getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(within(colours).getByRole('radio', { name: 'Light' }))
+  expect(screen.getByText('Light suits a bright room. Each winner shows on its own bright tile.')).toBeDefined()
+  expect(localStorage.getItem('glassbowl-projector-theme-e1')).toBe('light')
+  localStorage.clear()
 
   await press('Lock in and draw batch 1')
   expect(calls.some((c) => c.method === 'POST' && c.path === '/events/e1/rounds/1/batches')).toBe(true)
@@ -366,6 +373,7 @@ test('while the projector is partway through a batch, Next there moves it on', a
     await screen.findByText('On the projector: 1 of 3 winners shown.')
     // A window that appears learns the reveal modes picked here (none yet).
     await vi.waitFor(() => expect(heard).toContainEqual({ type: 'reveal-modes', modes: {} }))
+    await vi.waitFor(() => expect(heard).toContainEqual({ type: 'projector-theme', theme: 'dark' }))
     await press('Next on projector')
     await vi.waitFor(() => expect(heard).toContainEqual({ type: 'next' }))
     presenter.postMessage({ ...status(3), more: false })

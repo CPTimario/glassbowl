@@ -43,6 +43,7 @@
 
 .round-link[aria-current='true'] {
   background: var(--primary-tint);
+  box-shadow: inset 3px 0 0 var(--primary); /* the selected round's bar */
 }
 
 .round-link__name {
@@ -118,19 +119,19 @@
 }
 
 /* Reveal mode */
-.reveal-mode {
+.console-option {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12) var(--space-16);
 }
 
-.reveal-mode__label {
+.console-option__label {
   font-size: 14px;
   font-weight: 600;
 }
 
-.reveal-mode .segmented__option {
+.console-option .segmented__option {
   padding: 6px 14px;
   font-size: 14px;
 }
@@ -153,9 +154,6 @@
   padding: 20px;
 }
 
-.check + .check {
-  border-top: var(--border-default) solid var(--border);
-}
 
 .check__icon {
   display: grid;
@@ -169,7 +167,8 @@
   color: var(--verified);
 }
 
-.check--warning .check__icon {
+.check--warning .check__icon,
+.check--warning .check__text .muted {
   color: var(--pending);
 }
 
@@ -268,9 +267,10 @@
   font-weight: 600;
 }
 
+/* Random numbers and fingerprints: muted mono, so they don't read as links. */
 .batch-result__beacon,
 .batches__beacon {
-  color: var(--primary);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 14px;
 }
@@ -306,7 +306,7 @@
   gap: var(--space-12);
   padding: var(--space-16);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: light-dark(var(--surface), var(--bg)); /* in dark, a surface in the card is a well */
   font-size: 14px;
 }
 
