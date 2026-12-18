@@ -347,17 +347,21 @@ function RoundSection({ record, first, now, checks }: {
   )
 }
 
-/** The drand round, linked to drand's own copy of its randomness once the batch has used it. One
- * element, so it stays a single item of the phone card's grid. */
+/** The drand round, linked to drand's own copy of its randomness once the batch is revealed; plain
+ * and muted before that: while drand has nothing to show yet, and while a drawn batch is held until
+ * its round ends, where a link would give the result away. One element, so it stays a single item
+ * of the phone card's grid. */
 function Beacon({ row }: { row: Row }) {
   const label = `quicknet #${formatBeacon(row.beaconRound)}`
   if (row.revealed) {
     return (
       <a href={beaconUrl(row.beaconRound)} target="_blank" rel="noreferrer" title="drand’s own record of this random number">
         {label}
+        <span aria-hidden="true"> ↗</span>
       </a>
     )
   }
+  if (row.status === 'COMMITTED') return <span className="muted">{label}</span>
   return (
     <span>
       {label}
@@ -368,7 +372,7 @@ function Beacon({ row }: { row: Row }) {
 
 /** Each winner, after the entries redrawn before it in that place: "GB-0001 → GB-0005 → GB-0007". */
 function Winners({ row }: { row: Row }) {
-  if (row.winners.length === 0) return <span className="muted">–</span>
+  if (row.winners.length === 0) return <span className="muted">—</span>
   return (
     <span>
       {row.winners.map((id, i) => (

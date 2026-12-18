@@ -79,14 +79,76 @@
   list-style: none;
 }
 
+/* The phone menu (Penpot 10.3), below the bar: the sections between hairlines, then the way in. */
+.public-nav__menu-button {
+  display: none;
+}
+
+.public-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: var(--space-12);
+  padding: 0 var(--space-24) var(--space-24);
+  border-bottom: var(--border-default) solid var(--border);
+  background: var(--bg);
+}
+
+.public-menu[hidden] {
+  display: none;
+}
+
+.public-menu__links {
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  list-style: none;
+}
+
+.public-menu__links li {
+  border-bottom: var(--border-default) solid var(--border);
+}
+
+.public-menu__links a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: var(--space-8) 0;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.public-menu__links a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.public-menu .button {
+  width: 100%;
+}
+
 @media (width < 1000px) {
   .public-nav {
     grid-template-columns: 1fr auto;
     padding: var(--space-16) var(--space-24);
   }
 
-  .public-nav__links {
+  .public-nav__links,
+  .public-nav__cta .button {
     display: none;
+  }
+
+  .public-nav__menu-button {
+    display: inline-grid;
+  }
+
+  /* The menu button and the theme toggle beside it: the same 44 px round buttons (Penpot 10.2). */
+  .public-nav__cta .theme-toggle {
+    width: var(--target-min);
+    height: var(--target-min);
   }
 
   .public-footer {
@@ -94,8 +156,8 @@
   }
 }
 
-@media (width < 520px) {
-  .public-nav__cta .button--ghost {
+@media (width >= 1000px) {
+  .public-menu {
     display: none;
   }
 }

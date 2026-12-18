@@ -219,6 +219,17 @@ export function CheckIcon({ size }: IconProps) {
   )
 }
 
+/** Three lines: the phone menu of the public pages, closed. */
+export function MenuIcon({ size }: IconProps) {
+  return (
+    <Icon size={size} viewBox={20} strokeWidth={2}>
+      <path d="M3.333 5H16.667" />
+      <path d="M3.333 10H16.667" />
+      <path d="M3.333 15H16.667" />
+    </Icon>
+  )
+}
+
 export function CloseIcon({ size }: IconProps) {
   return (
     <Icon size={size} viewBox={20} strokeWidth={2}>

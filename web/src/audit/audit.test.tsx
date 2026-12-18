@@ -104,10 +104,10 @@ describe('the record', () => {
     expect(isDue({ ...committed, status: 'REVEALED' }, due - 5000)).toBe(false)
   })
 
-  test('a batch held until its round ends says so once drawn', () => {
+  test('a batch counts down to its random number, then says it is drawing or held', () => {
     const row = recordOf(INDEX, results).rounds[1].rows[2]
     const at = roundTime(row.beaconRound)
-    expect(waitingWords(row, ROUNDS[1], at - 1000)).toBe('Drawing…')
+    expect(waitingWords(row, ROUNDS[1], at - 7400)).toBe('Drawing in 8 s')
     expect(waitingWords(row, { ...ROUNDS[1], liveView: false }, at + 1000)).toBe('Drawn · shown when the round ends')
     expect(waitingWords(row, ROUNDS[1], at + 1000)).toBe('Drawing…')
   })
@@ -170,7 +170,10 @@ test('anyone sees the rounds, batches, proofs, redraws and voids, with the void 
   )
   expect(within(rows[0]).getByText('Redraw · not here')).toBeDefined()
   expect(within(rows[1]).getByText('Void · wrong prizes')).toBeDefined()
-  expect(within(rows[2]).getByText('Drawing…')).toBeDefined()
+  expect(within(rows[2]).getByText(/^Drawing in \d+ s$/)).toBeDefined()
+  // Waiting for its random number: drand has nothing to show yet, so no link, and no winners.
+  expect(within(rows[2]).queryByRole('link')).toBeNull()
+  expect(within(rows[2]).getByText('—')).toBeDefined()
   expect(
     within(round2).getByText(
       'Batch 1 · Redraw: GB-0251 was replaced (the organiser’s reason: “not here”). GB-0412 was the next in the locked-in order.',

@@ -18,6 +18,8 @@ Related: [Architecture](architecture.md) · [Live updates](live-updates.md) · [
 | `/events/:id/present` | Presenter window for the projector, full screen outside the app's frame: shows the public results with entry labels, steps through them, and can draw the next batch | owner, operator |
 | `/v/:id` | Public audit page with the Verify button; the projector's QR code points here | anyone |
 | `/pricing` | Plans | anyone |
+| `/how-it-works` | How the draw picks its winners in five plain steps, with the method folded away under "The full detail" and linked to its sources on GitHub and drand | anyone |
+| `/faq` | Questions about the draw and about checking one, in two groups that open in place | anyone |
 | `/design` | Every component in both themes; internal, nothing links to it | anyone |
 
 ## Code layout
@@ -32,7 +34,7 @@ One folder per feature under `web/src/`:
 | `presenter/` | The presenter window: the link to the console (`channel.ts`, `useConsoleLink`), the controls (keys, clicker, full screen, the control bar and confirm card in `Controls.tsx`), the next step (`nextAction.ts`) and the screens |
 | `audit/` | The public record and its check (`verify.ts`, the browser verifier) |
 | `public/` | The public API client and polling (`usePublicState`) that the presenter and audit page share, and drand helpers |
-| `pages/`, `layouts/` | Stand-alone pages (home, your events, sign-in, pricing, not found, the design preview), the public nav and footer, and the app's frames |
+| `pages/`, `layouts/` | Stand-alone pages (home, your events, sign-in, pricing, how it works, FAQ, not found, the design preview), the public nav and footer, and the app's frames |
 | `theme/` | The light and dark theme choice and its toggle |
 | `auth/`, `wake/` | The signed-in account; the "Waking up the server…" gate |
 | `lib/` | What several features share: dates, the ticking clock, error messages, `useLoaded` |
@@ -50,8 +52,9 @@ One folder per feature under `web/src/`:
   - That step opens a confirm card ("Draw batch 2 of round 1?") saying how many winners and how they're shown (in the console's reveal mode), who can win (the round's `eligible` count) and that it locks in on Draw now. The card runs the console's pre-draw check (`usePreDrawCheck`) and Draw now waits for it. Draw now sends `drawBatch` with the batch number it means, so a batch another screen drew meanwhile isn't drawn twice (409). Esc or Not yet closes it.
   - Keys and clicks only step through what's drawn: nothing but Draw now ever draws.
   - Finish the draw shows the thank-you screen ("That's the draw."), and Back returns from it. Stepping past the last winner of the last round shows it too.
-- **Audit page:** polls the public views, and Verify replays the event in the browser with `glassbowl-draw-ts`, fetching beacons from drand's relays.
-- **Waking up:** on load the app pings `/health` until it answers, then every 10 minutes while the tab is visible. The home, pricing and not-found pages are static and never wake the API.
+- **Audit page:** polls the public views, and Verify replays the event in the browser with `glassbowl-draw-ts`, fetching beacons from drand's relays. A revealed batch's drand round links (↗) to drand's own copy of it; a batch waiting for its number shows the round unlinked and muted, no winners, and "Drawing in 8 s" counting down.
+- **Public nav:** How it works, Pricing, Check a draw (a section of the home page) and FAQ, the current page in the text colour; the footer repeats them. Below 1000 px they fold, with Sign in and Start free, behind a round menu button next to the theme toggle; following a link or pressing Esc closes it.
+- **Waking up:** on load the app pings `/health` until it answers, then every 10 minutes while the tab is visible. The home, pricing, how it works, FAQ and not-found pages are static and never wake the API.
 - **Loading and errors:** pages that load keep their shape with skeletons (`Skeleton` in `components/PageStatus.tsx`), never a spinner. An event that fails to load shows "Event unavailable" on a 404 (tenancy, so it never says whether the event exists) and "Something went wrong" on a 5xx, with the server's support reference (`details.reference`) to quote. An address that matches no page shows "Page not found".
 - **Late random number:** when the server sets a batch aside because its random number never came (void reason `BeaconUnavailable` or `BeaconSignatureInvalid`), an open console locks the batch in again at once, naming the batch it expects (`{"batch": k}`), so two consoles can't both draw it; the one that loses gets a 409 and just shows the new lock-in.
 

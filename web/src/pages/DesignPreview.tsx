@@ -159,7 +159,7 @@ function Components({ theme }: { theme: string }) {
       <Group title="Cards">
         <div className="preview__cards">
           <BatchResultCard title="Round 2 · Batch 3" winners={WINNERS} fingerprint={FINGERPRINT} randomNumber="12,483,201" />
-          <CountdownCard secondsLeft={7} detail="Locked in at 14:02:11. The random number arrives in 7 seconds. Nobody knows the result yet, not even us." />
+          <CountdownCard secondsLeft={7} detail="Locked in at 14:02:11. The random number arrives in 7 seconds." />
           <WinnerCard eyebrow="Winner · Round 2" winner={WINNERS[0]} />
         </div>
       </Group>

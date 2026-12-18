@@ -93,7 +93,6 @@ export function HomePreview() {
             <p className="home-preview__drawing">
               Drawing in <span>0:0{COUNTDOWN - phase}</span>
             </p>
-            <p className="home-preview__note">Nobody knows the result yet, not even us.</p>
           </div>
         ) : (
           // Keyed by batch, so each new batch replays its entrance.

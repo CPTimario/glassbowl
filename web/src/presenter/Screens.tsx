@@ -119,12 +119,9 @@ export function CountdownScreen(props: {
           : `Locked in · random number ${props.beaconRound}`}
       </p>
       {!due && (
-        <>
-          <p className="present-countdown" aria-live="off">
-            Drawing in <span className="present-countdown__clock">{clock(props.left)}</span>
-          </p>
-          <p className="present-sub">Nobody knows the result yet, not even us.</p>
-        </>
+        <p className="present-countdown" aria-live="off">
+          Drawing in <span className="present-countdown__clock">{clock(props.left)}</span>
+        </p>
       )}
       {due && !props.held && (
         <>

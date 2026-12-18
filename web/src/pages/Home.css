@@ -153,12 +153,6 @@
   color: var(--primary);
 }
 
-.home-preview__note {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .home-preview__winners {
   position: absolute;
   top: 24%;

@@ -20,6 +20,8 @@ import { LockStep } from './setup/LockStep'
 import { RoundsStep } from './setup/RoundsStep'
 import { SetupLayout } from './setup/SetupLayout'
 import { Pricing } from './pages/Pricing'
+import { Faq } from './pages/Faq'
+import { HowItWorks } from './pages/HowItWorks'
 
 export const routes: RouteObject[] = [
   // Internal: needs no account or server, so it sits outside the wake gate; rarely opened, so
@@ -31,6 +33,8 @@ export const routes: RouteObject[] = [
   // Public and static: need no account or server, so a visitor never wakes the API or database.
   { path: '/', element: <Home /> },
   { path: '/pricing', element: <Pricing /> },
+  { path: '/how-it-works', element: <HowItWorks /> },
+  { path: '/faq', element: <Faq /> },
   {
     element: <Root />,
     children: [
