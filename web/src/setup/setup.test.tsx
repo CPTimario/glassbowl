@@ -385,20 +385,69 @@ test('locking in needs the box ticked, then the list is read-only', async () => 
   expect(again.state.location.pathname).toBe('/events/e1')
 })
 
-test('an operator sees the list read-only, without the download or the setup steps', async () => {
+const OPERATING = { ...PASS, role: 'operator' }
+
+test('an operator sets the event up too, from the step to do next', async () => {
   fakeApi({
     ...SIGNED_IN,
-    'GET /events/e1': ok({ ...EVENT, role: 'operator' }),
+    'GET /events/e1': ok(OPERATING),
     'GET /events/e1/rounds': ok([ROUND]),
     'GET /events/e1/entries': ok(ENTRIES),
   })
-  const router = open('/events/e1/setup/rounds')
-  await screen.findByText(/still setting this event up/)
-  expect(router.state.location.pathname).toBe('/events/e1')
-  fireEvent.click(screen.getByRole('link', { name: 'Rounds' }))
-  const rounds = await screen.findByRole('region', { name: 'Rounds' })
-  expect(within(rounds).getByText('Round 1 · Raffle prizes')).toBeDefined()
-  expect(screen.queryByRole('link', { name: 'Download the ID list' })).toBeNull()
+  const router = open('/events/e1')
+  await heading('Lock in the list')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/lock')
+  expect(screen.getByRole('button', { name: 'Lock in the list' })).toBeDefined()
+  for (const step of ['rounds', 'entries', 'check'] as const) {
+    cleanup()
+    const at = open(`/events/e1/setup/${step}`)
+    await screen.findByRole('navigation', { name: 'Setup steps' })
+    expect(at.state.location.pathname).toBe(`/events/e1/setup/${step}`)
+  }
+  expect(screen.getByRole('link', { name: 'Download the ID list' })).toBeDefined()
+})
+
+test('your events offer Continue setup on an event you operate, as on one you own', async () => {
+  fakeApi({
+    ...SIGNED_IN,
+    'GET /events': ok([EVENT, { ...OPERATING, id: 'e2', name: 'Autumn Fair' }]),
+  })
+  open('/events')
+  await heading('Your events')
+  const links = await screen.findAllByRole('link', { name: 'Continue setup' })
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['/events/e1', '/events/e2'])
+})
+
+test('an operator sees the event’s details read-only, and Continue goes on to the rounds', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok(OPERATING),
+    'GET /events/e1/rounds': ok([ROUND]),
+  })
+  const router = open('/events/e1/setup/details')
+  await heading('The event')
+  expect(screen.getByText('Only the event’s owner can change these details. You can set up the rounds and the list.')).toBeDefined()
+  expect(screen.getByText('Parish Council')).toBeDefined()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByText(/logo/i)).toBeNull()
+  await press('Continue')
+  await heading('Set up the rounds')
+  expect(router.state.location.pathname).toBe('/events/e1/setup/rounds')
+  expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+})
+
+test('an operator over the plan is told only the owner can buy the Event Pass', async () => {
+  const calls = fakeApi({
+    ...SIGNED_IN,
+    'GET /events/e1': ok({ ...EVENT, role: 'operator' }), // a pass refunded back to Free keeps its operators
+    'GET /events/e1/entries': ok(listOf(1500)),
+  })
+  open('/events/e1/setup/check')
+  const callout = await screen.findByRole('region', { name: /This list has 1,500 entries/ })
+  expect(within(callout).getByText('Only the event’s owner can buy an Event Pass.')).toBeDefined()
+  expect(within(callout).queryByRole('button', { name: /Buy Event Pass/ })).toBeNull()
+  expect(screen.getByText('Ask the owner for an Event Pass, or use a smaller list to continue.')).toBeDefined()
+  expect(calls.some((c) => c.path.endsWith('/checkout'))).toBe(false)
 })
 
 test('an owner opening an event still being set up goes to the next step to do', async () => {

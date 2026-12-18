@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { createEvent, type EventFields, type EventSummary, updateEvent } from '../api'
 import { Callout } from '../components/ui/controls'
 import { SelectField, TextField } from '../components/ui/TextField'
+import { formatShortDay } from '../lib/dates'
 import { fieldError, messageOf } from '../lib/errorMessages'
 import { eventsPath } from '../paths'
 
@@ -35,10 +36,41 @@ export function NewEvent() {
   return <DetailsForm />
 }
 
-/** Screen 3.1 again, from the stepper: change the event's details. */
+/** Screen 3.1 again, from the stepper: change the event's details. Only the owner can; an operator
+ * sees them read-only, so the stepper is the same for both (#90). */
 export function DetailsStep() {
   const { event, setEvent } = useSetup()
-  return <DetailsForm event={event} onSaved={setEvent} />
+  return event.role === 'owner' ? <DetailsForm event={event} onSaved={setEvent} /> : <DetailsSummary event={event} />
+}
+
+/** The event's details as an operator sees them in setup: nothing to save, Continue goes on. */
+function DetailsSummary({ event }: { event: EventSummary }) {
+  const navigate = useNavigate()
+  const rows = [
+    ['Event name', event.name],
+    ['Date', event.date ? formatShortDay(event.date) : 'Not set'],
+    ['Time zone', event.time_zone ?? 'Not set'],
+    ['Organiser shown publicly', event.organiser ?? 'Not set'],
+  ]
+  return (
+    <StepPage
+      step="details"
+      eventId={event.id}
+      title="The event"
+      intro="Only the event’s owner can change these details. You can set up the rounds and the list."
+      back={eventsPath}
+      onContinue={() => navigate(setupPath(event.id, 'rounds'))}
+    >
+      <dl className="summary">
+        {rows.map(([term, value]) => (
+          <div key={term} className="summary__row">
+            <dt>{term}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </StepPage>
+  )
 }
 
 function DetailsForm({ event, onSaved }: { event?: EventSummary; onSaved?: (event: EventSummary) => void }) {

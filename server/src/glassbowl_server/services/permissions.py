@@ -13,13 +13,27 @@ class Action(StrEnum):
     REMOVE_OPERATORS = "remove operators"
     BUY_PASS = "buy an Event Pass"
     CONFIGURE_ROUNDS = "configure rounds"
+    MANAGE_ENTRIES = "upload or replace the entry list"
+    LOCK_LIST = "lock the entry list"
     DRAW = "draw"
     REDRAW = "redraw a single winner"
     VOID = "void"
     DELETE_PRIVATE = "delete the list's private columns"
 
 
-_OPERATOR = frozenset({Action.VIEW, Action.DRAW, Action.REDRAW})
+# Operators run the event with the owner (#90): everything but the event's details, its people,
+# its plan, its logo and its private data, which stay the owner's.
+_OPERATOR = frozenset(
+    {
+        Action.VIEW,
+        Action.CONFIGURE_ROUNDS,
+        Action.MANAGE_ENTRIES,
+        Action.LOCK_LIST,
+        Action.DRAW,
+        Action.REDRAW,
+        Action.VOID,
+    }
+)
 ALLOWED: dict[Role, frozenset[Action]] = {
     Role.OWNER: frozenset(Action),
     Role.OPERATOR: _OPERATOR,

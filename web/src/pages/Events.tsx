@@ -36,7 +36,7 @@ export function Events() {
         <div className="events__title">
           <h1 className="heading-1">Your events</h1>
           <p className="muted">
-            Events you own or help run. Owners set up and void; operators run the draw.
+            Events you own or help run. Owners and operators set up and run the draw; only owners change the event’s details, people and plan.
           </p>
         </div>
         <Link to="/events/new" className={buttonClass()}>
@@ -93,8 +93,7 @@ function EventsLoading() {
 function nextStep(event: EventSummary): { to: string; label: string; primary: boolean } {
   if (event.finished) return { to: auditPath(event.id), label: 'View record', primary: false }
   if (event.frozen_at !== null) return { to: consolePath(event.id), label: 'Open console', primary: true }
-  const label = event.role === 'owner' ? 'Continue setup' : 'View'
-  return { to: eventPath(event.id), label, primary: false }
+  return { to: eventPath(event.id), label: 'Continue setup', primary: false }
 }
 
 function EventCard({ event }: { event: EventSummary }) {

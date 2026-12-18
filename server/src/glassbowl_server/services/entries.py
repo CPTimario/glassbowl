@@ -61,7 +61,7 @@ class EntryService:
         self, event_id: uuid.UUID, filename: str, data: bytes, sheet: str | None
     ) -> Inspection:
         """Read an upload without storing anything."""
-        await self.events.authorize(event_id, Action.EDIT_EVENT)
+        await self.events.authorize(event_id, Action.MANAGE_ENTRIES)
         return await in_process(preparing.inspect, parsing.format_for(filename), data, sheet)
 
     async def import_file(
@@ -71,13 +71,13 @@ class EntryService:
         data: bytes,
         choice: ColumnChoice,
     ) -> ImportSummary:
-        await self.events.authorize(event_id, Action.EDIT_EVENT)
+        await self.events.authorize(event_id, Action.MANAGE_ENTRIES)
         source = parsing.format_for(filename)
         prepared = await in_process(preparing.prepare_file, source, data, choice)
         return await self._replace(event_id, source, prepared)
 
     async def import_paste(self, event_id: uuid.UUID, text: str) -> ImportSummary:
-        await self.events.authorize(event_id, Action.EDIT_EVENT)
+        await self.events.authorize(event_id, Action.MANAGE_ENTRIES)
         prepared = await in_process(preparing.prepare_paste, text)
         return await self._replace(event_id, SourceFormat.PASTE, prepared)
 
@@ -85,7 +85,7 @@ class EntryService:
         self, event_id: uuid.UUID, source: SourceFormat, prepared: Prepared
     ) -> ImportSummary:
         repository = self._entries(event_id)
-        event = (await self.events.lock_for(event_id, Action.EDIT_EVENT)).event
+        event = (await self.events.lock_for(event_id, Action.MANAGE_ENTRIES)).event
         if event.frozen_at is not None:
             raise ConflictError("the entry list is frozen and can't be replaced")
         await repository.replace(prepared.entries, prepared.private_hashes)
@@ -94,6 +94,7 @@ class EntryService:
             "source": source.value,
             "count": count,
             "autoIds": prepared.auto_ids,
+            "by": self.events.actor_id,
         }
         await self.events.audit(event_id).append("entries.imported", payload, self.clock())
         await self.session.commit()
@@ -112,7 +113,7 @@ class EntryService:
 
     async def id_to_row(self, event_id: uuid.UUID) -> list[Entry]:
         """Every entry in list order, for the organiser to tell entrants their IDs."""
-        await self.events.authorize(event_id, Action.EDIT_EVENT)
+        await self.events.authorize(event_id, Action.MANAGE_ENTRIES)
         return await self._entries(event_id).all()
 
     async def delete_private(self, event_id: uuid.UUID) -> int:
@@ -132,14 +133,15 @@ class EntryService:
 
     async def freeze(self, event_id: uuid.UUID) -> Freeze:
         """Fix the list's IDs and order for good, and log its Merkle root."""
-        await self.events.authorize(event_id, Action.EDIT_EVENT)
+        await self.events.authorize(event_id, Action.LOCK_LIST)
         self.events.require_verified()
         repository = self._entries(event_id)
-        # The owner first, then the event: two of the owner's free events going live at once
-        # take turns, so they can't both take the last live slot.
+        # The owner's account first, then the event: two of the owner's free events going live
+        # at once take turns, so they can't both take the last live slot. The owner's, also when
+        # an operator locks: the slots are the owner's.
         now = self.clock()
         others_live = await self.events.other_live_free_events(event_id, now)
-        event = (await self.events.lock_for(event_id, Action.EDIT_EVENT)).event
+        event = (await self.events.lock_for(event_id, Action.LOCK_LIST)).event
         if event.frozen_at is not None:
             raise ConflictError("the entry list is already frozen")
         if event.private_deleted_at is not None:
@@ -150,6 +152,8 @@ class EntryService:
         entries = await repository.for_replay()  # IDs and hashes only, not 20,000 ORM objects
         if not entries:
             raise ConflictError("there are no entries to freeze; import a list first")
+        # A free event's refusal for its live events names the owner's other events; it can't
+        # reach an operator, as a free event with operators is refused for those first.
         plans.check_freeze(
             event,
             entries=len(entries),
@@ -161,7 +165,11 @@ class EntryService:
             preparing.pool_root, [(e.public_id, e.private_hash) for e in entries]
         )
         await repository.freeze(now, root, plans.live_until(event, now))
-        payload: dict[str, CanonicalValue] = {"count": len(entries), "poolRoot": root.hex()}
+        payload: dict[str, CanonicalValue] = {
+            "count": len(entries),
+            "poolRoot": root.hex(),
+            "by": self.events.actor_id,
+        }
         await self.events.audit(event_id).append("entries.frozen", payload, now)
         await self.session.commit()
         return Freeze(len(entries), root)
@@ -177,7 +185,7 @@ async def delete_private_columns(
     entries = await RetentionRepository(session).delete_private(event_id, now)
     payload: dict[str, CanonicalValue] = {
         "count": entries,
-        "by": str(events.account.id),
+        "by": events.actor_id,
         "reason": reason,
     }
     await events.audit(event_id).append(PRIVATE_DELETED, payload, now)

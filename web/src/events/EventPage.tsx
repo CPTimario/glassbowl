@@ -39,8 +39,8 @@ function tabOf(param: string | null): Tab {
 /** Whether the event has a People tab: only on a plan with operators. */
 const hasPeople = (event: EventSummary) => event.limits.max_operators > 0
 
-/** An event's page. While the owner is still setting it up, it sends them back into setup; once
- * the list is locked in (or for an operator), it shows the list and the rounds, read-only. */
+/** An event's page. While the event is still being set up, it sends its owner or operator back into
+ * setup; once the list is locked in, it shows the list and the rounds, read-only. */
 export function EventPage() {
   const { eventId = '' } = useParams()
   const [params] = useSearchParams()
@@ -62,13 +62,12 @@ export function EventPage() {
   if (!loaded) return <PageLoading>Loading the event…</PageLoading>
 
   const { event, rounds, entries } = loaded
-  const owner = event.role === 'owner'
   const frozen = event.frozen_at !== null
   const tabs = TABS.filter((tab) => tab.id !== 'people' || hasPeople(event))
   const asked = tabOf(params.get('tab'))
   const tab = tabs.some((t) => t.id === asked) ? asked : 'overview'
-  // During setup the owner works in the setup steps; People is the one tab they can open here.
-  if (owner && !frozen && tab !== 'people') {
+  // During setup the owner and operators work in the setup steps; People is the one tab they can open here.
+  if (!frozen && tab !== 'people') {
     const step = rounds.length === 0 ? 'rounds' : entries === 0 ? 'entries' : 'lock'
     return <Navigate to={setupPath(event.id, step)} replace />
   }
@@ -109,12 +108,10 @@ export function EventPage() {
             key={version}
             eventId={event.id}
             actions={
-              owner && (
-                <a href={entriesExportUrl(event.id)} download className={buttonClass('secondary')}>
-                  <DownloadIcon />
-                  Download the ID list
-                </a>
-              )
+              <a href={entriesExportUrl(event.id)} download className={buttonClass('secondary')}>
+                <DownloadIcon />
+                Download the ID list
+              </a>
             }
           />
           <PrivateColumns event={event} entries={entries} onDeleted={() => setVersion((v) => v + 1)} />
@@ -148,7 +145,7 @@ function Overview({ event }: { event: EventSummary }) {
           </Link>
         </div>
       ) : (
-        <p className="callout">The owner is still setting this event up, so the list can still change.</p>
+        <p className="callout">This event is still being set up, so the list can still change.</p>
       )}
     </section>
   )

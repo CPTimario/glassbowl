@@ -30,7 +30,6 @@ export type PanelProps = {
   eventId: string
   round: RoundState
   current: RoundState | undefined
-  owner: boolean
   mode: RevealMode
   onMode: (mode: RevealMode) => void
   /** The projector's colours, apart from the operator's own theme. */
@@ -149,7 +148,7 @@ function FirstBatch(props: PanelProps) {
  * can be done next; a batch waiting for its random number shows its countdown under the actions,
  * as do the notes about a late random number or a lost connection. Every batch so far comes last. */
 function Drawing(props: PanelProps) {
-  const { round, current, owner, lockedAt, now, presenter, drawing, failure } = props
+  const { round, current, lockedAt, now, presenter, drawing, failure } = props
   const latest = latestBatch(round)
   const waiting = latest?.status === 'COMMITTED'
   const revealed = latest?.status === 'REVEALED' ? latest : undefined
@@ -199,7 +198,7 @@ function Drawing(props: PanelProps) {
             Redraw a no-show
           </Button>
         )}
-        {owner && latest && latest.status !== 'VOIDED' && props.amendable && !(waiting && now >= Date.parse(latest.reveal_at)) && (
+        {latest && latest.status !== 'VOIDED' && props.amendable && !(waiting && now >= Date.parse(latest.reveal_at)) && (
           <Button variant="danger-ghost" onClick={props.onVoid}>
             <VoidIcon size={20} />
             Void batch {latest.batch}

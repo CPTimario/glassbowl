@@ -56,11 +56,13 @@ function offer(event: EventSummary, limit: Limit): string {
 
 /** Screen 3.7 and its kin: the event has reached a limit of its plan. Offers the Event Pass when
  * it would lift it (paid on Polar's page, which sends the organiser back to ``step``); otherwise
- * says the Event Pass is the largest plan for now. */
+ * says the Event Pass is the largest plan for now. Only the owner can buy one: an operator is told
+ * so instead of offered the button. */
 export function UpgradeCallout({ event, limit, step }: { event: EventSummary; limit: Limit; step: CheckoutStep }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const buyable = limit.kind === 'entries' ? passCovers(event, limit.total) : event.plan === 'FREE'
+  const owner = event.role === 'owner'
 
   useEffect(() => {
     // Back from Polar's page, a browser may restore this page as it was left: busy.
@@ -105,8 +107,9 @@ export function UpgradeCallout({ event, limit, step }: { event: EventSummary; li
             {failure}
           </p>
         )}
+        {buyable && !owner && <p className="small muted">Only the event’s owner can buy an Event Pass.</p>}
         <div className="upgrade__actions">
-          {buyable ? (
+          {buyable && owner ? (
             <button type="button" className={buttonClass()} disabled={busy} onClick={() => void buy()}>
               <TicketIcon />
               {busy ? 'Opening the payment page…' : `Buy Event Pass · ${EVENT_PASS_PRICE}`}

@@ -239,7 +239,7 @@ export const apiUrl = (path: string) => `${API_URL}${path}`
 
 export type SourceFormat = 'csv' | 'xlsx' | 'txt' | 'paste'
 
-/** What's in an uploaded file, before importing it: only the owner sees this. */
+/** What's in an uploaded file, before importing it: only the owner and operators see this. */
 export type Inspection = {
   format: SourceFormat
   rows: number

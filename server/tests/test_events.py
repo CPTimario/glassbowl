@@ -216,15 +216,26 @@ def test_an_event_pass_allows_three_operators_invited_ones_included(
     }
 
 
-def test_an_operator_cannot_edit_or_invite(sign_in: SignIn, database_url: str) -> None:
+def test_the_owner_only_actions_refuse_an_operator(sign_in: SignIn, database_url: str) -> None:
     ada = sign_in("ada@example.com")
     event_id = paid_event(ada, database_url)
+    ada.post(f"/events/{event_id}/entries/paste", json={"text": "Ada"})
+    ada_id = ada.get("/me").json()["id"]
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
-    rename = cy.patch(f"/events/{event_id}", json={"name": "Cy's fair"})
-    invite = cy.post(f"/events/{event_id}/operators", json={"email": "dee@example.com"})
-    for response in (rename, invite):
-        assert response.status_code == 403
+    url = f"/events/{event_id}"
+    for response in (
+        cy.patch(url, json={"name": "Cy's fair"}),
+        cy.patch(url, json={"date": "2027-05-01", "time_zone": "Europe/London"}),
+        cy.patch(url, json={"retention_days": 7}),
+        cy.post(f"{url}/operators", json={"email": "dee@example.com"}),
+        cy.delete(f"{url}/operators/{ada_id}"),
+        cy.post(f"{url}/checkout", json={"step": "check"}),
+        cy.put(f"{url}/logo", files={"file": ("logo.png", b"not checked")}),
+        cy.delete(f"{url}/logo"),
+        cy.delete(f"{url}/entries/private"),
+    ):
+        assert response.status_code == 403, response.request.url
         assert response.json()["error"]["code"] == "forbidden"
 
 
@@ -321,30 +332,33 @@ async def _invite_twice_at_once(url: str) -> None:
     assert [m.email for m in members] == ["ada@example.com", "cy@example.com"]
 
 
-def _with_void_probe(app: FastAPI) -> FastAPI:
-    """A route that asks the event service for permission to void, as #14's void route will."""
+def _with_probe(app: FastAPI) -> FastAPI:
+    """A route that asks the event service for permission to delete the private columns, an
+    owner-only action."""
 
-    @app.post("/events/{event_id}/void-probe")
-    async def void_probe(event_id: uuid.UUID, events: EventServiceDep) -> None:
-        await events.authorize(event_id, Action.VOID)
+    @app.post("/events/{event_id}/owner-probe")
+    async def owner_probe(event_id: uuid.UUID, events: EventServiceDep) -> None:
+        await events.authorize(event_id, Action.DELETE_PRIVATE)
 
     return app
 
 
-def test_an_operator_attempting_a_void_gets_403(sign_in: SignIn, database_url: str) -> None:
+def test_an_operator_attempting_an_owner_only_action_gets_403(
+    sign_in: SignIn, database_url: str
+) -> None:
     ada = sign_in("ada@example.com")
-    _with_void_probe(ada.app)  # type: ignore[arg-type]
+    _with_probe(ada.app)  # type: ignore[arg-type]
     event_id = paid_event(ada, database_url)
     ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
     cy = sign_in("cy@example.com")
-    _with_void_probe(cy.app)  # type: ignore[arg-type]
+    _with_probe(cy.app)  # type: ignore[arg-type]
 
-    assert ada.post(f"/events/{event_id}/void-probe").status_code == 200
-    response = cy.post(f"/events/{event_id}/void-probe")
+    assert ada.post(f"/events/{event_id}/owner-probe").status_code == 200
+    response = cy.post(f"/events/{event_id}/owner-probe")
     assert response.status_code == 403
     assert response.json()["error"] == {
         "code": "forbidden",
-        "message": "an event operator can't void",
+        "message": "an event operator can't delete the list's private columns",
     }
 
 

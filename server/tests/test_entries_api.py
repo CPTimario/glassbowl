@@ -202,8 +202,12 @@ def test_freezing_logs_the_merkle_root_and_ends_changes(sign_in: SignIn, databas
     assert ada.get(f"/events/{event_id}/entries").json()["frozen"] is True
 
     audit = asyncio.run(audit_records(database_url, event_id))
-    assert audit[-2] == ("entries.imported", {"source": "csv", "count": 2, "autoIds": False})
-    assert audit[-1] == ("entries.frozen", {"count": 2, "poolRoot": expected.hex()})
+    ada_id = ada.get("/me").json()["id"]
+    assert audit[-2] == (
+        "entries.imported",
+        {"source": "csv", "count": 2, "autoIds": False, "by": ada_id},
+    )
+    assert audit[-1] == ("entries.frozen", {"count": 2, "poolRoot": expected.hex(), "by": ada_id})
 
     again = ada.post(f"/events/{event_id}/entries/paste", json={"text": "Cy"})
     refreeze = ada.post(f"/events/{event_id}/entries/freeze")
@@ -217,7 +221,7 @@ def test_an_empty_list_cannot_be_frozen(sign_in: SignIn) -> None:
     assert response.status_code == 409
 
 
-def test_operators_see_the_list_but_only_the_owner_imports_exports_and_freezes(
+def test_operators_import_export_and_freeze_the_list_and_the_log_names_them(
     sign_in: SignIn, database_url: str
 ) -> None:
     ada = sign_in("ada@example.com")
@@ -228,13 +232,24 @@ def test_operators_see_the_list_but_only_the_owner_imports_exports_and_freezes(
     cy, bob = sign_in("cy@example.com"), sign_in("bob@example.com")
 
     assert cy.get(f"/events/{event_id}/entries").status_code == 200
-    for response in (
-        cy.post(f"/events/{event_id}/entries/paste", json={"text": "Cy"}),
-        cy.post(f"/events/{event_id}/entries/freeze"),
-        cy.get(f"/events/{event_id}/entries/export.csv"),
-        cy.post(f"/events/{event_id}/entries/inspect", files={"file": ("a.txt", b"x")}),
-    ):
-        assert response.status_code == 403
+    inspected = cy.post(f"/events/{event_id}/entries/inspect", files={"file": ("l.csv", CSV)})
+    assert inspected.status_code == 200 and inspected.json()["rows"] == 2
+    _upload(cy, event_id, "list.csv", CSV, id_column="Ticket", label_column="Name")  # replaces
+    assert cy.post(f"/events/{event_id}/entries/paste", json={"text": "Cy\nDee"}).is_success
+    assert cy.get(f"/events/{event_id}/entries/export.csv").status_code == 200
+    assert cy.post(f"/events/{event_id}/entries/freeze").status_code == 200
+    assert ada.get(f"/events/{event_id}").json()["frozen_at"] is not None
+    # Deleting the private columns stays the owner's.
+    assert cy.delete(f"/events/{event_id}/entries/private").status_code == 403
+
+    cy_id = cy.get("/me").json()["id"]
+    audit = asyncio.run(audit_records(database_url, event_id))
+    by = [(t, p["by"]) for t, p in audit if t.startswith("entries.")]
+    assert by[-3:] == [
+        ("entries.imported", cy_id),
+        ("entries.imported", cy_id),
+        ("entries.frozen", cy_id),
+    ]
     assert bob.get(f"/events/{event_id}/entries").status_code == 404
     assert bob.post(f"/events/{event_id}/entries/paste", json={"text": "x"}).status_code == 404
 

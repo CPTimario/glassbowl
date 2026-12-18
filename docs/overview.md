@@ -9,7 +9,7 @@ Related: [How a draw works](draws.md) · [Verification](verification.md) · [Arc
 | Who | Where | What they do |
 |---|---|---|
 | **Organiser** (event owner) | Web app | Signs in by email link, creates an event, uploads the entry list, sets up rounds, locks the list in, and buys an Event Pass if the event needs one. |
-| **Operator** | Operator console | Runs the draws on the day: draws batches, redraws no-shows. Invited by the owner (paid plans only). |
+| **Operator** | Web app, operator console | Helps the owner run the event: sets up rounds, uploads and locks in the list, draws batches, redraws no-shows and voids. The event's details, people, plan and logo stay the owner's. Invited by the owner (paid plans only). |
 | **Audience** | Projector, own phone | Watches winners appear on the presenter window, and checks any batch on the audit page with one tap. No account. |
 | **Sceptic** | `glassbowl-verify` | Downloads the event's audit bundle and checks every draw on their own machine. |
 

@@ -25,6 +25,7 @@ from glassbowl_server.repositories.accounts import AccountRepository
 from glassbowl_server.rules import plans
 from glassbowl_server.services.entries import EntryService
 from glassbowl_server.services.events import EventService
+from glassbowl_server.services.permissions import Action
 
 # --- the rules ------------------------------------------------------------------------------
 
@@ -392,6 +393,125 @@ def test_two_free_events_going_live_at_once_take_turns_for_the_last_slot(
         return sorted(statuses)
 
     assert asyncio.run(freeze_both()) == [200, 402]
+
+
+def _refunded_with_operator(ada: TestClient, url: str, name: str = "Gala") -> str:
+    """Ada's free event with Cy as its operator: an Event Pass event refunded before its freeze."""
+    event_id = event_with(ada, 10, name)
+    set_plan(url, event_id, Plan.PASS)
+    assert ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"}).is_success
+    set_plan(url, event_id, Plan.FREE)
+    return event_id
+
+
+@db
+def test_an_operators_lock_counts_the_owners_live_free_events(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    assert _freeze(ada, event_with(ada, 10, "Spring fair")) == 200
+    assert _freeze(ada, event_with(ada, 10, "Autumn fair")) == 200
+    event_id = _refunded_with_operator(ada, database_url)
+    cy = sign_in("cy@example.com")
+    assert _freeze(cy, event_with(cy, 10, "Cy's fete")) == 200  # the operator's own: not counted
+
+    refused = cy.post(f"/events/{event_id}/entries/freeze")
+    assert refused.status_code == 402  # Free has no operators, nor a third live event
+    # Refused for its operators first, so the owner's other events' names never reach Cy.
+    details = refused.json()["error"]["details"]
+    assert details["limit"] == "operators" and "live" not in details
+    assert cy.get(f"/events/{event_id}").json()["frozen_at"] is None
+
+    async def seen_by_cy() -> list[str]:
+        engine = create_engine(database_url)
+        async with create_sessionmaker(engine)() as session:
+            operator = await AccountRepository(session).get_or_create("cy@example.com")
+            events = EventService(session, operator, Outbox(), "http://app", FakeClock())
+            await events.authorize(uuid.UUID(event_id), Action.LOCK_LIST)
+            live = await events.other_live_free_events(uuid.UUID(event_id), FakeClock()())
+        await engine.dispose()
+        return [event.name for event in live]
+
+    assert asyncio.run(seen_by_cy()) == ["Autumn fair", "Spring fair"]  # Ada's, not Cy's
+
+
+@db
+def test_an_operators_lock_takes_the_owners_account_lock(
+    sign_in: SignIn, database_url: str
+) -> None:
+    ada = sign_in("ada@example.com")
+    first, second = event_with(ada, 10), event_with(ada, 10, "Autumn fair")
+    for event_id in (first, second):
+        set_plan(database_url, event_id, Plan.PASS)
+        ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    sign_in("cy@example.com")
+
+    async def freeze_holding(email: str, event_id: str, *, blocked: bool) -> None:
+        """Cy locks ``event_id`` while ``email``'s account row is held: ``blocked``, the freeze
+        must be seen waiting on a lock (``pg_stat_activity``) until the row is let go;
+        otherwise it must finish while the row is still held."""
+        engine = create_engine(database_url)
+        make_session = create_sessionmaker(engine)
+        async with make_session() as session:
+            operator = await AccountRepository(session).get_or_create("cy@example.com")
+        async with engine.connect() as holder:
+            await holder.execute(
+                text("SELECT id FROM accounts WHERE email = :email FOR UPDATE"), {"email": email}
+            )
+
+            async def freeze() -> None:
+                async with make_session() as session:
+                    events = EventService(session, operator, Outbox(), "http://app", FakeClock())
+                    await EntryService(session, events, FakeClock()).freeze(uuid.UUID(event_id))
+
+            task = asyncio.create_task(freeze())
+            if blocked:
+                waiting = text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                    " AND datname = current_database() AND pid <> pg_backend_pid()"
+                )
+                for _ in range(200):  # up to 10 s for it to reach the lock
+                    if (await holder.execute(waiting)).scalar_one():
+                        break
+                    await asyncio.sleep(0.05)
+                else:
+                    raise AssertionError("the freeze never waited for the owner's account row")
+                assert not task.done()
+                await holder.rollback()
+                await task
+            else:
+                await asyncio.wait_for(task, timeout=30)  # done with the row still held
+                await holder.rollback()
+        await engine.dispose()
+
+    asyncio.run(freeze_holding("ada@example.com", first, blocked=True))
+    asyncio.run(freeze_holding("cy@example.com", second, blocked=False))  # not the caller's row
+    assert {ada.get(f"/events/{e}").json()["frozen_at"] is not None for e in (first, second)} == {
+        True
+    }
+
+
+@db
+def test_whoever_locks_needs_a_confirmed_email(sign_in: SignIn, database_url: str) -> None:
+    ada = sign_in("ada@example.com")
+    event_id = event_with(ada, 10)
+    set_plan(database_url, event_id, Plan.PASS)
+    ada.post(f"/events/{event_id}/operators", json={"email": "cy@example.com"})
+    cy = sign_in("cy@example.com")
+
+    async def unverify() -> None:
+        engine = create_engine(database_url)
+        async with engine.begin() as connection:
+            await connection.execute(
+                text("UPDATE accounts SET verified_at = NULL WHERE email = 'cy@example.com'")
+            )
+        await engine.dispose()
+
+    asyncio.run(unverify())
+    refused = cy.post(f"/events/{event_id}/entries/freeze")
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "email_unverified"  # Ada's confirmed one won't do
+    assert _freeze(ada, event_id) == 200
 
 
 @db

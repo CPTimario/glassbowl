@@ -27,7 +27,7 @@ Plan limits (Free 1,000 entries, Event Pass 3,000) are checked at the freeze: se
 
 ## Freezing (locking in)
 
-`POST /events/{id}/entries/freeze` fixes IDs and order for good and logs `entries.frozen` with the count and the Merkle root (`poolRoot`). It needs a verified email (403 `email_unverified` otherwise).
+`POST /events/{id}/entries/freeze` fixes IDs and order for good and logs `entries.frozen` with the count, the Merkle root (`poolRoot`) and who locked it (`by`, an account ID). The owner or an operator may lock it; whoever does needs a verified email (403 `email_unverified` otherwise), and Free's live events are counted for the event's owner either way.
 
 - Each entry stores `private_hash`, the hash of its private columns, and the entry list returns it, so the root can be recomputed even after the columns are deleted.
 - Database triggers reject any change to a frozen event's entries except clearing `private` and `label` (the app may update only those two columns), and any change to its `frozen_at` and `pool_root`.
@@ -35,7 +35,7 @@ Plan limits (Free 1,000 entries, Event Pass 3,000) are checked at the freeze: se
 
 ## Telling entrants their IDs
 
-`GET /events/{id}/entries/export.csv` (owner only) is the ID-to-row export, so the organiser can tell entrants their numbers when IDs were assigned. Cells that would run as spreadsheet formulas are escaped.
+`GET /events/{id}/entries/export.csv` (owner or operator) is the ID-to-row export, so the organiser can tell entrants their numbers when IDs were assigned. Cells that would run as spreadsheet formulas are escaped.
 
 ## Retention
 

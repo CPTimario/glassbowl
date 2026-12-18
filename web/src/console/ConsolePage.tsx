@@ -53,7 +53,6 @@ export function ConsolePage() {
 
 function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
   const { event, head } = initial
-  const owner = event.role === 'owner'
   const { rounds, applyRound, reloadRound, reloadAll } = useRoundStates(eventId, initial.rounds)
   // The round on screen: the one being drawn, until the operator moves on ("Finish round"), so
   // a round's last batch stays in view once it's drawn.
@@ -62,7 +61,7 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
   )
   const [lockedAt, setLockedAt] = useState<Record<string, number>>({})
   const [dialog, setDialog] = useState<'redraw' | 'void' | 'add' | null>(null)
-  // The round whose settings the owner is changing; only a round with no batch yet (#90).
+  // The round whose settings are being changed; only a round with no batch yet (#90).
   const [editing, setEditing] = useState<RoundState | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
@@ -157,7 +156,7 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
                 </span>
                 <RoundProgressLine round={round} current={current} />
               </button>
-              {owner && round.batches.length === 0 && (
+              {round.batches.length === 0 && (
                 <button
                   type="button"
                   className="round-item__edit"
@@ -170,12 +169,10 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
             </li>
           ))}
         </ul>
-        {owner && (
-          <Button variant="ghost" size="small" onClick={() => setDialog('add')}>
-            <PlusIcon />
-            Add round
-          </Button>
-        )}
+        <Button variant="ghost" size="small" onClick={() => setDialog('add')}>
+          <PlusIcon />
+          Add round
+        </Button>
       </nav>
 
       <main className="console__main">
@@ -188,7 +185,6 @@ function Console({ eventId, initial }: { eventId: string; initial: Loaded }) {
             eventId={eventId}
             round={shown}
             current={current}
-            owner={owner}
             mode={presenterLink.modes[shown.number] ?? shown.reveal_mode}
             onMode={(mode) => presenterLink.changeMode(shown.number, mode)}
             projectorTheme={presenterLink.projectorTheme}

@@ -230,7 +230,7 @@ class DrawService:
         plans.check_rounds(event, number)
         round_ = Round(event_id=event_id, number=number, **self._columns(settings))
         await rounds.add(round_)
-        await self._log("round.configured", event_id, settings.audit_payload(number))
+        await self._log("round.configured", event_id, self._by(settings.audit_payload(number)))
         await self.session.commit()
         return round_
 
@@ -253,7 +253,7 @@ class DrawService:
         for column, value in columns.items():
             setattr(round_, column, value)
         if audited_change:
-            await self._log("round.configured", event_id, settings.audit_payload(number))
+            await self._log("round.configured", event_id, self._by(settings.audit_payload(number)))
         await self.session.commit()
         return round_
 
@@ -274,6 +274,11 @@ class DrawService:
         if round_ is None:
             raise NotFoundError(f"there's no round {number}")
         return round_
+
+    def _by(self, payload: dict[str, CanonicalValue]) -> dict[str, CanonicalValue]:
+        """``payload`` naming the account that acted (the owner or an operator), by ID only:
+        the record is public."""
+        return payload | {"by": self.events.actor_id}
 
     async def _log(
         self, type_: str, event_id: uuid.UUID, payload: dict[str, CanonicalValue]
@@ -395,7 +400,7 @@ class DrawService:
         if draws.batches[-1].status is BatchStatus.COMMITTED and not batches[-1].counts:
             await self.pending.remove(event_id)
         for payload in new:
-            await self._log(kind, event_id, {"event": payload})
+            await self._log(kind, event_id, self._by({"event": payload}))
         await self.session.commit()
         return await self._state(event_id, _Draws(draws.round, [*draws.logged, *new], batches))
 
